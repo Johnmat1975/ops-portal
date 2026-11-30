@@ -22,7 +22,7 @@ const writeJson = (f, v) => writeFileSafe(f, JSON.stringify(v, null, 2));
 // The MSP's own work (settings, statuses, marks, remediation, score history) can't be pulled again from Liongard.
 // A missing file starts empty. A file that can't be parsed is set aside as <name>.corrupt-<time> (never overwritten),
 // and the last good copy (<name>.bak, kept on every save) is used instead. Any other read error stops the save.
-const STORES = ['settings.json', 'action-status.json', 'compliance-status.json', 'compliance-history.json', 'remediation.json'];
+const STORES = ['settings.json', 'action-status.json', 'compliance-status.json', 'compliance-history.json', 'remediation.json', 'drift-ack.json'];
 const storeWarnings = [];
 function readStore(f, d = {}) {
   let text;
@@ -88,12 +88,13 @@ function tidyCaches() {
     if (old) { try { fs.unlinkSync(userFile(f)); } catch {} continue; }
     try { fs.chmodSync(userFile(f), 0o600); } catch {}
   }
-  for (const f of [...STORES, 'instance-profile.json', 'credentials.bin', 'icons.json']) { try { fs.chmodSync(userFile(f), 0o600); } catch {} }
+  for (const f of [...STORES, 'instance-profile.json', 'credentials.bin', 'icons.json', 'shift.json', 'standard.json', 'standard-history.json', 'drift-ack.json']) { try { fs.chmodSync(userFile(f), 0o600); } catch {} }
 }
 // Remove every cached page (on a new instance or key, when the key is cleared, or on request).
 function clearCaches() {
   let n = 0;
   for (const f of fs.readdirSync(app.getPath('userData'))) if (/^cache-.*\.json$/.test(f)) { try { fs.unlinkSync(userFile(f)); n++; } catch {} }
+  try { fs.unlinkSync(userFile('shift.json')); } catch {}   // All clients' "since your last visit" compares cached data, so it goes too
   return n;
 }
 
@@ -114,16 +115,27 @@ handle('settings:saveKey', async (_e, { instance, accessKey, accessSecret }) => 
   return { environments: envs.length };
 });
 
-handle('settings:clearKey', () => {
+// Clearing the key or the caches first stops every pull (Fetch all clients, Refresh all, a page loading) and waits for
+// the call in progress to land, so nothing is written back to disk after the purge.
+let pullsHalted = false;
+async function haltPulls() {
+  pullsHalted = true;
+  if (fetchAll) fetchAll.stop = true;
+  for (let i = 0; inFlight && i < 1200; i++) await new Promise(r => setTimeout(r, 50));   // at most a minute: one API call's worth
+}
+handle('settings:clearKey', async () => {
+  await haltPulls();
+  try {
   try { fs.unlinkSync(userFile('credentials.bin')); } catch {}
   try { fs.unlinkSync(userFile('instance-profile.json')); } catch {}
   clearCaches();
   settings = { ...settings, env: null };
   writeStore('settings.json', settings);
+  } finally { pullsHalted = false; }
 });
 
 // Settings › Clear cached client data: every page pulled from Liongard is deleted (the key and the MSP's own work stay).
-handle('cache:clear', () => ({ removed: clearCaches() }));
+handle('cache:clear', async () => { await haltPulls(); try { return { removed: clearCaches() }; } finally { pullsHalted = false; } });
 
 
 handle('envs:list', async () => api().environments());
@@ -192,6 +204,7 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
   if (!credentials()) throw new Error('Connect to Liongard first: open the portal page and enter your API key.');
   // `pin` (cached-only reads of another client, for the switcher's last-known state) never reaches Liongard.
   if (pin && !cachedOnly) throw new Error('Bad request.');
+  if (pullsHalted && !cachedOnly) throw new Error('Cached data is being cleared. Try again in a moment.');
   const ctx = (batch && batch.ctx) || pin || { instance: settings.instance, env: settings.env };
   const { env, instance } = ctx;
   if (!env) throw new Error('Pick an environment on the portal page first.');
@@ -297,27 +310,174 @@ handle('panel:cached', (_e, { id, envId } = {}) => {
   if (id !== 'overview' || !Number.isInteger(+envId) || +envId <= 0 || +envId > 1e9) throw new Error('Bad request.');
   return clientState(+envId);
 });
-// A small summary of a client's cached Overview (Act now / Review areas and the data age), recomputed only when that
-// client's caches or the saved statuses change. Never calls Liongard: with no cache for a client, the answer is null.
+// A small summary of a client's cached Overview, recomputed only when something it depends on changes: that client's
+// caches, the saved statuses and remediation list, the MSP settings that feed its rules (stale thresholds, MSP
+// accounts, the client's coverage policy) or the app version. Never calls Liongard.
+// status: 'loaded' (a usable Overview), 'partial' (some cache files, but not enough to build the Overview: open the
+// client and Refresh all) or 'not-loaded' (nothing on this computer). No person, email or device names in it.
+const PORTFOLIO = require('./portfolio');
+const SUMMARY_PARTS = ['overview', 'stack', 'cyber', 'identity', 'coverage', 'email', 'network', 'inspectors', 'lifecycle', 'licences', 'changes'];
 const stateMemo = new Map();
 const mtime = f => { try { return fs.statSync(userFile(f)).mtimeMs; } catch { return 0; } };
-async function clientState(envId) {
+async function clientSummary(envId) {
   const instance = settings.instance;
-  const sig = ['overview', 'stack', 'cyber', 'identity', 'coverage', 'email', 'network', 'inspectors', 'lifecycle', 'licences'].map(p => mtime(cacheName(p, envId, instance))).join('|') + `|${mtime('action-status.json')}`;
+  const files = SUMMARY_PARTS.map(p => mtime(cacheName(p, envId, instance)));
+  // Not settings.json's own time: choosing a client rewrites it, which would drop every client's memo on each switch.
+  const deps = JSON.stringify({ d: settings.defaults || null, m: settings.msp || null, p: (settings.coveragePolicy || {})[envId] || null });
+  // Our standard's rules, and the day (the 30-day change window moves with it).
+  const sig = [...files, mtime('action-status.json'), mtime('remediation.json'), mtime(STANDARD_FILE), new Date().toISOString().slice(0, 10), app.getVersion(), CACHE_V, deps].join('|');
   const k = `${instance}|${envId}`, hit = stateMemo.get(k);
   if (hit && hit.sig === sig) return hit.v;
-  let v = null;
-  if (sig.split('|').slice(0, -1).some(Number)) {
+  let v = { envId, name: '', status: 'not-loaded', pulledOn: null, areas: [], queue: [], due: [], missing: [] };
+  if (files.some(Boolean)) {
     const known = settings.env && +settings.env.ID === envId ? settings.env : { ID: envId, Name: '' };
     const m = await loadPanel('overview', { cachedOnly: true, ctx: { instance, env: known } }).catch(() => null);
-    if (m) {
-      const by = s => (m.areas || []).filter(a => a.state === s).map(a => a.t);
-      v = { envId, name: (m.environment && m.environment.Name) || known.Name || '', pulledOn: m.pulledOn || null, act: by('act').length, review: by('review').length, unknown: by('unknown').length, actAreas: by('act'), reviewAreas: by('review') };
-    }
+    v = m ? { envId, name: (m.environment && m.environment.Name) || known.Name || '', status: 'loaded', pulledOn: m.pulledOn || null,
+      areas: (m.areas || []).map(a => ({ key: a.key, t: a.t, page: a.page, state: a.state, critical: a.critical, high: a.high, count: a.count, headline: (a.board && a.board.headline) || null, top: (a.board && a.board.top) || [] })),
+      queue: m.queue || [], due: m.due || [], dates: m.dates || [], missing: m.missing || [],
+      changes: PORTFOLIO.changesFor(await loadPanel('changes', { cachedOnly: true, ctx: { instance, env: known } }).catch(() => null)),
+      insight: await clientInsight(instance, known) }
+      : { ...v, status: 'partial' };
   }
   stateMemo.set(k, { sig, v });
   return v;
 }
+// Changes you didn't make, Doesn't add up and Our standard for one client, from its caches only (no names in it).
+const INSIGHT = require('./insight');
+const STANDARD_FILE = 'standard.json', HISTORY_FILE = 'standard-history.json', ACK_FILE = 'drift-ack.json';
+const standardRules = () => INSIGHT.standardRules(readStore(STANDARD_FILE, {}));
+// The saved standard, cleaned: known rules only, targets clamped. Used by the editor and by Import.
+function cleanStandard(rules) {
+  if (!rules || typeof rules !== 'object' || Array.isArray(rules)) throw new Error('Bad request.');
+  const out = {};
+  for (const r of INSIGHT.RULES) { const x = rules[r.id]; if (!x || typeof x !== 'object') continue;
+    const t = +x.target; out[r.id] = { on: x.on !== false, ...(Number.isFinite(t) ? { target: Math.max(0, Math.min(r.pct ? 100 : 1000, Math.round(t))) } : {}) }; }
+  return { rules: out };
+}
+// "Ours: expected" marks, kept like the other saved work: {"<instance>|<client>": {"<change id>": {at}}}, so they're
+// backed up (.bak), recovered if damaged, and travel in Export and Import. Older files ({instance: {client: [ids]}})
+// are converted the first time they're read.
+function readAcks() {
+  const all = readStore(ACK_FILE, {});
+  const old = Object.entries(all).filter(([k, v]) => !k.includes('|') && v && typeof v === 'object' && !Array.isArray(v));
+  if (!old.length) return all;
+  const out = Object.fromEntries(Object.entries(all).filter(([k]) => k.includes('|')));
+  for (const [inst, byEnv] of old) for (const [env, ids] of Object.entries(byEnv)) if (Array.isArray(ids) && /^\d+$/.test(env))
+    out[`${inst}|${env}`] = { ...Object.fromEntries(ids.map(String).filter(id => /^[\w-]{1,40}$/.test(id)).map(id => [id, { at: null }])), ...(out[`${inst}|${env}`] || {}) };
+  writeStore(ACK_FILE, out);
+  return out;
+}
+// The board's view: {client: [change ids]} for one instance.
+const acksFor = instance => Object.fromEntries(Object.entries(readAcks()).filter(([k]) => k.startsWith(`${instance}|`)).map(([k, v]) => [k.slice(instance.length + 1), Object.keys(v || {})]));
+async function insightModels(instance, env) {
+  const get = id => loadPanel(id, { cachedOnly: true, ctx: { instance, env } }).catch(() => null);
+  const [id, cov, cy, em, insp] = [await get('identity'), await get('coverage'), await get('cyber'), await get('email'), await get('inspectors')];
+  return { id, cov, cy, em, insp };
+}
+async function clientInsight(instance, env) {
+  const models = await insightModels(instance, env);
+  return { drift: INSIGHT.drift(readCache('changes', env.ID, instance)) || [], mismatch: INSIGHT.mismatches(models), standard: INSIGHT.standard(models, standardRules()) };
+}
+
+// The client switcher's last-known state (the shape it has always had), from the same summary.
+async function clientState(envId) {
+  const v = await clientSummary(envId);
+  if (v.status !== 'loaded') return null;
+  const by = s => v.areas.filter(a => a.state === s).map(a => a.t);
+  return { envId, name: v.name, pulledOn: v.pulledOn, act: by('act').length, review: by('review').length, unknown: by('unknown').length, none: by('none').length, actAreas: by('act'), reviewAreas: by('review') };
+}
+
+// ---------- All clients (Command Centre) ----------
+// Every client with data on this computer, plus the clients the renderer already knows from the switcher's list (so
+// the ones never pulled show as Not loaded). Built from caches only: this handler never calls Liongard.
+// "Since your last visit" keeps keys and states only (no names) in shift.json, per instance.
+const SHIFT_FILE = 'shift.json';
+function cachedEnvIds(instance) {
+  const pre = `cache-${instance}-`, ids = new Set();
+  for (const f of fs.readdirSync(app.getPath('userData'))) {
+    if (!f.startsWith(pre)) continue;
+    const m = /^([a-z]+)-(\d+)\.json$/.exec(f.slice(pre.length));
+    if (m && SUMMARY_PARTS.includes(m[1])) ids.add(+m[2]);
+  }
+  return ids;
+}
+// `peek` (the front page's card counts): the same board, but it doesn't count as a visit or add a trend point.
+handle('portfolio:summary', async (e, { envs, peek } = {}) => {
+  if (!credentials()) throw new Error('Connect to Liongard first: open the portal page and enter your API key.');
+  const instance = settings.instance;
+  // The client list the renderer holds (IDs and names from Liongard's environment list). Checked, never trusted for paths.
+  const names = new Map();
+  if (envs != null) {
+    if (!Array.isArray(envs) || envs.length > 5000) throw new Error('Bad request.');
+    for (const x of envs) { const id = +(x && x.ID); if (Number.isInteger(id) && id > 0 && id <= 1e9) names.set(id, String((x && x.Name) || '').slice(0, 200)); }
+  }
+  const ids = [...new Set([...names.keys(), ...cachedEnvIds(instance)])].sort((a, b) => a - b);
+  const clients = [];
+  for (let i = 0; i < ids.length; i++) {
+    if (instance !== settings.instance) throw new Error('The Liongard instance changed while the board was loading. Open it again.');
+    try { e.sender.send('portfolio:progress', { n: i, of: ids.length }); } catch {}
+    const s = await clientSummary(ids[i]);
+    clients.push({ ...s, name: names.get(ids[i]) || s.name || `Client ${ids[i]}` });
+    await new Promise(setImmediate);   // keep the window responsive on a large instance
+  }
+  const now = Date.now();
+  const all = readJson(SHIFT_FILE, {});
+  const next = PORTFOLIO.rollVisit(all[instance], PORTFOLIO.snapshot(clients, now), now);
+  const out = PORTFOLIO.summarise({ clients, base: next.base, now });
+  // Keep only clients still on this computer, so a deleted cache doesn't linger in the comparison.
+  const keep = new Set(clients.filter(c => c.status === 'loaded').map(c => String(c.envId)));
+  if (next.base && next.base.clients) next.base = { ...next.base, clients: Object.fromEntries(Object.entries(next.base.clients).filter(([k]) => keep.has(k))) };
+  if (!peek) try { writeJson(SHIFT_FILE, { ...all, [instance]: next }); } catch {}
+  // Our standard's trend: one score per client per dataprint day, kept on this computer (scores only, no names).
+  const histAll = readJson(HISTORY_FILE, {});
+  let hist = histAll[instance] || {};
+  for (const c of clients) if (c.status === 'loaded' && c.insight && c.pulledOn) hist = INSIGHT.rollHistory(hist, c.envId, String(c.pulledOn).slice(0, 10), c.insight.standard.score);
+  if (!peek) try { writeJson(HISTORY_FILE, { ...histAll, [instance]: hist }); } catch {}
+  const staleById = new Map(out.rows.map(r => [r.envId, r.stale]));
+  const seen = next.base && next.base.clients ? Object.fromEntries(Object.entries(next.base.clients).filter(([, v]) => v && Array.isArray(v.drift)).map(([k, v]) => [k, v.drift])) : {};
+  const insight = INSIGHT.board({ clients: clients.map(c => ({ ...c, stale: !!staleById.get(+c.envId) })), since: out.since && out.since.baselineAt, seen,
+    acks: acksFor(instance), history: hist, rules: standardRules(), now });
+  for (const c of clients) delete c.insight;
+  return { instance, ...out, insight };
+});
+// "Mark all as seen": what's on the board now becomes the comparison point.
+handle('portfolio:seen', () => {
+  const instance = settings.instance, all = readJson(SHIFT_FILE, {}), mine = all[instance];
+  if (!mine || !mine.last) return null;
+  const at = new Date().toISOString();
+  writeJson(SHIFT_FILE, { ...all, [instance]: { base: { ...mine.last, at }, last: { ...mine.last, at } } });
+  return at;
+});
+
+// One client's names behind a board item, read on demand: the rows of a mismatch, or one change in full.
+const validEnv = x => { const id = +x; if (!Number.isInteger(id) || id <= 0 || id > 1e9) throw new Error('Bad request.'); return id; };
+handle('insight:detail', async (_e, { envId, kind, id } = {}) => {
+  if (!credentials()) throw new Error('Connect to Liongard first: open the portal page and enter your API key.');
+  const instance = settings.instance, env = { ID: validEnv(envId), Name: '' };
+  if (kind === 'change') return INSIGHT.driftDetail(readCache('changes', env.ID, instance), String(id).slice(0, 40));
+  if (!INSIGHT.MISMATCH.some(m => m.key === kind)) throw new Error('Bad request.');
+  const { id: idm, cov } = await insightModels(instance, env);
+  if (!idm && !cov) return null;
+  return INSIGHT.mismatchDetail(kind, { id: idm || { rows: [], groups: [] }, cov: cov || { rows: [], align: [] } }).slice(0, 500);
+});
+// "Ours: expected": a change the MSP made on purpose, kept per instance and client (change IDs only).
+handle('insight:ack', (_e, { envId, id, on } = {}) => {
+  const env = String(validEnv(envId)), key = String(id).slice(0, 40);
+  if (!/^[\w-]{1,40}$/.test(key)) throw new Error('Bad request.');
+  const all = readAcks(), k = `${settings.instance}|${env}`, mine = { ...(all[k] || {}) };
+  if (on) mine[key] = { at: new Date().toISOString() }; else delete mine[key];
+  const ids = Object.keys(mine);
+  all[k] = Object.fromEntries(ids.slice(-2000).map(i => [i, mine[i]]));
+  writeStore(ACK_FILE, all);
+  return Object.keys(all[k]);
+});
+// Our standard: which rules are on, and each percentage rule's target.
+handle('standard:get', () => standardRules());
+handle('standard:set', (_e, { rules } = {}) => {
+  writeStore(STANDARD_FILE, cleanStandard(rules));
+  stateMemo.clear();
+  return standardRules();
+});
 
 // Action plan statuses (done, in progress, accepted risk…), kept on this computer per instance and client.
 const ACTION_STATUS = ['open', 'progress', 'ticketed', 'done', 'accepted', 'na'];
@@ -399,29 +559,75 @@ handle('compliance:profile', (_e, p) => {
 // Refresh all: every page for this client in one pass, one timestamp, one API client (repeat calls are memoised),
 // parts pulled once. Pages are done in an order that lets composite pages reuse what's already been pulled.
 const REFRESH_ORDER = ['identity', 'coverage', 'email', 'network', 'inspectors', 'changes', 'licences', 'lifecycle', 'ai', 'cyber', 'compliance', 'actions', 'overview', 'wallboard', 'lookup', 'stack', 'register'];
-let refreshing = null;
+let refreshing = null, fetchAll = null;
+// One client's Refresh all, pinned to `ctx` (so switching client mid-pull can't file one client's data under another).
+function refreshClient(ctx, onPage) {
+  const batch = { client: api(), pulledOn: new Date().toISOString(), raws: {}, stack: null, ctx };
+  const done = [], failed = [], order = REFRESH_ORDER.filter(x => PANELS[x]);
+  const p = (async () => {
+    for (const id of order) {
+      if (pullsHalted) { failed.push({ id, error: 'Stopped: cached data was cleared.' }); continue; }
+      onPage({ id, n: done.length + failed.length, of: order.length });
+      try { await loadPanel(id, { refresh: true, batch }); done.push(id); } catch (err) { failed.push({ id, error: String(err.message || err) }); }
+    }
+    return { pulledOn: batch.pulledOn, done, failed, calls: batch.client.calls || null, ms: Date.now() - Date.parse(batch.pulledOn) };
+  })();
+  refreshing = { key: statusKey(ctx), name: (ctx.env && ctx.env.Name) || 'another client', p: p.finally(() => { refreshing = null; }) };
+  return refreshing.p;
+}
 handle('client:refreshAll', async e => {
   const ctx = { instance: settings.instance, env: settings.env };
+  if (fetchAll) throw new Error('Fetch all clients is running. Wait for it to finish, or stop it on All clients.');
   if (refreshing) {
     if (refreshing.key === statusKey(ctx)) return refreshing.p;
     throw new Error(`Still refreshing ${refreshing.name}. Try again when it finishes.`);
   }
-  const batch = { client: api(), pulledOn: new Date().toISOString(), raws: {}, stack: null, ctx };
-  const done = [], failed = [];
-  const p = (async () => {
-    for (const id of REFRESH_ORDER.filter(x => PANELS[x])) {
-      try { e.sender.send('client:progress', { id, n: done.length + failed.length, of: REFRESH_ORDER.length }); } catch {}
-      try { await loadPanel(id, { refresh: true, batch }); done.push(id); } catch (err) { failed.push({ id, error: String(err.message || err) }); }
-    }
-    const r = { pulledOn: batch.pulledOn, done, failed, calls: batch.client.calls || null };
-    // For Settings › Connection: how much of Liongard's API the last Refresh all used.
-    settings = { ...settings, lastRefresh: { at: batch.pulledOn, calls: r.calls, ms: Date.now() - Date.parse(batch.pulledOn), client: ctx.env && ctx.env.Name } };
-    try { writeStore('settings.json', settings); } catch {}
-    return r;
-  })();
-  refreshing = { key: statusKey(ctx), name: (ctx.env && ctx.env.Name) || 'another client', p: p.finally(() => { refreshing = null; }) };
-  return refreshing.p;
+  const r = await refreshClient(ctx, p => { try { e.sender.send('client:progress', p); } catch {} });
+  // For Settings › Connection: how much of Liongard's API the last Refresh all used.
+  settings = { ...settings, lastRefresh: { at: r.pulledOn, calls: r.calls, ms: r.ms, client: ctx.env && ctx.env.Name } };
+  try { writeStore('settings.json', settings); } catch {}
+  return r;
 });
+
+// Fetch all clients: Refresh all for every client in Liongard's list, one client at a time (gentle on the API),
+// read-only. Stop finishes the client in progress and ends there. Progress carries client names only, no people or devices.
+const FETCH_GIVE_UP = 3;   // this many clients in a row with nothing pulled (key revoked, Liongard down): stop rather than hammer
+handle('portfolio:fetchAll', async e => {
+  if (!credentials()) throw new Error('Connect to Liongard first: open the portal page and enter your API key.');
+  if (fetchAll) throw new Error('Fetch all clients is already running.');
+  if (refreshing) throw new Error(`Still refreshing ${refreshing.name}. Try again when it finishes.`);
+  const instance = settings.instance, run = fetchAll = { stop: false }, t0 = Date.now();
+  const send = x => { x = { ...x, stopping: run.stop }; run.last = x; try { e.sender.send('portfolio:fetch', x); } catch {} };   // the window keeps getting these if its page changes
+  try {
+    const envs = (await api().environments()).map(VALIDATE.envChoice);
+    const out = { of: envs.length, done: 0, partial: [], failed: [], calls: 0, stopped: false, gaveUp: false };
+    let inARow = 0;
+    for (let i = 0; i < envs.length; i++) {
+      if (run.stop) { out.stopped = true; break; }
+      if (instance !== settings.instance) throw new Error('The Liongard instance changed, so Fetch all clients stopped.');
+      const env = envs[i];
+      send({ n: i, of: envs.length, name: env.Name });
+      const r = await refreshClient({ instance, env }, p => send({ n: i, of: envs.length, name: env.Name, page: p.id, pn: p.n, pof: p.of }));
+      out.calls += r.calls || 0;
+      if (!r.done.length) { out.failed.push({ ID: env.ID, Name: env.Name, error: (r.failed[0] && r.failed[0].error) || 'Nothing pulled' }); inARow++; }
+      else { out.done++; inARow = 0; if (r.failed.length) out.partial.push({ ID: env.ID, Name: env.Name, pages: r.failed.map(f => f.id) }); }
+      if (inARow >= FETCH_GIVE_UP) { out.gaveUp = true; break; }
+    }
+    out.ms = Date.now() - t0;
+    settings = { ...settings, lastFetchAll: { at: new Date(t0).toISOString(), ms: out.ms, calls: out.calls, clients: out.done, of: out.of } };
+    try { writeStore('settings.json', settings); } catch {}
+    fetchAll = null;
+    send({ end: true, result: out });
+    return out;
+  } catch (err) {
+    fetchAll = null;
+    send({ end: true, error: String(err.message || err) });
+    throw err;
+  } finally { fetchAll = null; }
+});
+handle('portfolio:fetchStop', () => { if (!fetchAll) return false; fetchAll.stop = true; return true; });
+// For an All clients page opened while a fetch runs: where it's got to (null when nothing is running).
+handle('portfolio:fetchStatus', () => fetchAll ? { ...(fetchAll.last || {}), stopping: fetchAll.stop } : null);
 
 // "Which devices?" for a metric that only reports a count: run Liongard's own query for that metric without its
 // length(...) wrapper on the system's dataprint, so the items behind the number come back. Read-only, on demand.
@@ -465,7 +671,11 @@ handle('export:pdf', async (e, { name, landscape } = {}) => {
 });
 
 // CSV of one table.
-handle('export:csv', async (e, { name, csv }) => {
+// Exports are checked before the save dialog: text only, and no bigger than any page could produce (5 MB).
+const EXPORT_MAX = 5e6;
+const exportText = v => { if (typeof v !== 'string' || v.length > EXPORT_MAX) throw new Error('That export is too large or not text, so it wasn’t saved.'); return v; };
+handle('export:csv', async (e, { name, csv } = {}) => {
+  exportText(csv);
   const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${name || 'table'}.csv`.replace(/\s+/g, '-'), filters: [{ name: 'CSV', extensions: ['csv'] }] });
   if (filePath) fs.writeFileSync(filePath, '\ufeff' + csv);   // BOM so Excel reads UTF-8
   return filePath || null;
@@ -498,6 +708,7 @@ handle('export:file', async (e, { name, ext, content, label }) => {
 });
 
 handle('export:html', async (e, html) => {
+  exportText(html);
   const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), {
     defaultPath: `ops-portal-${(settings.env && settings.env.Name) || 'liongard'}.html`.replace(/\s+/g, '-'),
     filters: [{ name: 'HTML', extensions: ['html'] }],
@@ -578,9 +789,11 @@ handle('app:info', () => {
 const EXPORT_KIND = 'liongard-ops-portal-backup';
 const EXPORT_SETTINGS = ['msp', 'coveragePolicy', 'complianceProfile', 'branding', 'prices', 'defaults', 'cacheDays'];
 handle('data:export', async e => {
+  readAcks();   // an older acks file is converted first, so the backup has one format
   const out = { kind: EXPORT_KIND, version: 1, app: app.getVersion(), exportedAt: new Date().toISOString(), instance: settings.instance,
     settings: Object.fromEntries(EXPORT_SETTINGS.filter(k => settings[k] != null).map(k => [k, settings[k]])),
-    stores: Object.fromEntries(STORES.filter(f => f !== 'settings.json').map(f => [f, readStore(f)])) };
+    stores: Object.fromEntries(STORES.filter(f => f !== 'settings.json').map(f => [f, readStore(f)])),
+    standard: readStore(STANDARD_FILE, null) };
   const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `ops-portal-backup-${new Date().toISOString().slice(0, 10)}.json`, filters: [{ name: 'Ops Portal backup', extensions: ['json'] }] });
   if (!filePath) return null;
   fs.writeFileSync(filePath, JSON.stringify(out, null, 2), { mode: 0o600 });
@@ -594,6 +807,7 @@ handle('data:import', async e => {
   if (fs.statSync(filePaths[0]).size > 20e6) throw new Error('That file is too large to be an Ops Portal backup.');
   let data; try { data = JSON.parse(fs.readFileSync(filePaths[0], 'utf8')); } catch { throw new Error('That file isn’t valid JSON.'); }
   if (!data || data.kind !== EXPORT_KIND || typeof data.stores !== 'object') throw new Error('That file isn’t an Ops Portal backup.');
+  readAcks();
   const summary = [];
   for (const f of STORES.filter(x => x !== 'settings.json')) {
     const inc = data.stores[f]; if (!inc || typeof inc !== 'object' || Array.isArray(inc)) continue;
@@ -607,6 +821,7 @@ handle('data:import', async e => {
     }
     summary.push({ what: f, added, replaced });
   }
+  if (data.standard && data.standard.rules && typeof data.standard.rules === 'object') summary.push({ what: 'Our standard', added: 0, replaced: 1 });
   const st = data.settings || {};
   pendingImport = { data, at: Date.now() };
   return { file: path.basename(filePaths[0]), exportedAt: data.exportedAt, instance: data.instance, otherInstance: !!data.instance && data.instance !== settings.instance, summary,
@@ -625,6 +840,8 @@ handle('data:importApply', () => {
     }
     writeStore(f, have);
   }
+  // Our standard: the imported one replaces this computer's (it's one MSP-wide baseline), cleaned like the editor's.
+  if (data.standard && data.standard.rules && typeof data.standard.rules === 'object') { try { writeStore(STANDARD_FILE, cleanStandard(data.standard.rules)); stateMemo.clear(); } catch {} }
   // Settings: per-client maps merge; MSP-wide values (branding, prices, defaults) fill in only what isn't set here.
   const st = data.settings || {}, next = { ...settings };
   for (const k of ['coveragePolicy', 'complianceProfile']) if (st[k] && typeof st[k] === 'object') next[k] = { ...(next[k] || {}), ...st[k] };

@@ -31,4 +31,17 @@ contextBridge.exposeInMainWorld('portal', {
   exportPdf: o => ipcRenderer.invoke('export:pdf', o),
   exportFile: o => ipcRenderer.invoke('export:file', o),
   exportCsv: o => ipcRenderer.invoke('export:csv', o),
+  // All clients (Command Centre): built from caches on this computer only; never calls Liongard.
+  portfolioSummary: (envs, opts) => ipcRenderer.invoke('portfolio:summary', { envs, peek: !!(opts && opts.peek) }),
+  portfolioSeen: () => ipcRenderer.invoke('portfolio:seen'),
+  insightDetail: (envId, kind, id) => ipcRenderer.invoke('insight:detail', { envId, kind, id }),
+  insightAck: (envId, id, on) => ipcRenderer.invoke('insight:ack', { envId, id, on }),
+  standardGet: () => ipcRenderer.invoke('standard:get'),
+  standardSet: rules => ipcRenderer.invoke('standard:set', { rules }),
+  // Fetch all clients: Refresh all for every client, one at a time (calls Liongard, read-only). Stop ends after the current client.
+  fetchAllClients: () => ipcRenderer.invoke('portfolio:fetchAll'),
+  stopFetchAll: () => ipcRenderer.invoke('portfolio:fetchStop'),
+  fetchAllStatus: () => ipcRenderer.invoke('portfolio:fetchStatus'),
+  onFetchAllProgress: fn => { const h = (_e, p) => fn(p); ipcRenderer.on('portfolio:fetch', h); return () => ipcRenderer.removeListener('portfolio:fetch', h); },
+  onPortfolioProgress: fn => { const h = (_e, p) => fn(p); ipcRenderer.on('portfolio:progress', h); return () => ipcRenderer.removeListener('portfolio:progress', h); },
 });
