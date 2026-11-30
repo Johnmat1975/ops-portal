@@ -149,7 +149,7 @@ function tableCsv(table) {
 }
 // Adds a "CSV" button above every table on the page.
 function addCsvButtons(root, baseName) {
-  root.querySelectorAll('.tw > table').forEach((t, i) => {
+  root.querySelectorAll('.tw:not(.no-csv) > table').forEach((t, i) => {
     const tw = t.parentElement; if (tw.previousElementSibling && tw.previousElementSibling.classList.contains('csvbar')) return;
     const h = (tw.closest('.card') && tw.closest('.card').querySelector('h3')) || [...root.querySelectorAll('h3')].filter(x => x.compareDocumentPosition(tw) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
     const label = (h ? h.textContent : `table-${i + 1}`).trim();

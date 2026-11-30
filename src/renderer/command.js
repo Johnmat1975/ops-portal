@@ -182,8 +182,32 @@ function lifecycle(b) {
       <svg class="cc-chart" viewBox="0 0 ${W} ${H + 24}" width="100%" role="img" aria-label="Lifecycle items due per month for the next 12 months">${bars}</svg></div>
     <div class="kpis cc-mt">${kpiStrip(qt)}</div>
     <div class="card cc-mt"><h3>Upcoming items</h3><div class="tw"><table class="cc-qtable"><thead><tr><th scope="col">Month</th><th scope="col">Client</th><th scope="col">What</th><th scope="col" class="c">Items</th><th scope="col">First date</th></tr></thead><tbody>${rows || '<tr><td colspan="5">Nothing dated in the next 12 months.</td></tr>'}</tbody></table></div>
-    <p class="sub">Each client’s Lifecycle page lists every item, with its source and an .ics calendar export.</p></div>`;
+    <p class="sub">Each client’s Lifecycle page lists every item, with its source and an .ics calendar export.</p></div>
+    ${warrantyCard(b)}`;
 }
+// Warranty extensions: the MSP default for every client, and each client's own setting (0 years overrides the default).
+// Saved on this computer; the forecast is rebuilt from the caches straight away.
+let WX = null, WX_OPEN = false;
+const wxYrs = y => (y ? `${y} year${y > 1 ? 's' : ''}` : 'None');
+const wxOpts = (cur, first) => `<option value=""${cur == null ? ' selected' : ''}>${esc(first)}</option>${[0, 1, 2, 3, 4, 5].map(y => `<option value="${y}"${cur === y ? ' selected' : ''}>${wxYrs(y)}</option>`).join('')}`;
+function warrantyCard(b) {
+  if (!WX) return '';
+  const own = b.rows.filter(r => r.status === 'loaded');
+  const set = own.filter(r => WX.clients[r.envId] != null).length;
+  const dflt = `Default (${WX.msp ? wxYrs(WX.msp) : 'none'})`;
+  return `<div class="card cc-mt cc-wx no-print"><h3>Warranty extensions <span class="sub cc-h-note">${set ? `${plural(set, 'client')} with their own setting` : 'set per client or for all'}</span></h3>
+    <p class="sub" style="margin-top:0">If you sell extended hardware warranties (often 2 or 3 years), set them here and the forecast and every Lifecycle page use the extended date. The vendor date stays in each item’s note.</p>
+    <label class="lc-ext">Extend every client’s hardware warranties by <select id="wxMsp" data-wx="0">${wxOpts(WX.msp == null ? null : WX.msp, 'No default')}</select></label>
+    <details class="cc-mt"${WX_OPEN ? ' open' : ''}><summary>Set a client differently (${plural(own.length, 'client')})</summary>
+      <div class="tw no-csv"><table class="cc-qtable"><thead><tr><th scope="col">Client</th><th scope="col">Warranty extension</th></tr></thead><tbody>${own.map(r => `<tr><th scope="row">${go(r.envId, 'lifecycle', '', esc(r.name))}</th><td><select data-wx="${r.envId}" aria-label="Warranty extension for ${esc(r.name)}">${wxOpts(WX.clients[r.envId] == null ? null : WX.clients[r.envId], dflt)}</select></td></tr>`).join('')}</tbody></table></div>
+      <p class="sub">To extend only some of a client’s devices, open its Lifecycle page.</p></details></div>`;
+}
+document.addEventListener('change', async e => {
+  const sel = e.target.closest('select[data-wx]'); if (!sel) return;
+  sel.disabled = true; WX_OPEN = sel.dataset.wx !== '0';
+  try { await window.portal.warrantySet(+sel.dataset.wx, sel.value === '' ? null : +sel.value); $('statusLine').textContent = 'Warranty extension saved. Rebuilding the forecast…'; await load(); }
+  catch (err) { $('statusLine').textContent = `Couldn’t save: ${cleanErr(err)}`; sel.disabled = false; }
+});
 
 // ---------- Changes you didn't make ----------
 const SEVK = { crit: 'critical', high: 'high', med: 'medium' };
@@ -498,7 +522,8 @@ async function load() {
   $('reloadBtn').disabled = true;
   const off = window.portal.onPortfolioProgress(p => { if (p.of > 10) $('statusLine').textContent = `Reading client ${p.n + 1} of ${p.of} from this computer…`; });
   try {
-    const b = await window.portal.portfolioSummary(ENV_LIST);
+    const [b, wx] = await Promise.all([window.portal.portfolioSummary(ENV_LIST), VIEW_ID === 'lifecycle' ? window.portal.warrantyGet().catch(() => null) : null]);
+    WX = wx;
     draw(b);
     paintCcNav();
     $('statusLine').textContent = `Read ${fmtWhen(new Date().toISOString())} from this computer`;

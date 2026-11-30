@@ -530,3 +530,6 @@ body.present .cc-band{display:none!important}
 .cc-std-nm{display:flex;align-items:baseline;gap:8px}
 .cc-chk{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
 .cc-chk.thin{color:var(--warn-ink)}
+/* Warranty extensions (Lifecycle & renewals, Lifecycle forecast) */
+.lc-ext{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:600}
+.lc-ext select,#lcTable select,.cc-wx select{font:inherit;font-weight:400;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
