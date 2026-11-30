@@ -33,13 +33,30 @@ const list = (a, n = 4) => a.length > n ? `${a.slice(0, n).join(', ')} and ${a.l
 function compute(input) {
   const now = input.pulledOn ? new Date(input.pulledOn) : new Date();
   const ev = [];
-  const add = (date, type, what, asset, source, note = '', ref = null) => { const d = parseDate(date); if (d) ev.push({ date: d, type, what, asset, source, note, ref }); };
+  const add = (date, type, what, asset, source, note = '', ref = null) => { const d = parseDate(date); if (!d) return null; const e = { date: d, type, what, asset, source, note, ref }; ev.push(e); return e; };
+
+  // Warranties the MSP extended (2 or 3 years is common): a device's own setting, else the client's, else the MSP default.
+  const wx = warrantyYears(input.warrantyExt);
+  let extended = 0, dated = 0;   // warranties extended, of all dated warranties (inventory and agent-reported)
+  const devices = input.devices.map(d => {
+    const y = wx(d.host), base = parseDate(d.warranty), own = extOf(input.warrantyExt, hostKey(d.host));
+    if (base) dated++;
+    if (!y || !base) return { ...d, extOwn: own };
+    extended++;
+    return { ...d, warranty: addYears(base, y), extYears: y, warrantyWas: base, extOwn: own };
+  });
 
   // Hardware warranty and vendor end-of-life, grouped by date + model so a fleet shows as one line.
   const group = (field, type, label) => {
-    const g = new Map();   // one line per date, listing the models, so a fleet renewal shows once
-    for (const d of input.devices) { const dt = parseDate(d[field]); if (!dt) continue; g.set(dt, [...(g.get(dt) || []), d]); }
-    for (const [dt, ds] of g) { const models = [...new Set(ds.map(d => d.model).filter(Boolean))]; add(dt, type, `${label}${models.length ? ` (${list(models, 5)})` : ''}`, list(ds.map(d => short(d.host))), 'Device inventory', ds.length > 1 ? `${ds.length} devices` : ''); }
+    const g = new Map();   // one line per date (and extension), listing the models, so a fleet renewal shows once
+    for (const d of devices) { const dt = parseDate(d[field]); if (!dt) continue; const k = field === 'warranty' ? `${dt}|${d.extYears || 0}` : dt; g.set(k, [...(g.get(k) || []), d]); }
+    for (const [k, ds] of g) {
+      const dt = k.split('|')[0], models = [...new Set(ds.map(d => d.model).filter(Boolean))], y = field === 'warranty' ? ds[0].extYears || 0 : 0;
+      const was = y ? [...new Set(ds.map(d => d.warrantyWas))].sort() : [];
+      const e = add(dt, type, `${label}${y ? ` (extended ${y} year${y > 1 ? 's' : ''})` : ''}${models.length ? ` (${list(models, 5)})` : ''}`, list(ds.map(d => short(d.host))), 'Device inventory',
+        [ds.length > 1 ? `${ds.length} devices` : '', y ? `Vendor warranty ended ${was.length > 1 ? `${fmt(was[0])} to ${fmt(was[was.length - 1])}` : fmt(was[0])}` : ''].filter(Boolean).join(' · '));
+      if (e && field === 'warranty') Object.assign(e, { hosts: ds.map(d => short(d.host)).slice(0, 500), extYears: y, extOwn: ds.every(d => d.extOwn === ds[0].extOwn) ? ds[0].extOwn : 'mixed' });   // so the page can extend this line's devices
+    }
   };
   group('warranty', 'Warranty', 'Hardware warranty');
   group('eol', 'End of life', 'Vendor end of life');
@@ -47,7 +64,7 @@ function compute(input) {
 
   // OS support, grouped by OS release.
   const os = new Map();
-  for (const d of input.devices) { if (!/workstation|server/i.test(d.type || '') && !/windows|^10\.0/i.test(d.os || '')) continue; const s = osSupport(d.os); if (!s) continue; const k = `${s.label}|${s.entDate || s.date}`; os.set(k, { s, hosts: [...((os.get(k) || {}).hosts || []), short(d.host)] }); }
+  for (const d of devices) { if (!/workstation|server/i.test(d.type || '') && !/windows|^10\.0/i.test(d.os || '')) continue; const s = osSupport(d.os); if (!s) continue; const k = `${s.label}|${s.entDate || s.date}`; os.set(k, { s, hosts: [...((os.get(k) || {}).hosts || []), short(d.host)] }); }
   for (const { s, hosts } of os.values()) add(s.entDate || s.date, 'OS support', `${s.label} end of support${s.entDate ? ' (Enterprise/Education; Home/Pro ended ' + fmt(s.date) + ')' : ''}`, list(hosts), 'Microsoft lifecycle', `${hosts.length} device${hosts.length > 1 ? 's' : ''}`);
 
   // Vendor subscriptions, grouped by system + date.
@@ -75,16 +92,25 @@ function compute(input) {
     const have = new Set(ev.map(e => `${e.date}|${String(e.asset).toLowerCase()}`));
     const DEEP = new Set(['TLS/SSL', 'Internet Domain/DNS', ...Object.keys(SUBS)]);
     const byKey = new Map();
-    for (const x of input.stack.expiries.filter(x => !DEEP.has(x.inspector))) {
-      const type = /warranty/i.test(x.label) ? 'Warranty' : /licen[cs]e/i.test(x.label) ? 'Licence' : /cert/i.test(x.label) ? 'Certificate' : 'Subscription';
-      const k = `${x.date}|${x.inspector}|${type}`;   // one line per tool, date and type, so many devices on one date show once
-      const g = byKey.get(k) || byKey.set(k, { x, type, labels: new Set(), systems: [] }).get(k);
+    for (const x0 of input.stack.expiries.filter(x => !DEEP.has(x.inspector))) {
+      const type = /warranty/i.test(x0.label) ? 'Warranty' : /licen[cs]e/i.test(x0.label) ? 'Licence' : /cert/i.test(x0.label) ? 'Certificate' : 'Subscription';
+      // A warranty an agent reports (e.g. Windows Workstation) is extended like the device inventory's, by the system's name.
+      const y = type === 'Warranty' && parseDate(x0.date) ? wx(x0.system) : 0, own = type === 'Warranty' ? extOf(input.warrantyExt, hostKey(x0.system)) : null;
+      const x = y ? { ...x0, date: addYears(parseDate(x0.date), y), was: parseDate(x0.date) } : x0;
+      if (type === 'Warranty' && parseDate(x0.date)) dated++;
+      if (y) extended++;
+      const k = `${x.date}|${x.inspector}|${type}|${y}`;   // one line per tool, date, type and extension, so many devices on one date show once
+      const g = byKey.get(k) || byKey.set(k, { x, type, y, labels: new Set(), systems: [], own: [] }).get(k);
+      g.own.push(own);
       g.labels.add(x.label.replace(/^days until\s+/i, '').replace(/\s+expiration$/i, ' expiry')); g.systems.push(x);
     }
     for (const g of byKey.values()) {
       const asset = list([...new Set(g.systems.map(y => y.system))]);
       if (have.has(`${g.x.date}|${asset.toLowerCase()}`)) continue;
-      add(g.x.date, g.type, `${g.x.inspector}: ${list([...g.labels], 3)}`, asset, `${g.x.inspector} (Liongard metric)`, '', g.systems.length === 1 ? { systemId: g.x.systemId, systemDetailId: g.x.systemDetailId } : null);
+      const was = g.y ? [...new Set(g.systems.map(s => s.was))].sort() : [];
+      const e = add(g.x.date, g.type, `${g.x.inspector}: ${list([...g.labels], 3)}${g.y ? ` (extended ${g.y} year${g.y > 1 ? 's' : ''})` : ''}`, asset, `${g.x.inspector} (Liongard metric)`,
+        g.y ? `Vendor warranty ended ${was.length > 1 ? `${fmt(was[0])} to ${fmt(was[was.length - 1])}` : fmt(was[0])}` : '', g.systems.length === 1 ? { systemId: g.x.systemId, systemDetailId: g.x.systemDetailId } : null);
+      if (e && g.type === 'Warranty') Object.assign(e, { hosts: [...new Set(g.systems.map(s => short(s.system)))].slice(0, 500), extYears: g.y, extOwn: g.own.every(o => o === g.own[0]) ? g.own[0] : 'mixed' });
     }
   }
 
@@ -100,6 +126,7 @@ function compute(input) {
     c('Expired') ? `${c('Expired')} item${c('Expired') > 1 ? 's have' : ' has'} already expired (${types(by('Expired'))}).` : 'Nothing has expired.',
     c('Next 90 days') ? `${c('Next 90 days')} renew${c('Next 90 days') === 1 ? 's' : ''} in the next 90 days: ${list(by('Next 90 days').map(r => `${r.what.split(':')[0]} (${fmt(r.date)})`), 3)}.` : 'Nothing renews in the next 90 days.',
     c('Next 12 months') ? `${c('Next 12 months')} more within 12 months, to quote and budget now.` : '',
+    extended ? `${extended} device warrant${extended === 1 ? 'y is' : 'ies are'} shown with the extension you set, not the vendor date.` : '',
     `Dates come from device inventory, Microsoft\u2019s lifecycle dates, vendor dataprints and Liongard metrics for every other tool.`,
   ].filter(Boolean);
   return {
@@ -112,9 +139,25 @@ function compute(input) {
     ],
     types: ['All', ...new Set(shown.map(r => r.type))],
     rows: shown,
+    warrantyExt: { client: extOf(input.warrantyExt, '*'), msp: extOf(input.warrantyExt, 'msp'), extended, devices: dated },
   };
+}
+
+// Warranty extensions: { msp: {years}, '*': {years}, 'h:<host>': {years} }. A client or device set to 0 years overrides
+// the default with "no extension". Years are whole, 0 to 5.
+const EXT_MAX = 5;
+const extOf = (x, k) => { const v = x && x[k]; const y = v && Number.isInteger(v.years) ? v.years : null; return y != null && y >= 0 && y <= EXT_MAX ? y : null; };
+const hostKey = h => `h:${short(h).toLowerCase()}`;
+function warrantyYears(x) {
+  const client = extOf(x, '*'), msp = extOf(x, 'msp');
+  return host => { const own = extOf(x, hostKey(host)); return own != null ? own : client != null ? client : msp || 0; };
+}
+function addYears(iso, y) {
+  const [Y, M, D] = iso.split('-').map(Number), d = new Date(Date.UTC(Y + y, M - 1, D));
+  if (d.getUTCMonth() !== M - 1) d.setUTCDate(0);   // 29 Feb plus a year is 28 Feb
+  return d.toISOString().slice(0, 10);
 }
 
 function fmt(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
 
-module.exports = { id: 'lifecycle', usesStack: true, collect, compute };
+module.exports = { id: 'lifecycle', usesStack: true, collect, compute, warrantyYears, addYears, hostKey, EXT_MAX };
