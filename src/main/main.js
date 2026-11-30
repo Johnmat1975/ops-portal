@@ -6,6 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { LiongardApi } = require('./api');
 const PANELS = require('./panels');
+const LIFECYCLE = require('./panels/lifecycle');
 const STACK = require('./stack');
 const ICONS = require('./icons');
 
@@ -22,7 +23,7 @@ const writeJson = (f, v) => writeFileSafe(f, JSON.stringify(v, null, 2));
 // The MSP's own work (settings, statuses, marks, remediation, score history) can't be pulled again from Liongard.
 // A missing file starts empty. A file that can't be parsed is set aside as <name>.corrupt-<time> (never overwritten),
 // and the last good copy (<name>.bak, kept on every save) is used instead. Any other read error stops the save.
-const STORES = ['settings.json', 'action-status.json', 'compliance-status.json', 'compliance-history.json', 'remediation.json', 'drift-ack.json'];
+const STORES = ['settings.json', 'action-status.json', 'compliance-status.json', 'compliance-history.json', 'remediation.json', 'drift-ack.json', 'warranty-ext.json'];
 const storeWarnings = [];
 function readStore(f, d = {}) {
   let text;
@@ -88,7 +89,7 @@ function tidyCaches() {
     if (old) { try { fs.unlinkSync(userFile(f)); } catch {} continue; }
     try { fs.chmodSync(userFile(f), 0o600); } catch {}
   }
-  for (const f of [...STORES, 'instance-profile.json', 'credentials.bin', 'icons.json', 'shift.json', 'standard.json', 'standard-history.json', 'drift-ack.json']) { try { fs.chmodSync(userFile(f), 0o600); } catch {} }
+  for (const f of [...STORES, 'instance-profile.json', 'credentials.bin', 'icons.json', 'shift.json', 'standard.json', 'standard-history.json', 'drift-ack.json', 'warranty-ext.json']) { try { fs.chmodSync(userFile(f), 0o600); } catch {} }
 }
 // Remove every cached page (on a new instance or key, when the key is cleared, or on request).
 function clearCaches() {
@@ -266,6 +267,9 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
   if (id === 'actions' || id === 'overview') raw = { ...raw, statuses: readStore('action-status.json')[key] || {}, remediation: readStore('remediation.json')[key] || {} };
   // Compliance: the client's profile (which frameworks apply), the MSP's marks and answers, and the saved score history.
   if (id === 'compliance') raw = { ...raw, profile: (settings.complianceProfile || {})[env.ID] || null, marks: readStore('compliance-status.json')[key] || {}, history: readStore('compliance-history.json')[key] || [], remediation: readStore('remediation.json')[key] || {} };
+  // Warranty extensions the MSP set: this client's and the MSP-wide default, for the Lifecycle page and the pages built on it.
+  if (id === 'lifecycle') raw = { ...raw, warrantyExt: warrantyExtFor(instance, env.ID) };
+  if ((id === 'actions' || id === 'overview') && raw.life && !raw.life.error) raw = { ...raw, life: { ...raw.life, warrantyExt: warrantyExtFor(instance, env.ID) } };
   if (id === 'coverage') { const idc = cached('identity'); if (idc && Array.isArray(idc.links)) raw = { ...raw, checkins: idc.links.map(l => ({ host: l.host, source: l.source, seen: l.seen })) }; }
   // The client's coverage policy (what workstations and servers must have), set on the Stack coverage page.
   if (settings.msp) raw = { ...raw, msp: settings.msp };   // the MSP's own domains and account names, set on the Identity page
@@ -325,7 +329,7 @@ async function clientSummary(envId) {
   // Not settings.json's own time: choosing a client rewrites it, which would drop every client's memo on each switch.
   const deps = JSON.stringify({ d: settings.defaults || null, m: settings.msp || null, p: (settings.coveragePolicy || {})[envId] || null });
   // Our standard's rules, and the day (the 30-day change window moves with it).
-  const sig = [...files, mtime('action-status.json'), mtime('remediation.json'), mtime(STANDARD_FILE), new Date().toISOString().slice(0, 10), app.getVersion(), CACHE_V, deps].join('|');
+  const sig = [...files, mtime('action-status.json'), mtime('remediation.json'), mtime(STANDARD_FILE), mtime(WARRANTY_FILE), new Date().toISOString().slice(0, 10), app.getVersion(), CACHE_V, deps].join('|');
   const k = `${instance}|${envId}`, hit = stateMemo.get(k);
   if (hit && hit.sig === sig) return hit.v;
   let v = { envId, name: '', status: 'not-loaded', pulledOn: null, areas: [], queue: [], due: [], missing: [] };
@@ -470,6 +474,31 @@ handle('insight:ack', (_e, { envId, id, on } = {}) => {
   all[k] = Object.fromEntries(ids.slice(-2000).map(i => [i, mine[i]]));
   writeStore(ACK_FILE, all);
   return Object.keys(all[k]);
+});
+// Warranty extensions (many MSPs sell 2 or 3 extra years): an MSP-wide default under "<instance>|0", and per client
+// { '*': {years} } for all its devices or { 'h:<host>': {years} } for one device. 0 years means "no extension here".
+const WARRANTY_FILE = 'warranty-ext.json';
+function warrantyExtFor(instance, envId) {
+  const all = readStore(WARRANTY_FILE, {}), msp = (all[`${instance}|0`] || {})['*'];
+  return { ...(all[`${instance}|${envId}`] || {}), ...(msp ? { msp } : {}) };
+}
+handle('warranty:get', () => {
+  const all = readStore(WARRANTY_FILE, {}), pre = `${settings.instance}|`, y = v => (v && Number.isInteger(v.years) ? v.years : null);
+  const clients = {};
+  for (const [k, v] of Object.entries(all)) if (k.startsWith(pre) && k !== `${pre}0` && v && y(v['*']) != null) clients[k.slice(pre.length)] = y(v['*']);
+  return { msp: y((all[`${pre}0`] || {})['*']), clients, max: LIFECYCLE.EXT_MAX };
+});
+// envId 0 (or null) is the MSP default. hosts: set those devices only. years null removes the setting (back to the default).
+handle('warranty:set', (_e, { envId, hosts, years } = {}) => {
+  const env = envId == null || +envId === 0 ? 0 : validEnv(envId);
+  if (years != null && !(Number.isInteger(years) && years >= 0 && years <= LIFECYCLE.EXT_MAX)) throw new Error('Choose 0 to 5 years.');
+  if (hosts != null && (!Array.isArray(hosts) || !env || hosts.length > 500 || hosts.some(h => typeof h !== 'string' || !h.trim() || h.length > 255))) throw new Error('Bad request.');
+  const all = readStore(WARRANTY_FILE, {}), k = `${settings.instance}|${env}`, mine = { ...(all[k] || {}) };
+  for (const id of hosts ? hosts.map(LIFECYCLE.hostKey) : ['*']) { if (years == null) delete mine[id]; else mine[id] = { years, at: new Date().toISOString() }; }
+  if (Object.keys(mine).length) all[k] = mine; else delete all[k];
+  writeStore(WARRANTY_FILE, all);
+  if (!env) stateMemo.clear();   // the default touches every client
+  return true;
 });
 // Our standard: which rules are on, and each percentage rule's target.
 handle('standard:get', () => standardRules());

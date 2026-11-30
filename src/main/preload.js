@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('portal', {
   portfolioSeen: () => ipcRenderer.invoke('portfolio:seen'),
   insightDetail: (envId, kind, id) => ipcRenderer.invoke('insight:detail', { envId, kind, id }),
   insightAck: (envId, id, on) => ipcRenderer.invoke('insight:ack', { envId, id, on }),
+  warrantyGet: () => ipcRenderer.invoke('warranty:get'),
+  warrantySet: (envId, years, hosts) => ipcRenderer.invoke('warranty:set', { envId, years, hosts }),
   standardGet: () => ipcRenderer.invoke('standard:get'),
   standardSet: rules => ipcRenderer.invoke('standard:set', { rules }),
   // Fetch all clients: Refresh all for every client, one at a time (calls Liongard, read-only). Stop ends after the current client.
