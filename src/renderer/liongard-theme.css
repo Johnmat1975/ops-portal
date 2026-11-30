@@ -97,7 +97,7 @@
 .present-flag{display:none}
 body.present .present-flag{display:inline-flex}
 
-/* ---------- S2: one set of state components: All clear, Not covered, Couldn't read, Loading ---------- */
+/* ---------- One set of state components: All clear, Not covered, Couldn't read, Loading ---------- */
 .state{display:flex;gap:12px;align-items:flex-start}
 .state .st-ic{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;font:700 13px/1 var(--f-body)}
 .state h3,.state h4{margin:2px 0 2px}
@@ -125,7 +125,7 @@ body.has-nav .hero{margin-left:calc(-1 * var(--nav-w))}
 #sideNav a:hover{background:rgba(255,255,255,.08)}
 #sideNav a{position:relative}
 #sideNav a.on{background:var(--chrome-menu-on);font-weight:700}
-#sideNav a.on::before{content:"";position:absolute;left:-8px;top:6px;bottom:6px;width:3px;border-radius:0 3px 3px 0;background:#6aa8ee}   /* accent bar on the active page */
+#sideNav a.on::before{content:"";position:absolute;left:-8px;top:6px;bottom:6px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}   /* accent bar on the active page */
 #sideNav a.locked{opacity:.75}
 /* a 7px status dot per page, a count on the Action plan (from the last cached model; never fetched for the menu). */
 #sideNav .nv-dot{margin-left:auto;flex:none;width:8px;height:8px;border-radius:50%;background:var(--rb-act);box-shadow:0 0 0 2px #fff}   /* Act now only; a white ring (7.2:1 on the menu) and screen-reader text */

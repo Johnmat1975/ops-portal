@@ -24,6 +24,7 @@ async function paintHeader() {
     if (pr) localStorage.removeItem(pk);
   } catch {}
   const name = (s.env && s.env.Name) || 'Liongard';
+  NAV_ENV = s.env ? s.env.Name : null;   // the side menu's "This client" heading
   $('portalTitle').textContent = `${name} portal`;
   document.title = document.title.replace(/^[^·]*·/, `${name} ·`);
   if (typeof chromeSettings === 'function') { try { chromeSettings(s); } catch (err) { console.error('chrome', err); } }   // top bar: switcher, ribbon, present
@@ -291,14 +292,36 @@ const GROUPS = [
 const NAV_GROUPS = GROUPS.filter(g => !g.items.every(x => x.id === 'register'));
 
 // ---------- Side menu ----------
+// One menu on every page: Portal home, then All clients (the Command Centre's views, which need
+// only a key), then This client (the client's pages, locked until one is picked), then Settings.
+const CC_NAV = [
+  { v: 'today', t: 'Today', ic: 'pulse', d: 'What matters now across every client: fix first, coming due, what changed and the heatmap.' },
+  { v: 'changes', t: 'Changes you didn’t make', ic: 'radar', d: 'Security-relevant changes between daily dataprints, at every client.' },
+  { v: 'mismatch', t: 'Doesn’t add up', ic: 'layers', d: 'The same person or device, seen by systems that disagree.' },
+  { v: 'standard', t: 'Our standard', ic: 'check', d: 'Your baseline, scored for every client from its dataprints.' },
+  { v: 'queue', t: 'Risk Queue', ic: 'flag', d: 'Every open action at every client, ranked.' },
+  { v: 'client', t: 'Client 360', ic: 'gauge', d: 'One client’s areas, fixes, changes and next 12 months.' },
+  { v: 'lifecycle', t: 'Lifecycle forecast', ic: 'cal', d: 'Renewals and expiries for 12 months across every client.' },
+];
+let NAV_ENV = null;
+const NAV_CHEV = '<svg class="nav-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 function paintNav(current, ready = true) {
   if (document.getElementById('sideNav')) return;
-  let collapsed = false; try { collapsed = localStorage.getItem('navCollapsed') === '1'; } catch {}
+  // The front page starts with the menu folded to icons (its cards list the same pages); after that, the user's choice.
+  let collapsed = current === 'home'; try { const v = localStorage.getItem('navCollapsed'); if (v != null) collapsed = v === '1'; } catch {}
+  // All clients and This client fold away (remembered); the section holding the open page always starts open.
+  const secOpen = { cc: true, client: true };
+  try { for (const k of Object.keys(secOpen)) secOpen[k] = localStorage.getItem(`navSec:${k}`) !== '0'; } catch {}
+  if (String(current).startsWith('cc:')) secOpen.cc = true;
+  else if (NAV_GROUPS.some(g => g.items.some(x => x.id === current))) secOpen.client = true;
   const nav = document.createElement('nav');
   nav.id = 'sideNav'; nav.className = 'no-print'; nav.setAttribute('aria-label', 'Pages');
   nav.innerHTML = `<div class="nav-top"><a href="index.html" class="nav-home${current === 'home' ? ' on' : ''}" title="Portal home">${svg('home')}<span>Portal home</span></a>
     <button type="button" class="nav-toggle" id="navToggle" aria-label="Collapse or expand the menu" title="Collapse or expand the menu">${svg('menu')}</button></div>
-    ${NAV_GROUPS.map(g => `<div class="nav-g"><div class="nav-h">${esc(g.g)}</div>${g.items.map(x => `<a href="panel.html?id=${x.id}" class="${x.id === current ? 'on' : ''}${ready ? '' : ' locked'}" title="${esc(x.t)}" data-id="${x.id}" ${x.id === current ? 'aria-current="page"' : ''}${ready ? '' : ' aria-disabled="true"'}>${svg(x.ic)}<span>${esc(x.t)}</span>${ready ? '' : '<span class="sr-only nv-lock"> (locked: pick a client)</span>'}</a>`).join('')}${g === NAV_GROUPS[NAV_GROUPS.length - 1] ? `<a href="settings.html" class="${current === 'settings' ? 'on' : ''}" title="Settings" ${current === 'settings' ? 'aria-current="page"' : ''}>${svg('cog')}<span>Settings</span></a>` : ''}</div>`).join('')}`;
+    <div class="nav-sec" data-sec="cc"><button type="button" class="nav-sec-h" aria-expanded="${secOpen.cc}" aria-controls="navSecCc"><span class="nav-sec-t">All clients</span>${NAV_CHEV}</button><div class="sec-body${secOpen.cc ? '' : ' closed'}" id="navSecCc"><div class="nav-g nav-cc">${CC_NAV.map(x => `<a href="command.html?v=${x.v}" class="${current === `cc:${x.v}` ? 'on' : ''}" title="${esc(x.t)}" data-cc="${x.v}" ${current === `cc:${x.v}` ? 'aria-current="page"' : ''}>${svg(x.ic)}<span>${esc(x.t)}</span></a>`).join('')}</div></div></div>
+    <div class="nav-sec" data-sec="client"><button type="button" class="nav-sec-h nav-client" aria-expanded="${secOpen.client}" aria-controls="navSecClient" title="${esc(NAV_ENV ? `This client: ${NAV_ENV}` : 'This client: none picked yet')}"><span class="nav-sec-t">This client<b>${esc(NAV_ENV || 'None picked yet')}</b></span>${NAV_CHEV}</button><div class="sec-body${secOpen.client ? '' : ' closed'}" id="navSecClient">
+    ${NAV_GROUPS.map(g => `<div class="nav-g"><div class="nav-h">${esc(g.g)}</div>${g.items.map(x => `<a href="panel.html?id=${x.id}" class="${x.id === current ? 'on' : ''}${ready ? '' : ' locked'}" title="${esc(x.t)}" data-id="${x.id}" ${x.id === current ? 'aria-current="page"' : ''}${ready ? '' : ' aria-disabled="true"'}>${svg(x.ic)}<span>${esc(x.t)}</span>${ready ? '' : '<span class="sr-only nv-lock"> (locked: pick a client)</span>'}</a>`).join('')}</div>`).join('')}</div></div>
+    <div class="nav-g nav-settings"><a href="settings.html" class="${current === 'settings' ? 'on' : ''}" title="Settings" ${current === 'settings' ? 'aria-current="page"' : ''}>${svg('cog')}<span>Settings</span></a></div>`;
   // After the top bar in reading and Tab order (it's drawn fixed on the left either way), behind the skip link.
   const bar = document.querySelector('.hero');
   if (bar) bar.after(nav); else document.body.prepend(nav);
@@ -308,6 +331,12 @@ function paintNav(current, ready = true) {
   nav.querySelector('#navToggle').addEventListener('click', () => {
     if (matchMedia('(max-width: 900px)').matches) { document.body.classList.toggle('nav-open'); return; }
     const c = document.body.classList.toggle('nav-collapsed'); try { localStorage.setItem('navCollapsed', c ? '1' : '0'); } catch {}
+  });
+  nav.addEventListener('click', e => {
+    const h = e.target.closest('.nav-sec-h'); if (!h) return;
+    const open = h.getAttribute('aria-expanded') !== 'true', sec = h.closest('.nav-sec').dataset.sec;
+    h.setAttribute('aria-expanded', String(open)); $(h.getAttribute('aria-controls')).classList.toggle('closed', !open);
+    try { localStorage.setItem(`navSec:${sec}`, open ? '1' : '0'); } catch {}
   });
   nav.addEventListener('click', e => { const a = e.target.closest('a.locked'); if (a) { e.preventDefault(); location.href = 'index.html'; } });
   // Keep the menu just below the full-width banner, sliding up to the top as the banner scrolls away.
@@ -382,6 +411,15 @@ function openDrawer(title, sub, items, m) {
     if (saved) $('statusLine').textContent = `Saved ${saved}`;
   });
   setTimeout(() => $('drQ').focus(), 30);
+}
+// Open one client's page from a cross-client view (All clients). pageA() and the status buttons act on the client
+// that's currently selected, so this makes the client current first, then goes to the page; `from=cc` puts
+// "All clients" in that page's breadcrumb. The client must be one in this instance's list.
+const CLIENT_PAGES = /^[a-z-]{2,20}$/;
+async function openClientPage(env, page, q) {
+  if (!env || !Number.isInteger(+env.ID) || +env.ID <= 0 || !CLIENT_PAGES.test(String(page || ''))) return;
+  await window.portal.selectEnvironment({ ID: +env.ID, Name: String(env.Name || '') });   // the page's top bar then adds it to recent clients
+  location.href = `panel.html?id=${page}&from=cc${q ? `&q=${encodeURIComponent(q)}` : ''}`;
 }
 function closeDrawer() { const d = document.getElementById('drawer'); if (d) { d.remove(); modalOff(); } }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });

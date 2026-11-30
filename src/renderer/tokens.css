@@ -11,12 +11,12 @@
 :root[data-theme="dark"]{color-scheme:dark}
 
 :root{
-  /* ---------- Primitives: Liongard portal palette (app.liongard.com, Oct 2026) ---------- */
-  --navy-900:#052c48;   /* top bar */
-  --slate-600:#3f5a73;  /* side menu */
-  --blue-600:#2f6fb8;   /* actions and links (AA on white) */
-  --blue-700:#245a96;
-  --blue-100:#eaf3fc;
+  /* ---------- Primitives: the Command Centre palette (navy chrome, blue actions), app-wide ---------- */
+  --navy-900:#0B1F3A;   /* top bar */
+  --slate-600:#132B4F;  /* side menu */
+  --blue-600:#2457C5;   /* actions and links (AA on white) */
+  --blue-700:#1C47A6;
+  --blue-100:#E8EEFC;
   --grey-50:#f5f7f9; --grey-100:#eef0f2; --grey-150:#eef1f4; --grey-200:#e1e5ea; --grey-300:#cfd6de;
   --grey-500:#7b8c9f; --grey-600:#595959; --grey-800:#333333;
   --red-600:#d52801; --red-100:#fbe9e5; --red-900:#8e2a12;
@@ -24,27 +24,27 @@
   --green-500:#70b558; --green-700:#4f8f3a; --green-100:#f1f8ee;
 
   /* ---------- Semantic: surfaces, text, lines ---------- */
-  --surface-page:  light-dark(var(--grey-100), #0b1a28);
-  --surface-card:  light-dark(#ffffff, #12253a);
-  --surface-sunken:light-dark(var(--grey-50), #173049);   /* table heads, inputs, hover */
-  --text:          light-dark(var(--grey-800), #e6ecf2);
-  --text-muted:    light-dark(var(--grey-600), #a5b3c2);
-  --line-soft:     light-dark(var(--grey-200), #24405a);  /* rules inside a card */
-  --line-frame:    light-dark(var(--grey-300), #2f4a63);  /* the visible frame round a card */
-  --shadow-lift:   0 1px 3px light-dark(rgba(5,44,72,.10), rgba(0,0,0,.35)), 0 1px 1px light-dark(rgba(5,44,72,.04), transparent);
+  --surface-page:  light-dark(#F3F5F9, #0A111D);
+  --surface-card:  light-dark(#FFFFFF, #111A2A);
+  --surface-sunken:light-dark(#F7F9FC, #0E1625);   /* table heads, inputs, hover */
+  --text:          light-dark(#0E1B2E, #E5EBF4);
+  --text-muted:    light-dark(#5B6B82, #93A3BA);
+  --line-soft:     light-dark(#E1E7EF, #22314A);  /* rules inside a card */
+  --line-frame:    light-dark(#D5DDE8, #2A3B57);  /* the visible frame round a card */
+  --shadow-lift:   0 1px 2px light-dark(rgba(14,27,46,.06), rgba(0,0,0,.4)), 0 4px 16px light-dark(rgba(14,27,46,.05), transparent);
   --shadow-pop:    0 10px 30px light-dark(rgba(5,44,72,.22), rgba(0,0,0,.5));
 
   /* ---------- Semantic: chrome ---------- */
   --chrome-bar:    var(--navy-900);                         /* same in both themes, like Liongard */
-  --chrome-menu:   light-dark(var(--slate-600), #0e1f30);   /* dark: menu sits darker than the content */
-  --chrome-menu-on:light-dark(var(--navy-900), #1d3b5b);
+  --chrome-menu:   light-dark(var(--slate-600), #0D1B31);   /* dark: menu sits darker than the content */
+  --chrome-menu-on:var(--navy-900);
 
   /* ---------- Semantic: actions ---------- */
-  --action:        light-dark(var(--blue-600), #6aa8ee);
-  --action-hover:  light-dark(var(--blue-700), #8cbcf2);
-  --action-tint:   light-dark(var(--blue-100), #16314d);
-  --on-action:     light-dark(#ffffff, #06233a);            /* text on a filled blue button */
-  --link:          light-dark(var(--blue-700), #6aa8ee);   /* blue-700 passes on the grey page too (6.17) */
+  --action:        light-dark(var(--blue-600), #7EA6FF);
+  --action-hover:  light-dark(var(--blue-700), #A3C0FF);
+  --action-tint:   light-dark(var(--blue-100), #14234A);
+  --on-action:     light-dark(#ffffff, #0B1F3A);            /* text on a filled blue button */
+  --link:          light-dark(var(--blue-600), #7EA6FF);   /* blue-700 passes on the grey page too (6.17) */
   --focus:         var(--action);
   --line-input:    light-dark(var(--grey-500), #6b86a3);    /* input and select borders (≥3:1 on card and sunken) */
 
@@ -58,25 +58,32 @@
   /* Change heat: cool blue (1 change a day) to red (10+). Change pulse only. */
   --heat-1: light-dark(#5b9bd5, #78b0e3); --heat-2: light-dark(#d9b51c, #e8c84a); --heat-3: light-dark(var(--amber-500), #f3b020);
   --heat-4: light-dark(#e8650c, #f58a3a); --heat-5: light-dark(var(--red-600), #f0603f);
-  --sev-crit:      light-dark(var(--red-600), #f0603f);
-  --sev-crit-ink:  light-dark(#b02200, #ff7a5c);          /* chip and badge text on the tints (≥4.5:1 both themes) */
-  --sev-crit-tint: light-dark(var(--red-100), #3d1d16);
-  --sev-warn:      light-dark(var(--amber-500), #f3b020);
-  --sev-warn-ink:  light-dark(#8a5f00, #f3b020);
-  --sev-warn-tint: light-dark(var(--amber-100), #3a2c10);
-  --sev-ok:        light-dark(var(--green-500), #86c86e);
-  --sev-ok-ink:    light-dark(#3a7229, #86c86e);
-  --sev-ok-tint:   light-dark(var(--green-100), #183324);
+  --sev-crit:      light-dark(#C62828, #FF6B6B);
+  --sev-crit-ink:  light-dark(#B71C1C, #FF8A8A);          /* chip and badge text on the tints (≥4.5:1 both themes) */
+  --sev-crit-tint: light-dark(#FDECEC, #3A1418);
+  --sev-warn:      light-dark(#8F6A00, #E8C14A);
+  --sev-warn-ink:  light-dark(#7A5A00, #E8C14A);
+  --sev-warn-tint: light-dark(#FFF6D6, #352B0C);
+  --sev-ok:        light-dark(#1B7A4B, #4CC98A);
+  --sev-ok-ink:    light-dark(#1B7A4B, #4CC98A);
+  --sev-ok-tint:   light-dark(#E2F3EA, #10301F);
   --sev-none:      light-dark(var(--grey-500), #93a4b6);
-  --sev-none-tint: light-dark(var(--grey-150), #1b2f43);
-  --sev-none-ink:  light-dark(#5c6b7c, #93a4b6);          /* slate text on the none tint */
+  --sev-none-tint: light-dark(#EEF2F7, #1A2639);
+  --sev-none-ink:  light-dark(#5B6B82, #93A3BA);          /* slate text on the none tint */
   --sev-blind:     light-dark(var(--red-900), #d57896);     /* dark: crimson-pink, readable on its tint and the card */
   --sev-blind-tint:light-dark(#f6e4de, #3a1a26);
   /* Neutral data series for charts (volume, spend, "later" dates): blue-slate, never amber. */
   --data:          light-dark(#5b84b1, #7fa6d1);
+  /* Command Centre theme, app-wide:
+     High is orange, gold is the accent (menu headings, active item, feature cards), never a severity. */
+  --sev-high:      light-dark(#A84A08, #FF9A52);   /* 5.1:1 on its light tint (AA) */
+  --sev-high-tint: light-dark(#FFEFE2, #3A2210);
+  --accent:        #E8A900;
+  --accent-tint:   light-dark(#FFF4D1, #3A2E07);
+  --accent-ink:    light-dark(#7A5600, #F6CD52);
 
   /* ---------- Type ---------- */
-  --f-body:"Lato","Helvetica Neue",Arial,sans-serif;
+  --f-body:-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
   --f-display:var(--f-body);
   --f-head:var(--f-body);
   --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -85,7 +92,7 @@
   --bar-h:56px;          /* top bar */
   --nav-w:232px;         /* side menu */
   --nav-w-collapsed:58px;
-  --radius-card:8px;
+  --radius-card:12px;
   --radius-control:4px;
   --gap-grid:12px;       /* between tiles in a strip or grid */
   --kpi-min-w:155px;
@@ -117,7 +124,7 @@
   --row-pad:8px;                         /* table rows: comfortable; body.compact makes them 5px */
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px;
   /* One risk scale: Critical solid red, High red tint, Medium amber, Low grey. Never blue. */
-  --risk-high-tint:light-dark(#fde3dc, #4a1f17);
+  --risk-high-tint:light-dark(#FFEFE2, #3A2210);
   --on-sev-solid:  light-dark(#ffffff, #1b0a05);          /* text on a solid severity fill (light red in dark mode) */
   --on-heat:       #ffffff;                                /* text on the fixed score-ramp cells */
   /* Score ramp (fixed in both themes). h1 and h5 darkened so white text passes 4.5:1. */
@@ -126,6 +133,9 @@
   --rb-act:#f0603f; --rb-review:#f3b020; --rb-ok:#86c86e; --rb-blind:#e07aa0;
   --line-print:    light-dark(#c9ced6, var(--line-frame)); /* printed review tables */
   --shadow-hover:  0 8px 20px light-dark(rgba(5,44,72,.12), rgba(0,0,0,.45));   /* replaces the light-only card hover */
+  /* All clients heatmap: hatched = no evidence (Not covered, Not loaded); dashed amber ink = stale evidence */
+  --hatch: repeating-linear-gradient(45deg, var(--sev-none-tint) 0 4px, var(--surface-card) 4px 8px);
+  --cell-h: 28px;
   --brand-gold:    #e8b53a;                                /* "Data Lake" in the top-bar text mark only */
 }
 body.compact{--row-pad:5px}

@@ -81,6 +81,11 @@ async function load(refresh) {
   try { VIEW = await loadView(PANEL_ID); } catch (e) { $('panelBody').innerHTML = `<div class="card state st-blind"><span class="st-ic" aria-hidden="true">!</span><div><h3>${esc(e.message)}</h3><p class="sub"><a href="index.html">Back to the portal page</a></p></div></div>`; return; }
   // breadcrumb (client › group › page), a 24px title and a one-line intro.
   $('crumbHome').textContent = SETTINGS.env.Name; $('crumbHome').title = 'Portal home for this client';
+  // Opened from All clients: put it first in the breadcrumb (All clients › client › page) as a real button.
+  if (new URLSearchParams(location.search).get('from') === 'cc') {
+    $('crumbHome').insertAdjacentHTML('beforebegin', '<button type="button" class="linkbtn crumb-link" id="crumbCc">All clients</button><span aria-hidden="true">›</span>');
+    $('crumbCc').addEventListener('click', () => { location.href = 'command.html'; });
+  }
   const grp = GROUPS.find(g => g.items.some(x => x.id === PANEL_ID));
   $('crumbGroup').textContent = grp ? (grp.g === 'About this app' ? 'Settings' : grp.g) : '';
   $('crumbPage').textContent = VIEW.title;

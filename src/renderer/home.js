@@ -6,10 +6,26 @@
 document.body.dataset.page = 'home';
 const CHEV = '<span class="go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>';
 // every tile is the same fixed size at every window width; .lw sets 1, 2 or 4 columns.
-$('launcher').innerHTML = '<p class="sub" id="launcherNote" hidden></p><div class="lw">' + NAV_GROUPS.map(g => `<div class="group"><h2>${g.g}</h2><div class="cards">${g.items.map(x => x.id
+// All clients (Command Centre): one card above the groups. It unlocks once a key is saved (no client needed), shows at
+// most one badge (how many clients have data on this computer), and is hidden in Present mode (it lists every client).
+// Front page: every menu destination, in two bands. "All clients" (the Command Centre's views:
+// a gold top edge, unlocked by a key alone, one count each from caches on this computer) comes first; "This client"
+// (the client's pages, as before) follows, or one "pick a client" card while none is chosen. Present mode hides the
+// All clients band, because it lists every client.
+// Both bands fold away (remembered on this computer); the heading's button says whether each is open.
+const bandOpen = k => { try { return localStorage.getItem(`homeBand:${k}`) !== '0'; } catch { return true; } };
+const BAND_CHEV = '<svg class="band-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const bandTog = (k, body, label) => `<button type="button" class="band-tog" data-band="${k}" aria-expanded="${bandOpen(k)}" aria-controls="${body}">${BAND_CHEV}${label}</button>`;
+const ccCard = x => `<a class="lc cc-lc${x.v === 'today' ? ' wide' : ''}"${x.v === 'today' ? ' id="ccCard"' : ''} data-cc="${x.v}" href="command.html?v=${x.v}" title="${esc(x.d)}"><span class="ic">${svg(x.ic)}</span><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p><span class="ft"><span class="badge" hidden></span><span class="feeds"></span>${CHEV}</span></a>`;
+$('launcher').innerHTML = '<div class="lw">' +
+  `<div class="group cc-band"><h2>${bandTog('cc', 'ccBandBody', 'All clients')} <span class="band-note" id="ccNote"></span></h2><div class="cards" id="ccBandBody"${bandOpen('cc') ? '' : ' hidden'}>${CC_NAV.map(ccCard).join('')}</div></div>` +
+  `<div class="band-h" id="clientBand"><h2>${bandTog('client', 'clientBandBody', 'This client: <b id="bandClient">none picked yet</b>')}</h2><button type="button" class="btn sm ghost" id="changeClient">Change client</button></div>` +
+  `<div class="band-body" id="clientBandBody"${bandOpen('client') ? '' : ' hidden'}>` +
+  `<div class="card pick-card" id="pickCard" hidden><span class="ic">${svg('search')}</span><div><h3>Pick a client to open its pages</h3><p class="sub" id="launcherNote">Overview, Action plan, Identity, Stack coverage, Compliance and the rest open for one client at a time.</p></div><button type="button" class="btn" id="pickBtn">Pick a client</button></div>` +
+  NAV_GROUPS.map(g => `<div class="group client-g"><h2>${g.g}</h2><div class="cards">${g.items.map(x => x.id
   ? `<a class="lc" data-id="${x.id}"${x.client ? ' data-client=""' : ''} href="panel.html?id=${x.id}" title="${esc(x.d)}"><span class="ic">${svg(x.ic)}</span><h3>${x.t}</h3><p>${x.s || x.d}</p><span class="ft"><span class="badge" hidden></span><span class="feeds"></span>${CHEV}</span></a>`
   : `<div class="lc soon"><span class="ic">${svg(x.ic)}</span><h3>${x.t}</h3><p>${x.s || x.d}</p><span class="tag"><i></i>Not in the app yet. Still in the hosted portal</span></div>`).join('')}</div></div>`).join('') +
-  '</div><div class="card stackline" id="stackCard" hidden></div>';
+  '</div></div><div class="card stackline" id="stackCard" hidden></div>';
 
 // Three states: 'first' (no key yet: a guided setup card and nothing else), 'pick' (connected, no client chosen yet:
 // the client picker is the next step and the pages stay locked) and 'ready' (the normal launcher).
@@ -73,11 +89,17 @@ async function refreshSource() {
   // Pages only open once there's a key and an environment; until then the cards are locked.
   // locked links say so (they still go to the setup card, so they stay focusable).
   const lock = (el, on) => { el.classList.toggle('locked', on); if (on) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); };
-  document.querySelectorAll('#launcher .lc:not(.soon)').forEach(c => lock(c, !s.ready));
+  document.querySelectorAll('#launcher .client-g .lc:not(.soon)').forEach(c => lock(c, !s.ready));
+  document.querySelectorAll('#launcher .cc-lc').forEach(c => lock(c, !s.hasKey));
+  // No client yet: one picker card instead of a page of locked cards.
+  document.querySelectorAll('#launcher .client-g').forEach(g => { g.hidden = !s.ready; });
+  $('pickCard').hidden = s.ready || !s.hasKey;
+  $('clientBand').hidden = !s.hasKey;
+  $('bandClient').textContent = s.env ? s.env.Name : 'none picked yet';
+  $('changeClient').hidden = !s.ready;
+  paintCcBadges(s);
   paintNav('home', s.ready);
   document.querySelectorAll('#sideNav a[href^="panel.html"]').forEach(a => { lock(a, !s.ready); const t = a.querySelector('.nv-lock'); if (t && s.ready) t.remove(); else if (!t && !s.ready) a.insertAdjacentHTML('beforeend', '<span class="sr-only nv-lock"> (locked: pick a client)</span>'); });
-  $('launcherNote').hidden = s.ready;
-  $('launcherNote').textContent = !s.hasKey ? 'Connect to Liongard above to unlock these pages.' : 'Pick a client above to unlock these pages.';
   paintStack(s);
   paintBadges(s);
   $('footer').textContent = 'Data comes straight from the Liongard API with your access key. Nothing is stored in the app until you connect, and nothing is sent anywhere else.';
@@ -85,6 +107,14 @@ async function refreshSource() {
 
 // Settings has its own page; the connection form here is for first run, picking a client, and Change or Replace key
 // (Settings links back with #change).
+const pickClient = () => { if (MODE === 'pick') { $('settings').hidden = false; $('step3').scrollIntoView({ behavior: SMOOTH(), block: 'nearest' }); $('envSelect').focus(); } else openCmd('clients'); };
+$('pickBtn').addEventListener('click', pickClient);
+document.querySelectorAll('.band-tog').forEach(b => b.addEventListener('click', () => {
+  const open = b.getAttribute('aria-expanded') !== 'true';
+  b.setAttribute('aria-expanded', String(open)); $(b.getAttribute('aria-controls')).hidden = !open;
+  try { localStorage.setItem(`homeBand:${b.dataset.band}`, open ? '1' : '0'); } catch {}
+}));
+$('changeClient').addEventListener('click', pickClient);
 $('settingsBtn').addEventListener('click', () => { location.href = 'settings.html'; });
 function openChange() { $('settings').hidden = false; $('settings').classList.remove('connected'); $('settings').classList.add('editing'); $('changeKey').hidden = true; $('instance').focus(); $('settings').scrollIntoView({ block: 'nearest' }); }
 $('changeKey').addEventListener('click', () => { $('settings').classList.remove('connected'); $('settings').classList.add('editing'); $('changeKey').hidden = true; $('instance').focus(); });
@@ -145,6 +175,30 @@ async function paintStack(s, refresh) {
       el.title = [item ? item.d : '', list && list.length ? `Fed by ${list.length} of this client’s ${PAGE_NOUN[el.dataset.id] ? 'inspectors' : 'tools'}: ${list.join(', ')}` : ''].filter(Boolean).join('\n\n');
     });
   } catch (err) { card.innerHTML = `<p class="sub">Couldn’t read the instance’s inspectors: ${esc(cleanErr(err))}</p>`; }
+}
+// The All clients cards: one count each, from the same board the Command Centre builds from caches on this computer
+// (a peek: it doesn't count as a visit). No count rather than a wrong one if it can't be built.
+let ccRun = 0;
+async function paintCcBadges(s) {
+  const run = ++ccRun;
+  document.querySelectorAll('#launcher .cc-lc .badge').forEach(b => { b.hidden = true; });
+  $('ccNote').textContent = '';
+  if (!s.hasKey) return;
+  const envs = chSess.get('lg-envs', null), list = envs && envs.instance === s.instance ? envs.list || [] : [];
+  let b = null; try { b = await window.portal.portfolioSummary(list, { peek: true }); } catch { return; }
+  if (run !== ccRun || !b) return;
+  $('ccNote').textContent = `Data for ${b.counts.loaded} of ${Math.max(b.counts.total, list.length)} clients on this computer`;
+  if (!b.counts.loaded) return;
+  const I = b.insight, risky = I.changes.filter(c => c.sev !== 'better' && !c.expected), fresh = b.since.first ? risky : risky.filter(c => c.isNew);
+  const mm = I.mismatch.reduce((t, m) => t + m.n, 0), due = b.due.reduce((t, d) => t + (d.n || 1), 0);
+  const set = (v, text, tone) => { const x = document.querySelector(`#launcher .cc-lc[data-cc="${v}"] .badge`); if (x) { x.textContent = text; x.title = text; x.className = `badge b-${tone}`; x.hidden = false; } };
+  set('today', b.counts.actClients ? `Act now: ${b.counts.actClients} client${b.counts.actClients === 1 ? '' : 's'}` : 'Nothing to act on now', b.counts.actClients ? 'act' : 'ok');
+  set('changes', b.since.first ? `Last 30 days: ${risky.length}` : `New: ${fresh.length}`, fresh.length ? 'act' : 'ok');
+  set('mismatch', `Mismatches: ${mm}`, mm ? 'review' : 'ok');
+  if (I.standard.portfolio != null) set('standard', `Portfolio: ${I.standard.portfolio}%`, I.standard.portfolio >= 90 ? 'ok' : I.standard.portfolio >= 70 ? 'review' : 'act');
+  set('queue', `Critical: ${b.queue.critical}`, b.queue.critical ? 'act' : 'ok');
+  set('client', `${b.counts.loaded} client${b.counts.loaded === 1 ? '' : 's'} with data`, 'none');
+  set('lifecycle', `Next 30 days: ${due}`, due ? 'review' : 'ok');
 }
 // One status badge per card, only from models already cached on this computer (never a Liongard call).
 const BADGE_SKIP = ['lookup', 'register'];
