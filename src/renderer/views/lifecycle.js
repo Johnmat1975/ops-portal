@@ -12,6 +12,7 @@ window.VIEWS.lifecycle = {
       <div class="review-only"><p>Everything that renews or reaches end of support for ${esc(m.environment.Name)} in the next 12 months (and anything that lapsed in the last 30 days). Tick <b>Quote</b> for anything you’d like us to price.</p>
         <table class="review"><thead><tr><th>Date</th><th>Type</th><th>What</th><th>Asset</th><th>Quote</th></tr></thead><tbody>${next.map(r => `<tr><td>${fmtDate(r.date, true)}</td><td>${esc(r.type)}</td><td>${esc(r.what)}</td><td>${esc(r.asset)}</td><td class="box">☐</td></tr>`).join('') || '<tr><td colspan="5">Nothing renews in the next 12 months.</td></tr>'}</tbody></table>
         <div class="signoff"><div>Reviewed by: ____________________________</div><div>Date: ______________</div><div></div></div></div>
+      ${warrantyCard(m)}
       <div class="card"><h3>Next 12 months</h3><div class="lane-wrap"><svg id="lcChart" role="group" aria-label="Renewals over the next 12 months"></svg></div></div>
       <div class="filters"><div class="quick" id="lcFilter">${m.types.map((t, i) => `<button type="button" data-lct="${esc(t)}" aria-pressed="${i === 0}">${esc(t)}</button>`).join('')}</div>
         <div class="search" style="flex:1;min-width:200px;margin:0"><input id="lcQ" placeholder="Search what, asset or source" autocomplete="off" aria-label="Search renewals"></div>
@@ -36,8 +37,8 @@ window.VIEWS.lifecycle = {
     $('lcChart').addEventListener('keydown', e => { const c = e.target.closest('[data-i]'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDot(+c.dataset.i); } });
     const draw = () => {
       const rows = m.rows.filter(r => (type === 'All' || r.type === type) && (!q || [r.what, r.asset, r.source, r.note].join(' ').toLowerCase().includes(q)));
-      $('lcTable').innerHTML = `<thead><tr><th>Date</th><th>When</th><th>Type</th><th>What</th><th>Asset</th><th>Source</th></tr></thead><tbody>` +
-        rows.map(r => `<tr><td class="num">${fmtDate(r.date, true)}</td><td><span class="chip ${chip[r.bucket]}">${r.days < 0 ? `${agoText(Math.abs(r.days))}` : `${r.days} days`}</span></td><td>${esc(r.type)}</td><td class="wrap"><b>${esc(r.what)}</b>${r.note ? `<div class="sub" style="margin:2px 0 0">${esc(r.note)}</div>` : ''}</td><td class="wrap" data-csv="${esc(r.asset)}">${r.ref ? lgA(LG.system(ctx, r.ref.systemId, r.ref.systemDetailId), esc(r.asset), 'Open in Liongard') : /,/.test(r.asset) || /^Device|Microsoft/.test(r.source) ? esc(r.asset) : pageA('lookup', r.asset, esc(r.asset), 'Everything about this asset (Lookup)')}</td><td class="sub">${toolIcon(r.source)}${esc(r.source)}</td></tr>`).join('') + '</tbody>';
+      $('lcTable').innerHTML = `<thead><tr><th>Date</th><th>When</th><th>Type</th><th>What</th><th>Asset</th><th>Source</th><th class="no-print">Warranty extension</th></tr></thead><tbody>` +
+        rows.map(r => `<tr><td class="num">${fmtDate(r.date, true)}</td><td><span class="chip ${chip[r.bucket]}">${r.days < 0 ? `${agoText(Math.abs(r.days))}` : `${r.days} days`}</span></td><td>${esc(r.type)}</td><td class="wrap"><b>${esc(r.what)}</b>${r.note ? `<div class="sub" style="margin:2px 0 0">${esc(r.note)}</div>` : ''}</td><td class="wrap" data-csv="${esc(r.asset)}">${r.ref ? lgA(LG.system(ctx, r.ref.systemId, r.ref.systemDetailId), esc(r.asset), 'Open in Liongard') : /,/.test(r.asset) || /^Device|Microsoft/.test(r.source) ? esc(r.asset) : pageA('lookup', r.asset, esc(r.asset), 'Everything about this asset (Lookup)')}</td><td class="sub">${toolIcon(r.source)}${esc(r.source)}</td><td class="no-print" data-csv="${r.hosts ? (r.extYears ? `${r.extYears} years` : 'None') : ''}">${r.hosts ? extSelect(r, rows.indexOf(r)) : ''}</td></tr>`).join('') + '</tbody>';
       const now = new Date(m.pulledOn || Date.now()).getTime();
       // Drawn at its real width, so the text doesn't scale up on wide screens.
       const W = Math.max(1000, Math.round((($('lcChart') || {}).parentElement || {}).clientWidth || 1000)), L = 20, R = 20, H = 120, start = now - 60 * 864e5, end = now + 365 * 864e5, x = t => L + (t - start) / (end - start) * (W - L - R);
@@ -51,6 +52,14 @@ window.VIEWS.lifecycle = {
       const svg = $('lcChart'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
     };
     draw();
+    // Warranty extensions: saved on this computer, then the page is rebuilt from the cache (no Liongard call).
+    const saveExt = async (years, hosts) => {
+      try { await window.portal.warrantySet(m.envId || m.environment.ID, years, hosts); $('statusLine').textContent = 'Warranty extension saved.'; if (typeof load === 'function') load(false); else location.reload(); }
+      catch (err) { $('statusLine').textContent = `Couldn’t save: ${cleanErr(err)}`; }
+    };
+    const val = v => (v === '' ? null : +v);
+    $('lcExtAll').addEventListener('change', e => saveExt(val(e.target.value)));
+    $('lcTable').addEventListener('change', e => { const sel = e.target.closest('[data-ext]'); if (sel && shown[+sel.dataset.ext]) saveExt(val(sel.value), shown[+sel.dataset.ext].hosts); });
     $('lcQ').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); draw(); });
     $('lcIcs').addEventListener('click', async () => {
       const ics = s => String(s || '').replace(/[\\,;]/g, c => '\\' + c).replace(/[\r\n]+/g, ' ');   // a stray CR or LF would start a new calendar property
@@ -64,9 +73,26 @@ window.VIEWS.lifecycle = {
     $('lcFilter').addEventListener('click', e => { const b = e.target.closest('[data-lct]'); if (!b) return; type = b.dataset.lct; [...$('lcFilter').children].forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
   },
   how: m => [
+    'Warranty extensions: set by you, kept on this computer (warranty-ext.json, in Export and Import). Each device uses its own setting, else this client’s, else the MSP default; the vendor date stays in the note.',
     `POST /api/v2/inventory/device-profiles/query  (Environment ${m.environment.ID})  → WarrantyExpiration, EOLDate, LicenseExpiration, OperatingSystem`,
     'POST /api/v2/dataprints/evaluate/…  SonicWall LicenseStatus · Barracuda SecuritySubscriptions · Meraki LicensingOverview · KnowBe4 AccountInfo',
     'POST /api/v2/dataprints/evaluate/…  Internet Domain/DNS (registration expiry) · TLS/SSL (certificate expiry)',
     'Windows support dates: Microsoft lifecycle (src/main/catalog.js). Rules: src/main/panels/lifecycle.js',
   ].join('\n'),
 };
+
+// Warranty extensions. "Default" follows the next level up (device → client → MSP default); "None" overrides it.
+const EXT_YEARS = [0, 1, 2, 3, 4, 5];
+const yrs = y => (y ? `${y} year${y > 1 ? 's' : ''}` : 'None');
+function warrantyCard(m) {
+  const w = m.warrantyExt; if (!w || !w.devices) return '';
+  const dflt = `MSP default (${w.msp ? yrs(w.msp) : 'none'})`;
+  return `<div class="card no-print"><h3>Warranty extensions</h3>
+    <p class="sub" style="margin-top:0">If you sell extended warranties (often 2 or 3 years), set them here so renewals and the forecast use the extended date. ${w.extended} of ${w.devices} device${w.devices === 1 ? '' : 's'} with a warranty date ${w.extended === 1 ? 'is' : 'are'} extended. Set one line’s devices in the table below; the MSP default is on All clients › Lifecycle forecast.</p>
+    <label class="lc-ext">Extend every hardware warranty for ${esc(m.environment.Name)} by
+      <select id="lcExtAll"><option value=""${w.client == null ? ' selected' : ''}>${esc(dflt)}</option>${EXT_YEARS.map(y => `<option value="${y}"${w.client === y ? ' selected' : ''}>${yrs(y)}</option>`).join('')}</select></label></div>`;
+}
+function extSelect(r, i) {
+  const own = r.extOwn === 'mixed' ? 'mixed' : r.extOwn;
+  return `<select data-ext="${i}" aria-label="Warranty extension for ${esc(r.asset)}">${own === 'mixed' ? '<option value="" selected disabled>Mixed</option>' : ''}<option value=""${own == null ? ' selected' : ''}>Client setting${r.extYears && own == null ? ` (${yrs(r.extYears)})` : ''}</option>${EXT_YEARS.map(y => `<option value="${y}"${own === y ? ' selected' : ''}>${yrs(y)}</option>`).join('')}</select>`;
+}
