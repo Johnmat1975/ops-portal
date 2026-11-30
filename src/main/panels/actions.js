@@ -181,8 +181,22 @@ function compute(input) {
   const n = r => open.filter(a => a.risk === r).length;
   const qw = open.filter(a => a.quickWin);
   const closed = all.filter(a => !isOpen(a));
+  // Coming due (All clients board): lifecycle items expired in the last 30 days or due in the next 30, grouped by type.
+  // Counts and the first date only: no asset names, so nothing about people or devices leaves this client's pages.
+  const due = [];
+  if (life) {
+    const by = new Map();
+    for (const r of life.rows.filter(x => x.days >= -30 && x.days <= 30)) {
+      const g = by.get(r.type) || { type: r.type, n: 0, first: r.date, days: r.days };
+      g.n++; if (r.days < g.days) { g.days = r.days; g.first = r.date; }
+      by.set(r.type, g);
+    }
+    due.push(...[...by.values()].sort((a, b) => a.days - b.days || a.type.localeCompare(b.type)));
+  }
+  // Every dated lifecycle item from 30 days ago to 13 months ahead, as date and type only, for the All clients forecast.
+  const dates = life ? life.rows.filter(r => r.days >= -30 && r.days <= 400 && r.date).map(r => ({ date: r.date, type: r.type })).slice(0, 500) : [];
   return {
-    environment: input.environment, pulledOn: P, source: input.source, actions, missing, fixed,
+    environment: input.environment, pulledOn: P, source: input.source, actions, missing, fixed, due, dates,
     // Items added from the Compliance drill-down; their state is what the last Compliance load found (saved with them).
     remediation: Object.entries(input.remediation || {}).map(([id, r]) => ({ id, ...r, state: r.status === 'done' ? (['verified', 'reopened'].includes(r.state) ? r.state : 'awaiting') : r.state === 'fixed' ? 'fixed' : r.status })).sort((a, b) => ['Critical', 'High', 'Medium', 'Low'].indexOf(a.sev) - ['Critical', 'High', 'Medium', 'Low'].indexOf(b.sev)),
     // Tiles count open work (open or in progress); completed, accepted and not-applicable items are counted separately.

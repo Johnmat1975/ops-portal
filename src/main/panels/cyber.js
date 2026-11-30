@@ -189,6 +189,25 @@ function classify(d) {
     const rank = t => /p=reject/i.test(t) ? 3 : /p=quarantine/i.test(t) ? 2 : /p=none/i.test(t) ? 1 : /-all\b/.test(t) ? 3 : /~all\b/.test(t) ? 2 : /[?+]all\b/.test(t) ? 1 : 0;
     if (rank(was) && rank(now) && rank(now) < rank(was)) return { tech: ['T1684.002'], conf: 'Partial', weight: 4, note: `Mail authentication weakened: ${names(x.removed, 1)} → ${names(x.added, 1)}. Others can now send as this domain more easily` };
   }
+  // MFA lists read by direction: on a "without MFA" list an addition is worse; on an "enrolled / enabled" list a removal is.
+  // An improvement is Defensive, never "MFA weakened". Admin lists are Critical, everyone else High (the `level` field).
+  if (/mfa|two.?factor|\b2fa\b|multi.?factor|strong auth/i.test(d.name) && !/bypass/i.test(d.name)) {
+    const neg = /\b(no|without|not|missing|lacking|disabled)\b.*(mfa|two.?factor|2fa|multi.?factor|strong auth)|(mfa|2fa|multi.?factor).*\b(disabled|off|not (enabled|registered|enrolled))\b/i.test(d.name);
+    const pos = !neg && /enrol|registered|enabled|enforced|capable|methods?|users? with/i.test(d.name);
+    if (neg || pos) {
+      const worse = neg ? x.added : x.removed, better = neg ? x.removed : x.added;
+      const admin = /privileg|admin/i.test(d.name);
+      if (worse.length) return { tech: ['T1556.006'], conf: 'Partial', weight: 3, level: admin ? 'crit' : 'high', label: admin ? 'Admin MFA weakened' : 'User without MFA', note: `${neg ? 'Now without MFA' : 'MFA removed for'}: ${names(worse.map(itemName))}` };
+      if (better.length) return { tech: [], conf: 'Defensive', weight: 0, note: `MFA now enforced for: ${names(better.map(itemName))}` };
+    }
+  }
+  // Conditional access by direction: a policy removed or switched off/report-only is Critical; a new policy is a check
+  // (its exclusions), not an alarm.
+  if (/conditional access/i.test(d.name)) {
+    const off = x.changed.filter(c => /state|enabled|status/i.test(c.key) && /disabled|report|false|\boff\b/i.test(String(c.to)));
+    if (off.length || (x.removed.length && !x.added.length)) return { tech: ['T1556.009'], conf: 'Partial', weight: 4, level: 'crit', label: 'Conditional access weakened', note: off.length ? `Policy switched off or to report-only: ${names(off.map(c => `${c.key} ${c.from} → ${c.to}`), 3)}` : `Policy removed: ${names(x.removed.map(itemName), 3)}` };
+    if (x.added.length && !x.removed.length && !x.changed.length) return { tech: ['T1556.009'], conf: 'Partial', weight: 2, level: 'med', label: 'New conditional access policy', note: 'New conditional access policy. Check it is on (not report-only) and its exclusions' };
+  }
   const r = RULES.find(([re]) => re.test(d.name));
   if (r && r[1].some(t => ADD_ONLY.has(t)) && !x.added.length) return { tech: [], conf: 'Defensive', weight: 0, note: x.removed.length ? `Removed: ${names(x.removed.map(itemName), 3)}` : 'Changed, nothing added' };
   return r ? { tech: r[1], conf: r[2], weight: r[3], note: r[4] } : { tech: [], conf: 'None', weight: 0.5, note: '' };
@@ -544,4 +563,4 @@ function checkFor(techs) {
 }
 function fmtD(iso) { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
 
-module.exports = { id: 'cyber', collect, compute, usesStack: true, delta, weakenings, classify, SEC };
+module.exports = { id: 'cyber', collect, compute, usesStack: true, delta, weakenings, classify, markHistory, SEC };

@@ -40,6 +40,9 @@ function compute(input) {
     backup: blind('T1490'),
   };
 
+  // Network titles name the firewall ("Fix FW-01 (Head office): …"): a device name, so the board gets the findings
+  // only, and opens the client's Action plan unfiltered for them. `search` pre-fills that page's search box.
+  const slim = x => x.cat === 'Network' ? `Fix firewall findings: ${String(x.title).split('): ').slice(1).join('): ') || 'see the Action plan'}` : x.title;
   const areas = AREAS.map(a => {
     const mine = open.filter(x => a.cats.includes(x.cat)).sort((x, y) => RANK[x.risk] - RANK[y.risk] || y.count - x.count);
     // Couldn't read: the area's pages failed, or one of its Cyber security checks couldn't be made (not "not covered").
@@ -55,6 +58,8 @@ function compute(input) {
       why: worst ? worst.why : '',
       top: mine.slice(0, 3).map(x => ({ title: x.title, risk: x.risk, page: x.page, count: x.count })),
       cats: a.cats,
+      // For the All clients board: the same headline and top items, with firewall names left out.
+      board: { headline: worst ? slim(worst) : null, top: mine.slice(0, 3).map(x => ({ title: slim(x), risk: x.risk, count: x.count })) },
     };
   });
   const STATE_ORDER = { act: 0, review: 1, unknown: 2, none: 3, ok: 4 };
@@ -64,8 +69,12 @@ function compute(input) {
   const first = [...open].sort((x, y) => RANK[x.risk] - RANK[y.risk] || (y.quickWin - x.quickWin) || y.count - x.count).slice(0, 5)
     .map(x => ({ title: x.title, risk: x.risk, why: x.why, page: x.page, owner: x.owner, effort: x.effortLabel, quickWin: x.quickWin, area: (AREAS.find(a => a.cats.includes(x.cat)) || {}).t || x.cat }));
 
+  // For the All clients board: the open actions in a slim shape (no affected people or devices) and what's coming due.
+  // The Overview page itself ignores both; computing them here avoids a second Action plan per client.
+  const areaOf = x => (AREAS.find(a => a.cats.includes(x.cat)) || {}).key || 'other';
+  const queue = open.map(x => ({ key: x.key, title: slim(x), search: x.cat === 'Network' ? '' : x.title, risk: x.risk, score: x.score, count: x.count, cat: x.cat, area: areaOf(x), page: x.page, status: x.status, quickWin: !!x.quickWin }));
   return {
-    environment: input.environment, pulledOn: plan.pulledOn, source: input.source, areas, first, missing: plan.missing,
+    environment: input.environment, pulledOn: plan.pulledOn, source: input.source, areas, first, missing: plan.missing, queue, due: plan.due || [], dates: plan.dates || [],
     kpis: [
       { k: 'Act now', v: by('act').length, s: by('act').length ? by('act').map(a => a.t).join(', ') : 'No area has critical or high-risk problems', sev: by('act').length ? 'bad' : 'ok' },
       { k: 'To review', v: by('review').length, s: by('review').length ? by('review').map(a => a.t).join(', ') : 'Nothing medium or low open', sev: by('review').length ? 'warn' : 'ok' },
