@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0
+
+### New
+
+- **All clients.** A board across every client whose data is on your computer, built from that saved data only, so opening it makes no Liongard calls. It has seven views:
+  - **Today:** what needs you first across all clients, and what's new since your last visit.
+  - **Changes you didn't make:** risky changes in the last 30 days, such as a user without MFA, admin or conditional access changes, RDP or SSH turned on, built-in accounts enabled, or password and lockout rules weakened. Each is ranked by severity and direction, with its MITRE ATT&CK technique. Mark a change as **Ours: expected** to set it aside.
+  - **Doesn't add up:** places where a client's systems disagree, such as a leaver still active in another system, admin MFA on in some places only, devices in the RMM with no EDR or backup, or servers with no backup. Names load one client at a time and never go into a CSV or PDF.
+  - **Our standard:** your own baseline of 10 rules, which you can edit, scored for every client. A client needs at least 6 rules checked to get a score. A rule that can't be measured shows as "Can't check", never as a pass.
+  - **Risk Queue**, **Client 360** and a 12-month **Lifecycle forecast**.
+- **Fetch all clients.** One click refreshes every client, one at a time, with progress and **Stop after this client**. It's read-only, and it stops after 3 clients in a row return nothing. It suits up to about 100 clients.
+- **Warranty extensions.** If you sell extended hardware warranties (often 2 or 3 years), set 1 to 5 extra years as a default for every client, per client, or for one line of devices. Renewals, the Action plan and the forecast then use the extended date, and the vendor's date stays in the note. Set the default on All clients › Lifecycle forecast, and a client or its devices on Lifecycle & renewals.
+
+### Improved
+
+- **One menu and one look.** The side menu has **All clients** and **This client** sections that fold away. The home page has a card for every page, and one navy-and-gold theme is used throughout the app.
+- "New since your last visit" counts a change you haven't seen before, even if the change itself is older.
+- Your standard, the changes marked as expected, and warranty extensions are kept with a backup copy, and they're included in **Export** and **Import**.
+- Removing your key or clearing saved data first stops any refresh in progress, so nothing is written back afterwards.
+- Better colour contrast for High severity, a clearer keyboard focus ring in the side menu, and one screen-reader announcement per client during Fetch all clients.
+
 ## 0.6.0
 
 ### New

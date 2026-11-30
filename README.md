@@ -28,10 +28,11 @@ Each release also has `SHA256SUMS.txt`, so you can check your download before in
 
 ## What's in it
 
-The home page groups the pages by job.
+The home page and the side menu have two sections: **All clients** and **This client**. This client's pages are grouped by job.
 
 | Group | Pages |
 |---|---|
+| **All clients** | **Today** (what needs you first across every client) · **Changes you didn't make** (risky changes in the last 30 days, with the MITRE ATT&CK technique) · **Doesn't add up** (places where a client's systems disagree) · **Our standard** (your own baseline, scored for every client) · **Risk Queue** · **Client 360** · **Lifecycle forecast** (12 months of renewals, with warranty extensions). Built from data already on your computer; **Fetch all clients** refreshes every client in one click. |
 | **Today** | **Overview** (every area for the client, worst first) · **Action plan** (fixes ranked by risk, with owner, effort and ticket text) · **Change pulse** (real configuration changes, routine churn filtered out) · **Inspector health** (failing, stale or unscheduled inspectors) |
 | **Security** | **Identity & access** (admins, MFA gaps, leavers, stale accounts, user access review) · **Stack coverage** (RMM, AV/EDR and backup on every device) · **Email & domains** (SPF, DKIM, DMARC, certificates) · **Cyber security** (exposures and MITRE ATT&CK v20.0 coverage) |
 | **QBR & commercial** | **Compliance** (technical-control evidence for Cyber Essentials, CIS, PCI DSS, HIPAA, NIS2, DORA, NIST CSF, ISO 27001, Essential Eight, POPIA and cyber insurance) · **Licence reconciliation** (every product the client's inspectors report, found automatically with seats in use and purchased where Liongard has it; licences per person with costs; a true-up for client sign-off) · **Lifecycle & renewals** · **AI usage** |
