@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.1
+
+### Fixed
+
+Compliance results no longer look worse than the evidence:
+
+- **Old, unrelated inspectors.** A check is now aged only by the inspectors that reported its devices, accounts or systems. Before, a printer inspector that hadn't run for months could make current endpoint checks show no evidence. Printers, NAS and UPS inspectors never count towards endpoint checks.
+- **Backups and firewalls.** An inspector that's behind its schedule is no longer a backup or firewall failure; its age is shown beside the result. A backup check fails only when the backup data reports failed jobs. If the backup inspector is failing in Liongard, the check shows no evidence and says to fix the inspector.
+- **MFA.** "MFA for all users" counts only people with MFA data, and people with no data are listed separately. An admin with no MFA data is never counted as passing. A directory with no MFA field, such as on-premises Active Directory, no longer counts against someone who has MFA in their one MFA-capable system.
+- **Yes/no values.** Values such as "False" or "FALSE" from Duo enrolment and the Windows agent are read as no, and a missing value is unknown, never yes. Lookup now says "In Duo, enrolment not reported" for these people.
+
+### Improved
+
+- Compliance explains a "No evidence" result: no inspector, inspector failing, no data, or couldn't be read. It never says to connect a tool you already have.
+- When a check passes only in part, Compliance gives the reason and a fix to match, for example "accounts with no sign-in recorded".
+- Network & firmware greys out devices whose inspector is failing and marks them "Couldn't be read", instead of showing them as healthy.
+
 ## 0.7.0
 
 ### New
