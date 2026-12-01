@@ -48,7 +48,7 @@ function compute(input) {
     const aiRow = aiM && aiM.rows.find(r => r.email === lc(p.email));
     const sections = [
       { h: 'Directory', kv: [['Email', p.email || '—'], ['Status', p.enabled ? 'Enabled' : 'Disabled'], ['Activity', p.activity || '—'], ['Last sign-in', p.lastLogin ? `${fmt(p.lastLogin)} (${p.days} days ago)` : '—'], ['Seen by', p.sources.join(', '), p.sources]] },
-      { h: 'Security', kv: [['MFA', p.mfa || 'Not reported'], ['Duo', p.duo === 'enrolled' ? 'Enrolled' : p.duo === 'not-enrolled' ? 'Not enrolled' : 'Not in Duo'], ['Privileged', p.privileged ? 'Yes' : 'No']] },
+      { h: 'Security', kv: [['MFA', p.mfa || 'Not reported'], ['Duo', p.duo === 'enrolled' ? 'Enrolled' : p.duo === 'not-enrolled' ? 'Not enrolled' : p.duo === 'unknown' ? 'In Duo, enrolment not reported' : 'Not in Duo'], ['Privileged', p.privileged ? 'Yes' : 'No']] },
       { h: 'Licences', kv: p.licences.length ? p.licences.map(l => ['Licence', l]) : [['Licences', 'None']] },
     ];
     if (aiRow) sections.push({ h: 'AI platforms', kv: Object.entries(aiRow.platforms).map(([k, v]) => [k === 'anthropic' ? 'Claude' : 'ChatGPT', `${v.role}, ${v.keys} API key${v.keys === 1 ? '' : 's'}`]) });

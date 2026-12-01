@@ -94,9 +94,12 @@ function compute(input) {
       const rows = [...new Map(metrics.map(mm => [shortName(mm.n).toLowerCase(), [shortName(mm.n), display(mm.v, mm.n)]])).values()].filter(([k]) => !found.some(f => f.label.toLowerCase() === k.toLowerCase())).slice(0, 10).map(([k, v]) => [k, v, 'none']);
       for (const f of found) rows.unshift([f.label, String(f.value), f.sev === 'bad' ? 'bad' : 'warn']);
       for (const e of st.expiries.filter(x => x.systemId === sys.systemId && x.days <= 90)) rows.unshift([e.label, e.days < 0 ? `Ended ${fmt(new Date(e.date))}` : `To ${fmt(new Date(e.date))}`, e.days < 0 ? 'bad' : 'warn']);
-      if (sys.health === 'Failing' || sys.health === 'Stale') rows.unshift(['Inspector', `${sys.health}: ${sys.why || ''}`.trim(), 'bad']);
+      // L2: an inspector behind its schedule ("Stale") is a recency
+      // signal (the report bands it by age), not a firewall finding, so it no longer marks the card critical. A failing
+      // inspector is an evidence problem: the card is unread (no evidence either way), never a FAIL.
+      if (sys.health === 'Failing' || sys.health === 'Stale') rows.unshift(['Inspector', `${sys.health}: ${sys.why || ''}`.trim(), sys.health === 'Stale' ? 'warn' : 'none']);
       if (!rows.length) rows.push(['Last good data', sys.lastGood ? fmt(new Date(sys.lastGood)) : 'Never', sys.lastGood ? 'none' : 'bad']);
-      cards.push({ name: sys.inspector, site: sys.name, role: sys.role, rows, f: { systemId: sys.systemId, systemDetailId: sys.systemDetailId }, generic: true });
+      cards.push({ name: sys.inspector, site: sys.name, role: sys.role, rows, f: { systemId: sys.systemId, systemDetailId: sys.systemDetailId }, generic: true, unread: sys.health === 'Failing' });
     }
   } else for (const o of input.otherNetwork) cards.push({ name: o.inspector, site: o.system, rows: [['Last inspected', o.inspectedOn ? fmt(new Date(o.inspectedOn)) : 'Never', o.inspectedOn ? 'none' : 'bad']] });
   for (const c of cards) c.flag = c.rows.some(r => r[2] === 'bad') ? 'crit' : c.rows.some(r => r[2] === 'warn') ? 'warn' : 'ok';

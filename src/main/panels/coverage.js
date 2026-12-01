@@ -76,8 +76,12 @@ function compute(input) {
   const now = input.pulledOn ? new Date(input.pulledOn) : new Date();
   const days = iso => iso ? Math.floor((now - new Date(iso)) / 864e5) : null;
   // The Windows agent reports some flags as "True"/"False" strings and others as booleans; read them all as booleans.
-  const bool = v => v === true || v === 1 || /^(true|yes|on|enabled|1)$/i.test(String(v == null ? '' : v).trim());
-  const asBool = w => ({ ...w, av: w.av == null ? w.av : bool(w.av), rtp: w.rtp == null ? w.rtp : bool(w.rtp), sigOld: bool(w.sigOld),
+  // L7: true / false / null, one rule for every dataprint boolean.
+  // A missing or unreadable flag is unknown (null), never "on" and never "not out of date" (sigOld used to read as false).
+  const bool = v => { if (typeof v === 'boolean') return v; if (v === 1 || v === 0) return v === 1; if (Array.isArray(v) && v.length === 1) return bool(v[0]);
+    const t = typeof v === 'string' ? v.trim().replace(/^"(.*)"$/s, '$1').trim().toLowerCase() : null;
+    return t == null ? null : /^(true|t|yes|y|1|on|enabled|enable|active|enforced)$/.test(t) ? true : /^(false|f|no|n|0|off|disabled|disable|inactive|not enforced)$/.test(t) ? false : null; };
+  const asBool = w => ({ ...w, av: bool(w.av), rtp: bool(w.rtp), sigOld: bool(w.sigOld),
     fw: w.fw && { d: bool(w.fw.d), p: bool(w.fw.p), u: bool(w.fw.u) } });
   // Only records the agent actually returned count. A failed read (or an empty one, from caches before 0.5) is unknown:
   // treating it as data would show Defender "off" for a device whose agent simply couldn't be read.
@@ -148,7 +152,7 @@ function compute(input) {
     const fromAgent = (win && Array.isArray(win.thirdPartyAv) ? win.thirdPartyAv : []).map(n => ({ name: vendor(n), via: 'Windows Security Center' }));
     const products = [...new Map([...fromTools, ...fromRecord, ...fromAgent].filter(p => p.name).map(p => [p.name, p])).values()];
     const nonDefender = products.filter(p => !/Microsoft Defender/.test(p.name));
-    const defenderOn = win && win.av != null ? (win.av === true && win.rtp === true) : null;
+    const defenderOn = win && win.av != null ? (win.av === false || win.rtp === false ? false : win.av === true && win.rtp === true ? true : null) : null;   // L7: rtp unknown is unknown, not off
     let protection, protNote = '';
     if (nonDefender.length) protection = 'edr';
     else if (products.some(p => /Defender/.test(p.name)) || defenderOn) protection = defenderOn === false ? 'off' : 'av';
@@ -158,7 +162,7 @@ function compute(input) {
     else if (protection === 'av' && clientEdr.length && AGENTABLE.has(kind)) protNote = `Defender only. This client’s standard is ${clientEdr.join(', ')}`;
     else if (protection === 'off') protNote = 'Defender is off and no other AV is reported';
     else if (protection === 'none') protNote = 'No antivirus reported by the Liongard agent';
-    if (win && win.sigOld && protection !== 'edr') protNote = [protNote, 'Defender signatures out of date'].filter(Boolean).join('. ');
+    if (win && win.sigOld === true && protection !== 'edr') protNote = [protNote, 'Defender signatures out of date'].filter(Boolean).join('. ');
 
     const rmms = byCat('rmm');
     const backups = byCat('backup');
@@ -170,8 +174,10 @@ function compute(input) {
     const status = Object.fromEntries(cats.map(c => [c.key, has(c.key) ? 'ok' : missing.includes(c.key) ? 'bad' : unconfirmed.includes(c.key) ? 'warn' : 'none']));
     const managed = AGENTABLE.has(kind) && (rmms.length > 0 || byCat('edr').length > 0 || byCat('agent').length > 0 || nonDefender.length > 0);
 
-    const defender = protection === 'edr' ? 'ok' : !win || win.av == null ? 'none' : (win.av === true && win.rtp === true && !win.sigOld) ? 'ok' : 'bad';
-    const firewall = !win || !win.fw ? 'none' : (win.fw.d && win.fw.p && win.fw.u) ? 'ok' : 'bad';
+    // L7: ok only on three known yes/no answers; any known bad answer is bad; otherwise unknown ('none').
+    const defender = protection === 'edr' ? 'ok' : !win || win.av == null ? 'none' : (win.av === true && win.rtp === true && win.sigOld === false) ? 'ok' : (win.av === false || win.rtp === false || win.sigOld === true) ? 'bad' : 'none';
+    const fwv = win && win.fw ? [win.fw.d, win.fw.p, win.fw.u] : null;
+    const firewall = !fwv ? 'none' : fwv.some(v => v === false) ? 'bad' : fwv.every(v => v === true) ? 'ok' : 'none';
     const pending = win && Array.isArray(win.pending) ? win.pending.length : null;
     const bitlocker = !win ? 'none' : bitlockerHosts.has(short(d.host)) ? 'bad' : 'ok';
     const homeProEnded = sup && sup.entDate && !editionKnown && new Date(sup.date) < now;
@@ -198,7 +204,9 @@ function compute(input) {
       rmm: rmms.map(link), products, protection, backups: backups.map(link), control: byCat('control').map(link), agent: byCat('agent').map(link),
       // Every agent on the device (Liongard agent, RMM, EDR, backup, app control) and whether it's checking in.
       agents: [...new Map(tools.filter(t => AGENT_CATS.includes(t.cat)).sort((a, b) => AGENT_CATS.indexOf(a.cat) - AGENT_CATS.indexOf(b.cat)).map(t => [t.alias, { name: t.alias, cat: t.cat, systemId: t.systemId, systemDetailId: t.systemDetailId, ...agentStatus(d.host, t.alias, t.systemId) }])).values()],
-      seenBy: tools.filter(t => !t.cat).map(t => t.alias), defender, firewall, updates: pending == null ? 'none' : pending ? 'warn' : 'ok', pending, bitlocker, notes,
+      seenBy: tools.filter(t => !t.cat).map(t => t.alias),
+      via: tools.map(t => ({ alias: t.alias, cat: t.cat, systemId: t.systemId ?? null })),   // L1: every tool that reported this device, for the check's evidence age
+      defender, firewall, updates: pending == null ? 'none' : pending ? 'warn' : 'ok', pending, bitlocker, notes,
     };
   });
 

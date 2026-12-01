@@ -29,6 +29,13 @@ async function collect(api, env) {
 
 const lc = s => String(s || '').toLowerCase().trim();
 const yes = v => v === true || /^(true|yes)$/i.test(String(v));
+// L7: dataprint booleans are often strings ("False", "FALSE")
+// or missing. true / false / null, one rule for every dataprint boolean; null means unknown and never passes.
+const tri = v => { if (typeof v === 'boolean') return v; if (v === 1 || v === 0) return v === 1; if (Array.isArray(v) && v.length === 1) return tri(v[0]);
+  const t = typeof v === 'string' ? v.trim().replace(/^"(.*)"$/s, '$1').trim().toLowerCase() : null;
+  return t == null ? null : /^(true|t|yes|y|1|on|enabled|enable|active|enforced)$/.test(t) ? true : /^(false|f|no|n|0|off|disabled|disable|inactive|not enforced)$/.test(t) ? false : null; };
+// L5: systems that never report an MFA attribute (on-prem directory, Liongard agents' local accounts).
+const MFA_BLIND = /^(active directory|windows workstation|windows server|macos|linux)$/i;
 const SHARED = /^(info|office|reception|sales|accounts|billing|hr|support|helpdesk|help|noreply|no-reply|enquiries|contact|scanner|scans|marketing|jobs|careers|orders|invoices)@/i;
 const BUILTIN = /^(administrator|guest|defaultaccount|wdagutilityaccount|krbtgt)$/i;
 
@@ -199,7 +206,7 @@ function compute(input) {
   const rows = mergeLocal(live.map(i => {
     const f = per.get(i.id) || { admin: [], nomfa: [], disabledIn: [], staleIn: [], stalePwd: false, neverExpires: false, darkweb: [], training: [], presentIn: [] };
     const d = duoOf(i);
-    const duoState = d ? (d.enr === false || d.enr === 'false' ? 'not-enrolled' : 'enrolled') : '';
+    const duoState = d ? (tri(d.enr) === true ? 'enrolled' : tri(d.enr) === false ? 'not-enrolled' : 'unknown') : '';   // L7: was enrolled unless exactly false
     const kind = kindOf(i);
     const lastLogin = i.lastLogin && new Date(i.lastLogin).getUTCFullYear() > 2000 ? i.lastLogin : null;   // 1970 means never
     const lastDays = days(lastLogin);
@@ -207,6 +214,11 @@ function compute(input) {
     const privileged = yes(i.privileged) || f.admin.length > 0;
     // MFA by system: what each system says, so "partial" can say where it's missing.
     const mfaBy = [...new Set([...f.nomfa, ...(duoState === 'not-enrolled' ? ['Duo Security'] : [])])];
+    // L5: Liongard's reconciled "PARTIAL" can come from a system that has no MFA attribute at all (on-prem AD). With
+    // exactly one MFA-capable source, no system naming a gap and a blind source present, that capable source holds the
+    // MFA: the blind system doesn't count against the person.
+    const blind = (i.sources || []).filter(x => MFA_BLIND.test(x)), capable = (i.sources || []).filter(x => !MFA_BLIND.test(x));
+    const mfaEff = i.mfa === 'PARTIAL' && !mfaBy.length && blind.length && capable.length === 1 ? 'YES' : i.mfa;
     // Stale on Liongard's sign-in date; a system calling someone stale who signed in last month is a disagreement, not a stale account.
     const recent = lastDays != null && lastDays <= 30;
     const stale = enabled && ((lastDays != null && lastDays > STALE_DAYS) || (f.staleIn.length > 0 && !recent) || /dormant|inactive|stale/i.test(i.activity || ''));
@@ -215,7 +227,7 @@ function compute(input) {
     const devs = (input.devices || []).filter(dv => { const u = lc(dv.user).replace(/^.*\\/, ''); return u && (u === lc(i.username).split('@')[0] || u === lc(i.email).split('@')[0] || u === lc(i.email) || lc(dv.user) === lc(i.name)); }).map(dv => ({ id: dv.id, host: String(dv.host || '').split('.')[0].toUpperCase() }));
     return {
       id: i.id, name: i.name, email: i.email, username: i.username, kind, msp: isMsp(i), department: i.department,
-      sources: i.sources, sourceRefs: i.sourceRefs, licences: i.licences.map(friendly), mfa: i.mfa || '', mfaMissingIn: mfaBy, duo: duoState,
+      sources: i.sources, sourceRefs: i.sourceRefs, licences: i.licences.map(friendly), mfa: mfaEff || '', mfaReported: i.mfa || '', mfaBlind: mfaEff !== i.mfa ? blind : [], mfaMissingIn: mfaBy, duo: duoState,
       privileged, admin: f.admin, enabled, disabledIn: f.disabledIn, otherAccess, activity: i.activity || '', lastLogin, days: lastDays,
       stale, staleConflict, staleIn: f.staleIn, stalePwd: f.stalePwd, neverExpires: f.neverExpires, darkweb: f.darkweb, training: [...new Set(f.training)], devices: devs, state: i.state,
     };
@@ -269,7 +281,8 @@ function compute(input) {
   const licensed = rows.filter(r => r.licences.length);
   const licDisabled = licensed.filter(r => !r.enabled), licStale = licensed.filter(r => r.stale), licShared = licensed.filter(r => r.enabled && (r.kind === 'Shared' || r.kind === 'Admin account'));
   const mspNoMfa = rows.filter(r => r.msp && r.enabled && (r.mfa === 'NO' || r.mfaMissingIn.length));
-  const notEnrolled = duoUsers.filter(u => u.enr === false || u.enr === 'false');
+  const notEnrolled = duoUsers.filter(u => tri(u.enr) === false);   // L7: "False", "FALSE" too
+  const enrolUnknown = duoUsers.filter(u => tri(u.enr) === null);   // L7: missing or unreadable: unknown, never enrolled
 
   // Admin map: who can administer what, across every system that lists admins.
   const admins = [...adminMap.values()].map(a => ({ ...a, admins: [...a.admins.values()].map(x => {
@@ -283,7 +296,7 @@ function compute(input) {
   G('adminmfa', 'Admins without MFA', 'bad', adminsNoMfa.map(r => ({ t: r.name, d: r.mfaMissingIn.length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : MFA_WORDS[r.mfa] || 'MFA not reported', identityId: r.id, admin: r.admin.map(a => a.system).join(', ') })), 'Admin accounts are the ones attackers want.');
   G('leavers', 'Disabled but still has access elsewhere', 'bad', leavers.map(r => ({ t: r.name, d: `Disabled${r.disabledIn.length ? ` in ${r.disabledIn.join(', ')}` : ''}, still in ${r.otherAccess.join(', ')}`, identityId: r.id })), 'Remove leavers from every tool, not just the directory.');
   G('msp', 'MSP accounts without MFA', 'bad', mspNoMfa.map(r => ({ t: r.name, d: r.mfaMissingIn.length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : MFA_WORDS[r.mfa] || 'MFA not reported', identityId: r.id })), 'Your own accounts reach every client; they need MFA first.');
-  G('bypass', 'Duo bypass codes and enrolment', 'warn', [...longBypass.map(b => ({ t: b.u || b.e, d: `Bypass code ${b.daysLeft != null ? `valid for ${b.daysLeft} more days` : 'with no expiry'}, created ${fmt(b.created)}${b.by ? ` by ${b.by}` : ''}` })), ...notEnrolled.map(u => ({ t: u.u || u.e, d: 'Not enrolled in Duo' }))], 'A long-lived bypass is an easy way around MFA.');
+  G('bypass', 'Duo bypass codes and enrolment', 'warn', [...longBypass.map(b => ({ t: b.u || b.e, d: `Bypass code ${b.daysLeft != null ? `valid for ${b.daysLeft} more days` : 'with no expiry'}, created ${fmt(b.created)}${b.by ? ` by ${b.by}` : ''}` })), ...notEnrolled.map(u => ({ t: u.u || u.e, d: 'Not enrolled in Duo' })), ...enrolUnknown.map(u => ({ t: u.u || u.e, d: 'Duo enrolment not reported' }))], 'A long-lived bypass is an easy way around MFA.');
   G('stale', `No sign-in for ${STALE_DAYS}+ days, or reported stale`, 'warn', stale.map(r => ({ t: r.name, d: `${r.lastLogin ? `Last sign-in ${fmt(r.lastLogin)}` : 'No sign-in recorded'}${r.staleIn.length ? ` · reported stale by ${r.staleIn.join(', ')}` : ''}`, identityId: r.id })), 'Disable accounts nobody uses.');
   G('disagree', 'Sources disagree', 'warn', rows.filter(r => r.staleConflict).map(r => ({ t: r.name, d: `${r.staleIn.join(', ')} report${r.staleIn.length > 1 ? '' : 's'} this account as stale, but Liongard saw a sign-in ${fmt(r.lastLogin)}`, identityId: r.id })), 'Check which source is right before disabling anyone.');
   G('licence', 'Licences on accounts that don’t need them', 'warn', [...licDisabled.map(r => ({ t: r.name, d: `Disabled, holds ${r.licences.join(', ')}`, identityId: r.id, q: r.email })), ...licStale.map(r => ({ t: r.name, d: `Stale, holds ${r.licences.join(', ')}`, identityId: r.id, q: r.email })), ...licShared.map(r => ({ t: r.name, d: `${r.kind}, holds ${r.licences.join(', ')}`, identityId: r.id, q: r.email }))], 'See Licence reconciliation for seat counts and cost.');
@@ -316,7 +329,9 @@ function compute(input) {
     ],
     groups, rows, admins, tenant, kindsCount, bypass, userDevices,
     // One MFA answer shared with Cyber security and Compliance.
-    mfa: { admins: adminsNoMfa.map(r => r.id), users: usersNoMfa.map(r => r.id), tools: toolMfa },
+    mfa: { admins: adminsNoMfa.map(r => r.id), users: usersNoMfa.map(r => r.id), tools: toolMfa,
+      // L5: the people judged (MFA data in at least one system), those with MFA everywhere, and those with no MFA data.
+      judged: judged.map(r => r.id), everywhere: everywhere.map(r => r.id), noData: enabledHumans.filter(r => !judged.includes(r)).map(r => r.id) },
     // Kept for pages built on this one.
     attention: groups.flatMap(g => g.items.map(i => ({ sev: g.sev, t: `${i.t}: ${g.title.toLowerCase()}.`, d: i.d }))),
   };

@@ -8,6 +8,7 @@ const network = require('./network');
 const inspectors = require('./inspectors');
 const licences = require('./licences');
 const { SIGNALS, current } = require('../stack');
+const { profileOf } = require('../stack-catalog');
 
 const BACKUP = /\b(veeam|datto (bcdr|saas|siris|backup)|acronis|axcient|cove data protection|n-able backup|backupify|dropsuite|spanning|redstor|barracuda backup|rubrik|commvault|carbonite|storagecraft|backup)\b/i;   // whole words: "Discovery" contains "cove"
 
@@ -97,6 +98,29 @@ const POLICY = [
   { key: 'patchApps', name: 'Applications are patched within a month', refs: { E8: ['Patch applications'], CIS: ['7.4'], INS: ['Patching on time'] } },
 ];
 const DAY = 864e5;
+// ---------- Evidence rules: L1, L2, L5, L6 ----------
+// L1: endpoint checks never take evidence (or its age) from inspectors that don't watch endpoints.
+const NOT_ENDPOINT = /printer|storage|\bups\b|\bnas\b/i;   // roles: Managed Printer, Synology NAS, UPS
+const DEVICE_CHECKS = new Set(['malware', 'edrAll', 'os', 'patch', 'encrypt', 'hostFw', 'assets']);
+// L2: backup job findings count while their data is inside the report's stale limit (90 days); the report's
+// recency bands then label the check by its sources' age. Older findings prove nothing either way.
+const JOB_DAYS = 90;
+// L1(g) / L2: why a check has no evidence, and what fixes it. `fix` never says "connect" when an inspector exists.
+const NO_EVIDENCE = {
+  noInspector: { text: 'No inspector for this is connected to Liongard', fix: 'Connect a tool that reports this to Liongard' },
+  inspectorFailing: { text: 'The inspector behind this is failing in Liongard, so its data can’t be read', fix: 'Fix the failing inspector in Liongard so its data can be read' },
+  noData: { text: 'The inspectors connected to Liongard don’t report this', fix: 'Check that the connected tools report this data to Liongard' },
+  unread: { text: 'This part of the evidence couldn’t be read from Liongard', fix: 'Collect the evidence again; if it persists, check the inspectors in Liongard' },
+};
+// L6: why a check is partial when every item it could evaluate passes ("28 of 28" beside IN PART), and the fix that matches.
+const REASON = {
+  noSignInData: n => ({ code: 'noSignInData', n, text: `${n} enabled account${n === 1 ? ' has' : 's have'} no sign-in recorded, so ${n === 1 ? 'it' : 'they'} can’t be checked`, fix: 'Confirm whether the accounts with no sign-in recorded are still needed, and disable any that aren’t' }),
+  sourcesDisagree: n => ({ code: 'sourcesDisagree', n, text: `${n} account${n === 1 ? ' is' : 's are'} reported stale by one system but signed in recently`, fix: 'Check which system is right for these accounts before disabling any' }),
+  seatsNeverUsed: n => ({ code: 'seatsNeverUsed', n, text: `${n} training seat${n === 1 ? ' has' : 's have'} never been used`, fix: 'Make sure every licensed user starts their training, and reclaim seats nobody uses' }),
+  noProtectionData: n => ({ code: 'noProtectionData', n, text: `${n} managed endpoint${n === 1 ? ' has' : 's have'} no protection data`, fix: 'Confirm anti-malware protection on the endpoints with no protection data' }),
+  edrUnconfirmed: n => ({ code: 'edrUnconfirmed', n, text: `${n} managed endpoint${n === 1 ? '' : 's'} can’t be confirmed in the EDR tool, which doesn’t list devices`, fix: 'Confirm the EDR sensor on these endpoints in the EDR tool itself' }),
+  seeEvidence: text => ({ code: 'seeEvidence', n: null, text, fix: '' }),
+};
 
 // Parts in `have` were already pulled (Refresh all); a part that fails becomes { error } and its checks show "No evidence".
 async function collect(api, env, have = {}) {
@@ -128,8 +152,13 @@ function compute(input) {
   if (id) {
     const priv = id.rows.filter(r => r.privileged && r.enabled);
     const noMfa = id.mfa ? id.rows.filter(r => id.mfa.admins.includes(r.id)) : priv.filter(r => r.mfa === 'NO');   // the same accounts as Identity's "Admins without MFA"
-    add('privMfa', 'MFA on every account with admin rights', !priv.length ? 'none' : noMfa.length ? 'fail' : 'pass', `${priv.length - noMfa.length} of ${priv.length} accounts with admin rights have MFA everywhere${noMfa.length ? `. Missing: ${noMfa.map(r => r.name).join(', ')}` : ''}`, noMfa.length ? 'Enforce MFA on these admin accounts first' : '');
-    setPop('privMfa', priv.length, priv.length, priv.length - noMfa.length, 'accounts with admin rights');
+    // L5: an admin with no MFA data in any system is unknown: counted apart, never a pass and never a failure.
+    const mfaKnown = r => ['YES', 'NO', 'PARTIAL'].includes(r.mfa) || (r.mfaMissingIn || []).length > 0;
+    const privKnown = priv.filter(r => mfaKnown(r) || noMfa.includes(r)), privNoData = priv.length - privKnown.length;
+    add('privMfa', 'MFA on every account with admin rights', !priv.length ? 'none' : noMfa.length ? 'fail' : !privKnown.length ? 'none' : 'pass', `${privKnown.length - noMfa.length} of ${privKnown.length} accounts with admin rights and MFA data have MFA everywhere${privNoData ? `; no MFA data for ${privNoData}` : ''}${noMfa.length ? `. Missing: ${noMfa.map(r => r.name).join(', ')}` : ''}`, noMfa.length ? 'Enforce MFA on these admin accounts first' : '');
+    setPop('privMfa', priv.length, privKnown.length, privKnown.length - noMfa.length, 'accounts with admin rights');
+    checks.find(c => c.key === 'privMfa').pop.noData = privNoData;
+    if (priv.length && !privKnown.length) checks.find(c => c.key === 'privMfa').noEvidence = { cause: 'noData', text: 'No system reports MFA for the accounts with admin rights', fix: NO_EVIDENCE.noData.fix };
     setItems('privMfa', noMfa.map(r => PER(r, (r.mfaMissingIn || []).length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : 'No MFA reported')));
     const leavers = id.rows.filter(r => (r.otherAccess || []).length);
     // 0 of 0 is never a pass: a check with nothing to look at is "none" (no evidence), not an all-clear.
@@ -147,14 +176,25 @@ function compute(input) {
         disagree.length ? `${disagree.length} ${disagree.length > 1 ? 'are' : 'is'} reported stale by ${[...new Set(disagree.flatMap(r => r.staleIn))].join(', ')} but signed in recently (sources disagree)` : ''].filter(Boolean).join('. '),
       stale.length ? 'Disable accounts nobody uses' : unknown.length || disagree.length ? 'Check the accounts listed under “Sources disagree” and those with no sign-in, on Identity & access' : '');
     { const en = id.rows.filter(r => r.enabled && r.kind !== 'Service').length; setPop('stale', en, en - unknown.length, en - unknown.length - stale.length, 'enabled accounts'); }
+    if (!stale.length && (unknown.length || disagree.length)) checks.find(c => c.key === 'stale').reason = unknown.length ? REASON.noSignInData(unknown.length) : REASON.sourcesDisagree(disagree.length);   // L6
     setItems('stale', [...stale.map(r => PER(r, r.lastLogin ? `Last sign-in ${String(r.lastLogin).slice(0, 10)}` : 'Reported stale')), ...unknown.map(r => PER(r, 'No sign-in recorded, so it can’t be checked'))]);
     const sharedAdmins = id.rows.filter(r => r.enabled && r.kind === 'Person' && r.admin && r.admin.some(a => /global admin|super|owner|domain admin/i.test(a.role || '')));
     if (id.admins && id.admins.length) add('adminAcct', 'Separate admin accounts for admin work', sharedAdmins.length ? 'partial' : 'pass', sharedAdmins.length ? `${sharedAdmins.length} everyday account${sharedAdmins.length > 1 ? 's hold' : ' holds'} top-level admin roles: ${sharedAdmins.slice(0, 5).map(r => r.name).join(', ')}` : 'Top-level admin roles sit on dedicated admin accounts', sharedAdmins.length ? 'Give admins a separate account for admin work' : '');
     { const adm = id.rows.filter(r => r.enabled && (r.admin || []).length).length; setPop('adminAcct', adm, adm, adm - sharedAdmins.length, 'accounts with admin roles'); }
     setItems('adminAcct', sharedAdmins.map(r => PER(r, `Everyday account with ${r.admin.map(a => a.role).filter(Boolean).slice(0, 2).join(', ')}`)));
-    const cov2 = k(id, 'MFA everywhere'), pct = parseInt(cov2, 10);
-    add('mfa', 'MFA for all users', isNaN(pct) ? 'none' : pct >= 98 ? 'pass' : pct >= 80 ? 'partial' : 'fail', `${cov2} of people have MFA in every system (${(id.kpis.find(x => x.k === 'MFA everywhere') || {}).s})`, pct < 98 ? 'Enrol the remaining accounts' : '');
-    { const mm = /(\d+) of (\d+)/.exec((id.kpis.find(x => x.k === 'MFA everywhere') || {}).s || ''); if (mm) setPop('mfa', +mm[2], +mm[2], +mm[1], 'people'); }
+    // L5: the share is over people WITH MFA data; people with none are counted apart, never as failures.
+    const M = id.mfa && Array.isArray(id.mfa.judged) ? id.mfa : null;
+    if (M) {
+      const judged = M.judged.length, every = M.everywhere.length, noData = M.noData.length, pct = judged ? Math.round(every / judged * 100) : NaN;
+      add('mfa', 'MFA for all users', isNaN(pct) ? 'none' : pct >= 98 ? 'pass' : pct >= 80 ? 'partial' : 'fail', judged ? `${every} of ${judged} people with MFA data have MFA in every system${noData ? `; no MFA data for ${noData}` : ''}` : `No MFA data for any of ${noData} people`, pct < 98 ? 'Enrol the remaining accounts' : '');
+      setPop('mfa', judged + noData, judged, every, 'people');
+      checks.find(c => c.key === 'mfa').pop.noData = noData;
+      if (!judged && noData) checks.find(c => c.key === 'mfa').noEvidence = { cause: 'noData', text: 'No system reports MFA for these people', fix: NO_EVIDENCE.noData.fix };
+    } else {
+      const cov2 = k(id, 'MFA everywhere'), pct = parseInt(cov2, 10);
+      add('mfa', 'MFA for all users', isNaN(pct) ? 'none' : pct >= 98 ? 'pass' : pct >= 80 ? 'partial' : 'fail', `${cov2} of people have MFA in every system (${(id.kpis.find(x => x.k === 'MFA everywhere') || {}).s})`, pct < 98 ? 'Enrol the remaining accounts' : '');
+      { const mm = /(\d+) of (\d+)/.exec((id.kpis.find(x => x.k === 'MFA everywhere') || {}).s || ''); if (mm) setPop('mfa', +mm[2], +mm[2], +mm[1], 'people'); }
+    }
     setItems('mfa', id.rows.filter(r => r.enabled && (r.kind === 'Person' || r.kind === 'Admin account') && (r.mfa === 'NO' || r.mfa === 'PARTIAL' || (r.mfaMissingIn || []).length))
       .map(r => PER(r, (r.mfaMissingIn || []).length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : r.mfa === 'PARTIAL' ? 'MFA in some systems only' : 'No MFA reported')));
   }
@@ -166,9 +206,11 @@ function compute(input) {
     const noEdr = m.filter(r => (r.missing || []).includes('edr')), toCheck = m.filter(r => (r.unconfirmed || []).includes('edr'));
     add('malware', 'Anti-malware active on managed endpoints', !known.length ? 'none' : noAv.length ? 'fail' : unk.length ? 'partial' : 'pass', `${known.length - noAv.length} of ${known.length} with protection data have an EDR or active antivirus${noAv.length ? `. None or off on ${noAv.map(r => r.host).join(', ')}` : ''}${unk.length ? `. No protection data for ${unk.length}` : ''}`, noAv.length ? `Turn on protection on ${noAv.map(r => r.host).join(', ')}` : unk.length ? 'Confirm protection on the devices with no data' : '');
     setPop('malware', m.length, known.length, known.length - noAv.length, 'managed endpoints');
+    if (!noAv.length && unk.length && known.length) checks.find(c => c.key === 'malware').reason = REASON.noProtectionData(unk.length);   // L6
     setItems('malware', [...noAv.map(r => DEV(r, 'No EDR, antivirus off or missing')), ...unk.map(r => DEV(r, 'No protection data'))]);
     if (cov.cats.some(c => c.key === 'edr')) add('edrAll', 'EDR on every managed endpoint', !m.length ? 'none' : noEdr.length ? 'fail' : toCheck.length ? 'partial' : 'pass', `${m.length - noEdr.length - toCheck.length} of ${m.length} confirmed${noEdr.length ? `, ${noEdr.length} missing` : ''}${toCheck.length ? `, ${toCheck.length} to confirm in tools that don\u2019t report devices` : ''}`, noEdr.length ? `Deploy the EDR sensor to ${noEdr.slice(0, 8).map(r => r.host).join(', ')}` : '');
     setPop('edrAll', m.length, m.length - toCheck.length, m.length - noEdr.length - toCheck.length, 'managed endpoints');
+    if (!noEdr.length && toCheck.length && m.length) checks.find(c => c.key === 'edrAll').reason = REASON.edrUnconfirmed(toCheck.length);   // L6
     setItems('edrAll', [...noEdr.map(r => DEV(r, 'No EDR sensor reported')), ...toCheck.map(r => DEV(r, 'EDR not confirmed: the EDR tool doesn’t list devices'))]);
     const all = [...cov.managed, ...cov.unmanaged], eos = all.filter(r => r.eos);
     add('os', 'Supported operating systems only', eos.length ? 'fail' : all.length ? 'pass' : 'none', eos.length ? `${eos.length} device${eos.length > 1 ? 's' : ''} on an unsupported OS: ${eos.map(r => r.host).join(', ')}` : all.length ? `All ${all.length} endpoints are on a supported OS` : 'No endpoints found', eos.length ? 'Upgrade or retire them' : '');
@@ -197,7 +239,7 @@ function compute(input) {
   }
   if (net) {
     const cardsRead = net.cards.filter(c => !c.unread);   // a firewall Liongard couldn't read is no evidence either way
-    const bad = cardsRead.filter(c => c.flag === 'crit' && c.rows.length > 2);
+    const bad = cardsRead.filter(c => c.flag === 'crit' && c.rows.filter(r => r[0] !== 'Inspector').length > 2);   // L2: the inspector's own schedule row isn't a firewall finding
     add('boundary', 'Boundary firewalls healthy and protected', !cardsRead.length ? 'none' : bad.length ? 'fail' : 'pass', cardsRead.length ? `${cardsRead.length - bad.length} of ${cardsRead.length} firewalls with no critical findings${bad.length ? `. Issues on ${bad.map(c => c.name).join(', ')}` : ''}${cardsRead.length < net.cards.length ? `. ${net.cards.length - cardsRead.length} couldn’t be read` : ''}` : net.cards.length ? 'Couldn’t read the firewalls from Liongard' : 'No firewall inspectors', bad.length ? 'See Network & firmware' : '');
     const role = c => { const x = `${c.role || ''} ${c.name}`; return /firewall|sonicwall|barracuda|fortigate|watchguard|meraki mx|pfsense|sophos/i.test(x) ? 'Firewall' : /switch/i.test(x) ? 'Switch' : /access point|wireless/i.test(x) ? 'Access point' : 'Network'; };
     setPop('boundary', net.cards.length, cardsRead.length, cardsRead.length - bad.length, 'firewalls');
@@ -213,20 +255,39 @@ function compute(input) {
     const missing = lic.people.filter(p => !p.orphan && !p.shared && p.cells.kb4 === 'bad').length, never = (lic.dormKpis.find(x => /KnowBe4/.test(x.k)) || {}).v || 0;
     add('training', 'Security awareness training for every user', missing + never ? 'partial' : lic.people.some(p => !p.orphan && !p.shared) ? 'pass' : 'none', `${missing} licensed user${missing === 1 ? '' : 's'} not enrolled, ${never} seat${never === 1 ? '' : 's'} never used`, missing + never ? 'Enrol and chase the users listed on Licence reconciliation' : '');
     { const lp = lic.people.filter(p => !p.orphan && !p.shared).length; setPop('training', lp, lp, lp - missing, 'licensed users'); }
+    if (!missing && never) checks.find(c => c.key === 'training').reason = REASON.seatsNeverUsed(never);   // L6
     setItems('training', lic.people.filter(p => !p.orphan && !p.shared && p.cells.kb4 === 'bad').map(p => ({ kind: 'User', t: p.name, d: `${p.upn || ''} · licensed but not enrolled in training`.replace(/^ · /, ''), tool: 'KnowBe4', link: null })));
+  } else if (input.lic && input.lic.error) {   // L1(g): a licence part that couldn't be read is not "no inspector"
+    add('training', 'Security awareness training for every user', 'none', 'Couldn’t read licence data from Liongard, so this wasn’t checked', NO_EVIDENCE.unread.fix);
+    checks[checks.length - 1].unread = true;
   } else add('training', 'Security awareness training for every user', 'none', 'No KnowBe4 (or other training) inspector', 'Connect the training platform to Liongard');
   if (ih) {
     const isBackup = r => (input.stack ? (input.stack.systems.find(s => s.lpId === r.lpId) || {}).caps || [] : []).includes('backup') || BACKUP.test(r.inspector || '');
     const backups = ih.rows.filter(r => isBackup(r) && r.health !== 'Inactive');
-    // A fresh backup inspector isn't enough: its jobs must be succeeding too (failed or stale jobs in current evidence).
-    const jobIssues = current(input.stack, SIGNALS.backupFail, 'backup').filter(f => f.sev === 'bad' || f.sev === 'warn');
-    if (jobIssues.length && backups.length && !backups.some(r => r.health === 'Failing' || r.health === 'Stale'))
+    // L2. An inspector behind its schedule ("Stale" or "Due") is a
+    // recency signal: the report bands the check by its sources' age, it is never a backup FAIL. A failing
+    // inspector is an evidence problem: its systems aren't evaluated, and with none reporting the check has NO EVIDENCE.
+    // A FAIL comes only from job failures in the data of the backup systems that are reporting.
+    const failingB = backups.filter(r => r.health === 'Failing'), reporting = backups.filter(r => r.health !== 'Failing');
+    const repLp = new Set(reporting.map(r => r.lpId));
+    const jobIssues = (input.stack ? input.stack.findings : []).filter(f => SIGNALS.backupFail.test(f.label) && (f.caps || []).includes('backup') && (f.sev === 'bad' || f.sev === 'warn')
+      && f.health !== 'Failing' && f.health !== 'Inactive' && (f.age == null || f.age <= JOB_DAYS) && (f.lpId == null || repLp.has(f.lpId) || !backups.some(r => r.lpId === f.lpId)));
+    const issueLp = new Set(jobIssues.map(f => f.lpId));
+    const failingText = failingB.length ? `${failingB.length} backup inspector${failingB.length > 1 ? 's are' : ' is'} failing in Liongard, so ${failingB.length > 1 ? 'their' : 'its'} jobs couldn’t be read: ${failingB.map(r => r.name).join(', ')}` : '';
+    if (!backups.length) {
+      add('backup', 'Backups monitored and current', 'none', 'No backup inspector deployed, so there is no backup evidence', 'Connect the backup platform to Liongard');
+      checks[checks.length - 1].noEvidence = { cause: 'noInspector', inspectors: [], ...NO_EVIDENCE.noInspector, fix: 'Connect the backup platform to Liongard' };
+    } else if (!reporting.length) {
+      add('backup', 'Backups monitored and current', 'none', failingText, 'Fix the failing backup inspector in Liongard so its job results can be read');
+      const since = failingB.map(r => r.lastGood).filter(Boolean).sort().pop() || null;
+      checks[checks.length - 1].noEvidence = { cause: 'inspectorFailing', inspectors: [...new Set(failingB.map(r => r.inspector))], since, text: NO_EVIDENCE.inspectorFailing.text, fix: 'Fix the failing backup inspector in Liongard so its job results can be read' };
+    } else if (jobIssues.length) {
       add('backup', 'Backups monitored and current', jobIssues.some(f => f.sev === 'bad') ? 'fail' : 'partial',
-        `Backup inspectors are reporting, but ${jobIssues.length} job finding${jobIssues.length > 1 ? 's' : ''}: ${jobIssues.slice(0, 4).map(f => `${f.label} (${f.value}) in ${f.inspector}`).join('; ')}`, 'Fix the failing or stale backup jobs');
-    else add('backup', 'Backups monitored and current', !backups.length ? 'none' : backups.some(r => r.health === 'Failing' || r.health === 'Stale') ? 'fail' : 'pass', backups.length ? `${backups.length} backup inspector${backups.length > 1 ? 's' : ''}: ${backups.map(r => `${r.name} (${r.health})`).join(', ')}` : 'No backup inspector deployed, so there is no backup evidence', backups.length ? '' : 'Connect the backup platform to Liongard');
-    const backupBad = backups.filter(r => r.health === 'Failing' || r.health === 'Stale');
-    setPop('backup', backups.length, backups.length, backups.length - backupBad.length, 'backup inspectors');
-    setItems('backup', backupBad.length ? backupBad.map(INSP) : jobIssues.map(FND));
+        [`${reporting.length} backup system${reporting.length > 1 ? 's' : ''} reporting, with ${jobIssues.length} job finding${jobIssues.length > 1 ? 's' : ''}: ${jobIssues.slice(0, 4).map(f => `${f.label} (${f.value}) in ${f.inspector}`).join('; ')}`, failingText].filter(Boolean).join('. '), 'Fix the failing or stale backup jobs');
+    } else add('backup', 'Backups monitored and current', 'pass', [`${reporting.length} backup system${reporting.length > 1 ? 's' : ''} reporting with no failed jobs in the data: ${reporting.map(r => r.name).join(', ')}`, failingText].filter(Boolean).join('. '), failingText ? 'Fix the failing backup inspector in Liongard so every backup system is read' : '');
+    setPop('backup', backups.length, reporting.length, reporting.filter(r => !issueLp.has(r.lpId)).length, 'backup systems reporting');
+    setItems('backup', [...failingB.map(INSP), ...jobIssues.map(FND)]);
+    { const b = checks.find(c => c.key === 'backup'); if (b.status === 'partial' && b.pop.passing === b.pop.evaluated) b.reason = { code: 'jobWarnings', n: jobIssues.length, text: `${jobIssues.length} backup job warning${jobIssues.length === 1 ? '' : 's'} in the data`, fix: 'Fix the failing or stale backup jobs' }; }   // L6
     const live = ih.rows.filter(r => r.health !== 'Inactive'), fresh = live.filter(r => r.health === 'Fresh' || r.health === 'Due');
     const evS = !live.length ? 'none' : fresh.length / live.length >= .9 ? 'pass' : fresh.length / Math.max(1, live.length) >= .5 ? 'partial' : 'fail';
     add('evidence', 'Monitoring evidence is current', evS, `${fresh.length} of ${live.length} inspectors have current data`, evS === 'pass' ? '' : 'Put every launchpoint on a schedule and fix failing inspectors (see Inspector health)');
@@ -262,17 +323,69 @@ function compute(input) {
     else if (mk.state === 'exception') c.state = c.status === 'pass' ? 'superseded' : mk.until && new Date(mk.until) < now ? 'expired' : 'exception';
   }
   // ---------- Evidence source and age per check, from Inspector health ----------
+  // L1. A check's sources are the inspectors that contributed
+  // rows to its population (the devices, accounts, firewalls or backup systems it counted), not every inspector that
+  // shares its capability: a 263-day-old printer inspector no longer ages (or voids) the endpoint checks. Endpoint
+  // checks never take a printer, NAS or UPS inspector. The full tool list is kept (`tools`, no slice; display slices);
+  // `lpIds` are the contributing launchpoints and `notUsed` the capability's other live launchpoints, which the report
+  // discloses when stale. When a population names no inspector the check falls back to its capability's inspectors
+  // (`basis: 'capability'`), minus non-endpoint ones for endpoint checks.
   if (ih) {
-    const capsOf = r => (input.stack ? (input.stack.systems.find(x => x.lpId === r.lpId) || {}).caps || [] : []);
+    const sysOf = r => (input.stack ? input.stack.systems.find(x => x.lpId === r.lpId) || {} : {});
+    const capsOf = r => sysOf(r).caps || [];
+    const roleOf = r => sysOf(r).role || profileOf(r.inspector).role || '';
+    const live = ih.rows.filter(r => r.health !== 'Inactive');
+    const ofCap = (key, rows) => { const want = SOURCE[key]; return !want ? [] : rows.filter(r => want instanceof RegExp ? want.test(r.inspector || '') : capsOf(r).some(x => want.includes(x))); };
+    const endpointOk = (key, r) => !(DEVICE_CHECKS.has(key) && NOT_ENDPOINT.test(roleOf(r)));
+    // What each population was built from: [{ alias?, systemId?, lpId? }], or null when unknown.
+    const devRefs = (rows, cats) => rows.flatMap(r => (r.via || []).filter(t => !cats || cats.includes(t.cat)).map(t => ({ alias: t.alias, systemId: t.systemId })));
+    const idRefs = rows => rows.flatMap(r => [...((r.sourceRefs || []).length ? r.sourceRefs.map(x => ({ alias: x.alias, systemId: x.systemId })) : (r.sources || []).map(a => ({ alias: a }))),
+      ...(r.mfaMissingIn || []).map(a => ({ alias: a })), ...(r.duo ? [{ alias: 'Duo Security' }] : []), ...(r.admin || []).map(a => ({ alias: a.inspector }))]);
+    const refs = {};
+    if (id) {
+      const en = id.rows.filter(r => r.enabled);
+      refs.privMfa = idRefs(en.filter(r => r.privileged));
+      refs.mfa = idRefs(en.filter(r => r.kind === 'Person' || r.kind === 'Admin account'));
+      refs.leavers = idRefs(id.rows.filter(r => !r.enabled));
+      refs.stale = idRefs(en.filter(r => r.kind !== 'Service'));
+      refs.adminAcct = idRefs(en.filter(r => (r.admin || []).length));
+    }
+    if (cov) {
+      const m = cov.managed, all = [...cov.managed, ...cov.unmanaged];
+      refs.malware = devRefs(m); refs.edrAll = devRefs(m, ['edr']); refs.os = devRefs(all); refs.assets = devRefs(all);
+      refs.patch = devRefs(m, ['agent']); refs.hostFw = devRefs(m, ['agent']);
+      refs.encrypt = [...devRefs(m, ['agent']), ...current(input.stack, SIGNALS.encrypt).map(f => ({ systemId: f.systemId }))];
+    }
+    if (net) refs.boundary = net.cards.map(c => (c.systemId != null ? { systemId: c.systemId } : /^Meraki MX/i.test(c.name) ? { alias: 'Cisco Meraki' } : { alias: c.name }));
+    if (lic && lic.systems && lic.systems.KnowBe4) refs.training = [{ alias: 'KnowBe4' }];
+    { const isB = r => capsOf(r).includes('backup') || BACKUP.test(r.inspector || ''); refs.backup = live.filter(r => isB(r) && r.health !== 'Failing').map(r => ({ lpId: r.lpId })); }
+    const hit = (ref, r) => ref.lpId != null ? ref.lpId === r.lpId : ref.systemId != null ? ref.systemId === r.systemId : !!ref.alias && ref.alias === r.inspector;
     for (const c of checks) {
-      const want = SOURCE[c.key];
-      const rows = !want ? [] : ih.rows.filter(r => r.health !== 'Inactive' && (want instanceof RegExp ? want.test(r.inspector || '') : capsOf(r).some(x => want.includes(x))));
+      const capRows = ofCap(c.key, live);
+      const eligible = capRows.filter(r => endpointOk(c.key, r));
+      const list = refs[c.key];
+      let rows = list ? eligible.filter(r => list.some(ref => hit(ref, r))) : eligible, basis = list ? 'population' : 'capability';
+      if (!rows.length && list && c.key !== 'backup') { rows = eligible; basis = 'capability'; }
       if (!rows.length) continue;
+      const used = new Set(rows.map(r => r.lpId));
       const days = rows.map(r => r.days).filter(d => d != null);   // null: never produced data (counted as stale below)
       const stale = rows.filter(r => r.health === 'Stale' || r.health === 'Failing');
-      c.sources = { tools: [...new Set(rows.map(r => r.inspector))].slice(0, 4), days: days.length ? Math.max(...days) : null, stale: stale.length, of: rows.length };
+      c.sources = { tools: [...new Set(rows.map(r => r.inspector))], days: days.length ? Math.max(...days) : null, stale: stale.length, of: rows.length,
+        lpIds: rows.map(r => r.lpId), notUsed: capRows.filter(r => !used.has(r.lpId)).map(r => r.lpId), basis };
     }
-  }
+    // L1(g) / L2: why each check without a result has no evidence (the report words its copy and fix by this cause).
+    for (const c of checks) {
+      if (c.status !== 'none' || c.noEvidence || c.key === 'evidence' || !SOURCE[c.key]) continue;
+      if (c.unread) { c.noEvidence = { cause: 'unread', inspectors: [], ...NO_EVIDENCE.unread }; continue; }
+      const rows = ofCap(c.key, live).filter(r => endpointOk(c.key, r));
+      const names = [...new Set(rows.map(r => r.inspector))];
+      const cause = !rows.length ? 'noInspector' : rows.every(r => r.health === 'Failing') ? 'inspectorFailing' : 'noData';
+      c.noEvidence = { cause, inspectors: names, ...(cause === 'inspectorFailing' ? { since: rows.map(r => r.lastGood).filter(Boolean).sort().pop() || null } : {}), ...NO_EVIDENCE[cause] };
+      if (cause !== 'noInspector' && /^Connect /.test(c.fix || '')) c.fix = NO_EVIDENCE[cause].fix;   // never "connect" when an inspector exists
+    }
+  } else for (const c of checks) if (c.status === 'none' && !c.noEvidence && c.unread) c.noEvidence = { cause: 'unread', inspectors: [], ...NO_EVIDENCE.unread };
+  // L6: every partial check whose evaluated items all pass carries a machine-readable reason.
+  for (const c of checks) if (c.status === 'partial' && c.pop && c.pop.passing === c.pop.evaluated && !c.reason) c.reason = REASON.seeEvidence(c.evidence);
   // Scores are built from Liongard data only: an attestation is shown beside a check, never counted as a pass.
   const eff = c => c.status;
   const scoreOf = (list, over = {}) => { const sc = list.filter(c => eff(c) !== 'none' || c.unread); return sc.length ? Math.round(sc.reduce((a, c) => a + (c.unread ? 0 : W[over[c.key] || eff(c)]), 0) / sc.length * 100) : null; };
