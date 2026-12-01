@@ -189,7 +189,11 @@ window.VIEWS.compliance = {
     const PAGE_NAME = { identity: 'Identity & access', coverage: 'Stack coverage', network: 'Network & firmware', email: 'Email & domain security', licences: 'Licence reconciliation', stack: 'Customer stack', inspectors: 'Inspector health' };
     const ANS = { yes: ['ok', 'Yes'], partly: ['warn', 'Partly'], no: ['bad', 'No'] };
     const reload = () => (typeof load === 'function' ? load(false) : location.reload());
-    const srcText = c => !c.sources ? '' : `<div class="cp-src">${c.sources.tools.map(t => toolName(t)).join(' ')} · ${c.sources.days == null ? 'no data yet' : c.sources.days === 0 ? 'read today' : `oldest read ${agoText(c.sources.days)}`}${c.sources.stale ? ` · <b class="cp-stale">${c.sources.stale} of ${c.sources.of} stale or failing</b>` : ''}</div>`;
+    const srcText = c => !c.sources ? '' : `<div class="cp-src">${c.sources.tools.slice(0, 4).map(t => toolName(t)).join(' ')}${c.sources.tools.length > 4 ? ` +${c.sources.tools.length - 4} more` : ''} · ${c.sources.days == null ? 'no data yet' : c.sources.days === 0 ? 'read today' : `oldest read ${agoText(c.sources.days)}`}${c.sources.stale ? ` · <b class="cp-stale">${c.sources.stale} of ${c.sources.of} stale or failing</b>` : ''}</div>`;
+    // Why a check has no evidence (engine noEvidence) or is only partial although every item it read passes (engine reason).
+    const whyText = c => c.status === 'none' && c.noEvidence && !String(c.evidence || '').includes(c.noEvidence.text) ? `<div class="sub" style="margin:2px 0 0">${esc(c.noEvidence.text)}</div>`
+      : c.status === 'partial' && c.reason && c.reason.code !== 'seeEvidence' ? `<div class="sub" style="margin:2px 0 0">In part because ${esc(c.reason.text.charAt(0).toLowerCase() + c.reason.text.slice(1))}</div>` : '';
+    const fixText = c => c.status === 'partial' && c.reason && c.reason.fix ? c.reason.fix : c.fix;
     const stateTag = c => c.state ? `<div><span class="cp-tag t-${STATE[c.state][0]}">${STATE[c.state][1]}</span></div><div class="sub" style="margin:2px 0 0">${esc(STATE_WHY[c.state](c))}${c.mark.note ? ` · “${esc(c.mark.note)}”` : ''}${c.mark.by ? ` · ${esc(c.mark.by)}` : ''}</div>` : '';
     const actions = c => c.unread ? '' : `<div class="cp-acts no-print">${
       c.mark ? `<button type="button" class="btn ghost sm" data-mk="clear" data-k="${c.key}">Clear mark</button>`
@@ -206,7 +210,7 @@ window.VIEWS.compliance = {
       $('ckTable').innerHTML = `<thead><tr><th>Check</th><th>Result</th><th>Evidence from Liongard</th><th>What to do</th><th>${f ? esc(f.key) : 'Frameworks'}</th></tr></thead><tbody>` + (rows.map(c => `<tr>
         <td class="wrap" style="min-width:180px"><b>${esc(c.name)}</b>${c.page ? `<div class="sub" style="margin:0">${pageA(c.page, '', `${PAGE_NAME[c.page] || c.page} →`)}</div>` : ''}</td>
         <td data-csv="${lab[c.status]}${c.state ? ` (${STATE[c.state][1]})` : ''}" style="min-width:150px"><span style="white-space:nowrap">${st[c.status]} ${lab[c.status]}</span>${stateTag(c)}</td>
-        <td class="wrap">${esc(c.evidence)}${(c.items || []).length ? ` <button type="button" class="linkish no-print" data-affected="${c.key}">See ${c.items.length} affected ›</button>` : ''}${srcText(c)}</td><td class="wrap">${esc(c.fix)}${actions(c)}</td>
+        <td class="wrap">${esc(c.evidence)}${(c.items || []).length ? ` <button type="button" class="linkish no-print" data-affected="${c.key}">See ${c.items.length} affected ›</button>` : ''}${whyText(c)}${srcText(c)}</td><td class="wrap">${esc(fixText(c))}${actions(c)}</td>
         <td class="wrap mono" style="font-size:11.5px">${f ? esc((c.refs[fw] || []).join(', ')) : refList(c.refs)}</td></tr>`).join('') || '<tr><td colspan="5">No checks match.</td></tr>') + '</tbody>';
       document.querySelectorAll('.fwcard').forEach(b => b.classList.toggle('picked', b.dataset.fw === fw));
       // Policy questions for the chosen framework (or all of them).
