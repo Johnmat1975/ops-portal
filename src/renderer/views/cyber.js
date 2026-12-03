@@ -115,7 +115,7 @@ window.VIEWS.cyber = {
       m.dots.filter(d => new Date(d.at).getTime() >= start).forEach(d => { const i = m.areas.indexOf(d.area); if (i < 0) return; const y = top + i * rowH + rowH / 2; g += `<circle ${d.wid ? `data-w="${d.wid}" style="cursor:pointer"` : ''} cx="${x(new Date(d.at).getTime()).toFixed(1)}" cy="${y}" r="${dc[d.conf] ? 6 : 4}" fill="${dc[d.conf] || 'var(--none)'}" stroke="var(--surface)" stroke-width="1.5"><title>${esc(d.label)}</title></circle>`; });
       const svg = $('cyLanes'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
     };
-    $('cyLanes').addEventListener('click', e => { const t = e.target.closest('[data-w]'); if (!t) return; const el = $(t.dataset.w); if (el) { el.scrollIntoView({ behavior: SMOOTH(), block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } });
+    $('cyLanes').addEventListener('click', e => { const t = e.target.closest('[data-w]'); if (!t) return; const el = $(t.dataset.w); if (el) { showSectionOf(el); el.scrollIntoView({ behavior: SMOOTH(), block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } });
     const pick = (id, attr, fn) => $(id).addEventListener('click', e => { const b = e.target.closest(`[${attr}]`); if (!b) return; [...$(id).children].forEach(x => x.setAttribute('aria-pressed', x === b)); fn(b.getAttribute(attr)); drawWindows(); });
     pick('cyRange', 'data-d', v => { days = +v; });
     pick('cyLevel', 'data-l', v => { level = v; });
