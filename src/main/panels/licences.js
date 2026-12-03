@@ -13,14 +13,22 @@ async function collect(api, env, have = {}) {
   const id = have.id ? Promise.resolve(have.id) : identity.collect(api, env).catch(e => ({ error: e.message }));
   const sys = await api.systems(env.ID);
   const systems = {}, data = {}, missing = [];
+  // Seats in use (and purchased, where the data has it) for every other inspector this client runs (licences-seats.js).
+  // L16: the seat reads start now, alongside the licence-rule
+  // reads below, and those run together instead of one after another. Same requests, same results, same failure rule
+  // (a licence-rule read that fails still fails the part; seat reads are still caught per system).
+  // `have.seats === false` (a caller that only needs the licence rules, e.g. Compliance Reports' training check) skips
+  // the seat reads: one dataprint read per billable system, which on a client with Windows agents is one per agent.
+  const seatP = have.seats === false ? Promise.resolve({}) : seats.collect(api, sys).catch(() => ({}));
+  const reads = [];
   for (const [alias, q] of Object.entries(QUERIES)) {
     const s = sys.find(x => x.enabled && x.inspector === alias && x.systemDetailId);
     if (!s) { missing.push(alias); continue; }
     systems[alias] = { systemId: s.systemId, systemDetailId: s.systemDetailId, inspectedOn: s.inspectedOn };
-    data[q.key] = await api.evaluate(s.systemDetailId, q.query);
+    reads.push(api.evaluate(s.systemDetailId, q.query).then(v => { data[q.key] = v; }));
   }
-  // Seats in use (and purchased, where the data has it) for every other inspector this client runs (licences-seats.js).
-  const seatData = await seats.collect(api, sys).catch(() => ({}));
+  try { await Promise.all(reads); } catch (e) { await seatP; throw e; }
+  const seatData = await seatP;
   const dates = Object.values(systems).map(s => s.inspectedOn).filter(Boolean).sort();
   return { environment: env, inspectedOn: dates[dates.length - 1] || null, systems, data, missing, cov: await cov, id: await id, seatData };
 }

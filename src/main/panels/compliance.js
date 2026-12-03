@@ -34,7 +34,7 @@ const FRAMEWORKS = [
   { key: 'CIS', name: 'CIS Controls v8.1 (IG1)', note: 'Implementation Group 1 safeguards', unit: 'safeguards', assessor: 'assessor',
     lead: 'Controls 13, 16 and 18 have no IG1 safeguards, so they are not in scope at this Implementation Group (not the same as 0%).',
     groups: { 1: '1 · Inventory and control of enterprise assets', 2: '2 · Inventory and control of software assets', 3: '3 · Data protection', 4: '4 · Secure configuration', 5: '5 · Account management', 6: '6 · Access control management', 7: '7 · Continuous vulnerability management', 8: '8 · Audit log management', 9: '9 · Email and web browser protections', 10: '10 · Malware defenses', 11: '11 · Data recovery', 12: '12 · Network infrastructure management', 14: '14 · Security awareness and skills training', 15: '15 · Service provider management', 17: '17 · Incident response management' } },
-  { key: 'PCI', name: 'PCI DSS v4.0.1', note: 'Requirements 1–12, with the sub-requirements Liongard evidences', unit: 'requirements', assessor: 'QSA',
+  { key: 'PCI', name: 'PCI DSS v4.0.1', note: 'Requirements 1–12, with the sub-requirements Liongard tests part of', unit: 'requirements', assessor: 'QSA',
     extra: 'Liongard does not identify which systems are in the cardholder data environment. Results cover all systems Liongard observed and must be reconciled to the CDE by the assessor.',
     groups: { 1: 'Req 1 · Network security controls', 2: 'Req 2 · Secure configurations', 3: 'Req 3 · Protect stored account data', 4: 'Req 4 · Protect data in transmission', 5: 'Req 5 · Malicious software', 6: 'Req 6 · Secure systems and software', 7: 'Req 7 · Restrict access by need to know', 8: 'Req 8 · Identify and authenticate', 9: 'Req 9 · Physical access', 10: 'Req 10 · Log and monitor', 11: 'Req 11 · Test security regularly', 12: 'Req 12 · Policies and programs' } },
   { key: 'HIPAA', name: 'HIPAA Security Rule', note: '45 CFR 164 Subpart C standards and implementation specifications', unit: 'standards and specifications', assessor: 'auditor',
@@ -403,7 +403,8 @@ function compute(input) {
     const withData = ['full', 'partial'].includes(ct.rating) ? res.filter(c => st(c) !== 'none') : [];
     let status, why = '';
     if (ct.rating === 'attest') status = 'awaiting';
-    else if (ct.rating === 'not_assessed') status = 'na';
+    // Two different "no result" cases, never mixed up: outside what Liongard can see at all, or a tool that didn't report.
+    else if (ct.rating === 'not_assessed') { status = 'na'; why = 'Not tested by Liongard: outside what Liongard can see'; }
     else if (!withData.length) { status = 'na'; why = 'No data: the tool behind this control isn’t connected to Liongard or couldn’t be read'; }
     else if (withData.some(c => st(c) === 'fail')) status = 'fail';
     else if (withData.some(c => st(c) === 'partial')) status = 'partial';
@@ -416,9 +417,10 @@ function compute(input) {
       else if ((mk.state === 'attested' || mk.state === 'recorded') && ['awaiting', 'na'].includes(status)) status = expired ? 'expired' : mk.state;
     }
     return { id: ct.id, key: ctlKey(fw, ct.id), name: ct.name, summary: ct.summary, rating: ct.rating, group: groupOf(fw, ct), ra: ct.ra, tested: ct.tested, gap: ct.gap, source: ct.source,
-      checks: withData.length ? withData.map(c => c.key) : ct.checks, status, why, mark, strict: res.some(c => strict(c.key) && c.status === 'partial') };
+      checks: withData.length ? withData.map(c => c.key) : ct.checks, status, why, mark, outside: ct.rating === 'not_assessed' && status === 'na', strict: res.some(c => strict(c.key) && c.status === 'partial') };
   });
-  // Each framework: coverage (how many of its controls Liongard evidences) and the results over those, always together.
+  // Each framework: coverage (how many of its controls Liongard tests part of: no control is fully tested) and the results
+  // over those, always together. `outside` counts controls Liongard can't see at all; `noEvidence` those whose tool didn't report.
   // `score` is an internal technical-posture figure over evidenced controls (pass 1, partial 0.5, fail 0), for trends only.
   const CW = { pass: 1, partial: .5, inpart: .5, fail: 0, risk: 0 };
   const frameworks = FRAMEWORKS.map(f => {
@@ -429,7 +431,7 @@ function compute(input) {
     const unread = rel.filter(c => c.unread).length;
     const qs = POLICY.filter(q => (q.refs[f.key] || []).length);
     return { ...f, controls, total: controls.length, evidenced: ev.length, pass: cnt('pass'), part: cnt('partial', 'inpart'), fail: cnt('fail', 'risk'), risk: cnt('risk'),
-      attested: cnt('attested'), recorded: cnt('recorded'), awaiting: cnt('awaiting'), expired: cnt('expired'), na: cnt('na'),
+      attested: cnt('attested'), recorded: cnt('recorded'), awaiting: cnt('awaiting'), expired: cnt('expired'), na: cnt('na'), outside: controls.filter(c => c.outside).length, noEvidence: cnt('na') - controls.filter(c => c.outside).length,
       score: ev.length ? Math.round(ev.reduce((a, c) => a + CW[c.status], 0) / ev.length * 100) : null, provisional: unread > 0, unread,
       checks: rel.map(c => ({ name: c.name, status: c.status, ref: c.refs[f.key].join(', ') })),
       policy: { total: qs.length, yes: qs.filter(q => (marks[`q:${q.key}`] || {}).state === 'yes').length, answered: qs.filter(q => marks[`q:${q.key}`]).length } };
@@ -491,7 +493,7 @@ function compute(input) {
   const byCov = [...inScope].sort((a, b) => a.evidenced / a.total - b.evidenced / b.total);
   const summary = [
     `${n('pass')} of ${checks.length - n('none')} technical checks pass${n('partial') ? `, ${n('partial')} partly` : ''}. ${fails.length ? `Failing: ${fails.map(c => c.name).join('; ')}.` : 'Nothing is failing.'}`,
-    ...inScope.slice(0, 3).map(f => `${f.name}: Liongard evidences ${f.evidenced} of ${f.total} ${f.unit}; ${f.pass} pass, ${f.part} in part, ${f.fail} fail. ${f.attested + f.recorded} recorded by you, ${f.awaiting + f.na + f.expired} still to answer.`),
+    ...inScope.slice(0, 3).map(f => `${f.name}: Liongard tests part of ${f.evidenced} of ${f.total} ${f.unit}; ${f.pass} pass, ${f.part} in part, ${f.fail} fail. ${f.attested + f.recorded} recorded by you, ${f.awaiting + f.na + f.expired} still to answer.`),
     n('none') ? `No evidence for: ${checks.filter(c => c.status === 'none').map(c => c.name).join('; ')}. Connect the right tool to Liongard to cover ${n('none') > 1 ? 'them' : 'it'}.` : '',
     posture != null ? `Security posture ${posture.toFixed(1)} out of 10${base && base.posture != null ? ` (${posture >= base.posture ? 'up' : 'down'} ${Math.abs(posture - base.posture).toFixed(1)} since ${String(base.at).slice(0, 10)})` : ''}.` : '',
     checks.some(c => c.state === 'reopened') ? `${checks.filter(c => c.state === 'reopened').length} check${checks.filter(c => c.state === 'reopened').length > 1 ? 's were' : ' was'} marked done but Liongard’s data still shows ${checks.filter(c => c.state === 'reopened').length > 1 ? 'them' : 'it'} failing.` : '',
@@ -509,8 +511,8 @@ function compute(input) {
     kpis: [
       { k: 'Checks passing', v: `${n('pass')} / ${checks.length - n('none')}`, s: `${n('partial')} partial, ${n('fail')} failing`, sev: n('fail') ? 'bad' : n('partial') ? 'warn' : 'ok' },
       { k: 'No evidence', v: n('none'), s: n('none') ? checks.filter(c => c.status === 'none').map(c => c.name).join('; ') : 'Every check had data', sev: 'info' },
-      // Coverage and results per framework, never a single percentage: "evidences X of Y", then pass / in part / fail.
-      { k: 'Least covered', v: byCov[0] ? `${byCov[0].evidenced} of ${byCov[0].total}` : '—', s: byCov[0] ? `${byCov[0].name} ${byCov[0].unit} evidenced by Liongard` : 'No framework in scope', sev: 'info' },
+      // Coverage and results per framework, never a single percentage: "tests part of X of Y", then pass / in part / fail.
+      { k: 'Least covered', v: byCov[0] ? `${byCov[0].evidenced} of ${byCov[0].total}` : '—', s: byCov[0] ? `${byCov[0].name} ${byCov[0].unit} Liongard tests part of` : 'No framework in scope', sev: 'info' },
       // Distinct failing checks, not a sum over frameworks: per-framework failures stay in the framework rows.
       { k: 'Checks failing', v: n('fail'), s: `of ${checks.length - n('none')} checks with evidence${riskN ? `, ${riskN} with accepted risk` : ''} · per framework below`, sev: n('fail') - riskN > 0 ? 'bad' : 'ok' },
     ],
