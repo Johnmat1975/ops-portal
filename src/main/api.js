@@ -15,15 +15,27 @@ async function pMap(items, limit, fn) {
 const order = (path, dir = 'desc') => 'orderBy[]=' + encodeURIComponent(JSON.stringify({ path, order: dir }));
 
 // Liongard may throttle above ~100 requests a minute per user: stay under 80, across every client object in this app.
-const RATE = 80, WINDOW = 60000, sent = [];
-async function throttle() {
+// L16: the limit lives in PACE (exported, so tests can shorten
+// the window; the app never raises the rate), and a client that must wait says so: `api.onPace({ waitMs, calls })` is
+// called before each wait, and `api.stats` counts the waits. Behaviour is otherwise unchanged.
+const PACE = { rate: 80, windowMs: 60000, sent: [] };
+const sent = PACE.sent;
+async function throttle(api) {
   for (;;) {
     const now = Date.now();
-    while (sent.length && now - sent[0] > WINDOW) sent.shift();
-    if (sent.length < RATE) { sent.push(now); return; }
-    await new Promise(r => setTimeout(r, WINDOW - (now - sent[0]) + 25));
+    while (sent.length && now - sent[0] > PACE.windowMs) sent.shift();
+    if (sent.length < PACE.rate) { sent.push(now); return; }
+    const waitMs = PACE.windowMs - (now - sent[0]) + 25;
+    if (api) {
+      const st = statsOf(api);
+      st.throttleWaits++; st.throttleWaitMs += waitMs;
+      if (typeof api.onPace === 'function') { try { api.onPace({ waitMs, calls: api.calls || 0 }); } catch { /* a progress hook never stops a pull */ } }
+    }
+    await new Promise(r => setTimeout(r, waitMs));
   }
 }
+// L16: per-client counters, counts only (no paths, no data): retries, busy (429) and server-error answers, waits.
+const statsOf = api => (api.stats = api.stats || { retries: 0, busy: 0, serverErrors: 0, retryWaitMs: 0, throttleWaits: 0, throttleWaitMs: 0, lastGoodRuns: 0, lastGoodSkipped: 0 });
 
 class LiongardApi {
   constructor({ instance, accessKey, accessSecret }) {
@@ -50,7 +62,7 @@ class LiongardApi {
     for (let attempt = 0; ; attempt++) {
       let retryAfter = 0;
       try {
-        await throttle();
+        await throttle(this);
         this.calls = (this.calls || 0) + 1;
         res = await fetch(this.base + path, {
           method,
@@ -59,12 +71,15 @@ class LiongardApi {
           signal: AbortSignal.timeout(60000),
         });
         if (res.status !== 429 && res.status < 500) break;
+        if (res.status === 429) statsOf(this).busy++; else statsOf(this).serverErrors++;   // L16
         retryAfter = (+res.headers.get('retry-after') || 0) * 1000;
         if (attempt >= 3) break;
       } catch (err) {
         if (attempt >= 3) throw new Error(`${method} ${path.split('?')[0]} failed: ${err.name === 'TimeoutError' ? 'Liongard took too long to answer' : 'could not reach Liongard'} (${err.message}).`);
       }
-      await new Promise(r => setTimeout(r, Math.min(30000, Math.max(retryAfter, 1000 * 2 ** attempt + Math.random() * 500))));
+      const pause = Math.min(30000, Math.max(retryAfter, 1000 * 2 ** attempt + Math.random() * 500));
+      { const st = statsOf(this); st.retries++; st.retryWaitMs += pause; }   // L16
+      await new Promise(r => setTimeout(r, pause));
     }
     if (res.status === 401 || res.status === 403) throw new Error(`Liongard refused the API key (${res.status}). Check the key, secret and instance.`);
     if (!res.ok) throw new Error(`${method} ${path.split('?')[0]} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
@@ -122,7 +137,16 @@ class LiongardApi {
     const rows = await pMap(lps, 6, async l => {
       const run = runs.get(l.ID);
       let good = run && run.systemDetailId ? { systemDetailId: run.systemDetailId, at: run.at, systemId: run.systemId } : null;
-      if (!good && run && l.Enabled !== false) good = await this.lastGoodRun(l.ID);   // latest run failed: find the last good one
+      // L16: only look back when the launchpoint could have produced data. One whose record carries a
+      // System field that is empty, and whose latest run names no system, has never produced a dataprint (a dataprint
+      // always belongs to a system); one only found by discovery was never activated. The extra timeline call per
+      // launchpoint can't find anything for them. A record with no System field at all is still looked up (unknown).
+      if (!good && run && l.Enabled !== false) {
+        const noSystem = Object.prototype.hasOwnProperty.call(l, 'System') && !(l.System && l.System.ID) && !run.systemId;
+        const neverRead = noSystem || /discovered/i.test(l.Status || '');
+        if (neverRead) statsOf(this).lastGoodSkipped++;
+        else { statsOf(this).lastGoodRuns++; good = await this.lastGoodRun(l.ID); }   // latest run failed: find the last good one
+      }
       return {
         lpId: l.ID, name: l.Alias, enabled: l.Enabled !== false, status: l.Status,
         inspectorId: l.Inspector && l.Inspector.ID, inspector: l.Inspector && l.Inspector.Alias, category: l.Inspector && l.Inspector.InspectorCategory,
@@ -249,4 +273,4 @@ class LiongardApi {
   }
 }
 
-module.exports = { LiongardApi, pMap };
+module.exports = { LiongardApi, pMap, PACE };
