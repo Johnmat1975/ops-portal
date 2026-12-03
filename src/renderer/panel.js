@@ -40,7 +40,8 @@ async function load(refresh) {
     const cut = (m.truncated || []).length ? `<div class="card flag warn trunc"><p style="margin:0"><b>Partial data:</b> Liongard returned only part of ${esc(m.truncated.join(', '))}. Counts on this page may be low.</p></div>` : '';
     // Saved work (statuses, marks, remediation) that was damaged and set aside: say so on every page until it's dealt with.
     const warn = (m.warnings || []).length ? `<div class="card flag warn"><p style="margin:0"><b>Saved data:</b> ${esc(m.warnings.join(' '))}</p></div>` : '';
-    $('panelBody').innerHTML = dataAgeNote(m.pulledOn) + warn + cut + VIEW.render(m, ctx) + moreSection(m.more, ctx);
+    // The "data pulled N days ago" banner shows on Overview only; every page keeps the age pill in the top bar.
+    $('panelBody').innerHTML = (PANEL_ID === 'overview' ? dataAgeNote(m.pulledOn) : '') + warn + cut + VIEW.render(m, ctx) + moreSection(m.more, ctx);
     // Once the page is drawn, a fault in one extra (charts, filters, drill-downs) shouldn't blank the whole page.
     const safe = (what, fn) => { try { fn(); } catch (err) { console.error(what, err); } };
     if (VIEW.after) safe('after', () => VIEW.after(m, ctx));
@@ -50,7 +51,7 @@ async function load(refresh) {
     // ?q= from a link on another page: pre-fill the page's search box.
     const q = new URLSearchParams(location.search).get('q');
     const box = q && !VIEW.handlesQuery && document.querySelector('#panelBody .search input');
-    if (box) { box.value = q; box.dispatchEvent(new Event('input')); }
+    if (box) { showSectionOf(box); box.value = q; box.dispatchEvent(new Event('input')); }
     safe('how', () => { $('howBuilt').textContent = VIEW.how(m, ctx); });
     // Long pages: an "On this page" bar and sections that fold (not the wallboard, which fits one screen).
     if (!['wallboard', 'register'].includes(PANEL_ID)) safe('sections', () => sectionize($('panelBody'), PANEL_ID));

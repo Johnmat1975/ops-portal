@@ -456,17 +456,25 @@ document.addEventListener('click', async e => {
   finally { b.disabled = false; b.textContent = label; }
 });
 
-// ---------- Long pages: "On this page" bar and collapsible sections ----------
-// Every top-level heading (an <h3> directly in the page body) becomes a section that folds. A bar of chips at the top
-// jumps to a section (opening it), with Collapse all / Expand all. Folded sections are remembered per page; PDFs print all.
+// ---------- Long pages: one tab per section ----------
+// Every top-level heading (an <h3> directly in the page body) becomes a section, and a row of tabs at the top of the page
+// shows one section at a time instead of a long scroll. A page opened from the menu starts on its first tab (Summary);
+// ?tab=<id> picks another, and a redraw on the same page (Refresh, time zone) keeps the tab you were on.
+// PDFs and Present print every section in order.
+const OPEN_TAB = {};   // this page's open tab, for this visit only
 function sectionize(root, pageId) {
   const heads = [...root.children].filter(el => el.tagName === 'H3');
   if (heads.length < 2) return;
-  const key = `sections:${pageId}`;
-  let folded = []; try { folded = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
-  const save = () => { try { localStorage.setItem(key, JSON.stringify([...root.querySelectorAll('.psec.folded')].map(s => s.dataset.id))); } catch {} };
+  // What sits above the first section (client profile, "In short", the KPI tiles) becomes its own first tab, Summary,
+  // so it isn't repeated over every tab. Warning cards (old data, partial data, damaged saved work) stay above the tabs.
+  const lead = [];
+  for (let n = root.firstChild; n && n !== heads[0]; n = n.nextSibling) if (!(n.nodeType === 1 && (n.classList.contains('flag') || n.classList.contains('review-only')))) lead.push(n);
+  if (lead.some(n => n.nodeType === 1)) {
+    const h = document.createElement('h3'); h.className = 'psec-sum'; h.textContent = 'Summary';
+    heads[0].before(h); h.after(...lead); heads.unshift(h);
+  }
   const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'section';
-  const secs = heads.map((h, i) => {
+  const secs = heads.map(h => {
     const sec = document.createElement('section'); sec.className = `psec${h.classList.contains('msp') ? ' msp' : ''}`; sec.dataset.id = slug(h.textContent);   // an internal section stays internal in Present
     sec.id = `sec-${sec.dataset.id}`;
     const body = document.createElement('div'); body.className = 'psec-body';
@@ -475,29 +483,38 @@ function sectionize(root, pageId) {
     // Print-only blocks (.review-only) stay at the top level: print-review hides everything else at that level.
     while (n && !(n.nodeType === 1 && n.tagName === 'H3' && heads.includes(n))) { const next = n.nextSibling; if (!(n.nodeType === 1 && n.classList.contains('review-only'))) body.append(n); n = next; }
     h.style.marginTop = '';
-    // the heading stays a heading; a button inside it folds the section. A heading that already holds a control
-    // gets a separate small button, since controls can't nest.
     h.classList.add('psec-h');
-    body.id = `${sec.id}-body`;
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'psec-btn'; btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-controls', body.id);
-    if (h.querySelector('a,button,input,select')) { btn.innerHTML = `<span class="psec-arrow" aria-hidden="true"></span><span class="sr-only">Fold or unfold: ${esc(h.textContent.trim())}</span>`; h.prepend(btn); }
-    else { btn.append(...h.childNodes); btn.insertAdjacentHTML('afterbegin', '<span class="psec-arrow" aria-hidden="true"></span>'); h.append(btn); }
+    // The tab names the section on screen; the heading stays for print, and on screen when it holds its own controls.
+    if (h.querySelector('a,button,input,select')) h.classList.add('psec-h-ctl');
+    sec.setAttribute('role', 'tabpanel'); sec.setAttribute('aria-labelledby', `${sec.id}-tab`); sec.tabIndex = 0;
     sec.append(h, body);
-    if (folded.includes(sec.dataset.id)) { sec.classList.add('folded'); btn.setAttribute('aria-expanded', 'false'); }
-    const toggle = () => { const f = sec.classList.toggle('folded'); btn.setAttribute('aria-expanded', String(!f)); save(); };
-    btn.addEventListener('click', toggle);
-    h.addEventListener('click', e => { if (e.target === h) toggle(); });   // the rest of the heading row, for the mouse
     return sec;
   });
-  const bar = document.createElement('nav'); bar.className = 'onpage no-print'; bar.setAttribute('aria-label', 'On this page');
-  bar.innerHTML = `<span class="onpage-h">On this page</span>${secs.map(s => `<button type="button" class="onpage-c" data-to="${s.id}">${esc(s.querySelector('.psec-h').textContent.trim())}</button>`).join('')}
-    <span class="onpage-sp"></span><button type="button" class="linkbtn" data-all="fold">Collapse all</button><button type="button" class="linkbtn" data-all="open">Expand all</button>`;
+  const bar = document.createElement('div'); bar.className = 'ptabs no-print'; bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Sections of this page');
+  bar.innerHTML = secs.map(s => `<button type="button" role="tab" class="ptab" id="${s.id}-tab" aria-controls="${s.id}" data-to="${s.id}">${esc(s.querySelector('.psec-h').textContent.trim())}</button>`).join('');
   secs[0].before(bar);
-  bar.addEventListener('click', e => {
-    const c = e.target.closest('[data-to]'), a = e.target.closest('[data-all]');
-    if (c) { const s = document.getElementById(c.dataset.to); s.classList.remove('folded'); s.querySelector('.psec-btn').setAttribute('aria-expanded', 'true'); save(); s.scrollIntoView({ behavior: SMOOTH(), block: 'start' }); }
-    if (a) { secs.forEach(s => { s.classList.toggle('folded', a.dataset.all === 'fold'); s.querySelector('.psec-btn').setAttribute('aria-expanded', String(a.dataset.all !== 'fold')); }); save(); }
+  const tabs = [...bar.children];
+  const show = (id, focus) => {
+    const i = Math.max(0, secs.findIndex(s => s.dataset.id === id));
+    secs.forEach((s, j) => s.classList.toggle('off', j !== i));
+    tabs.forEach((t, j) => { t.setAttribute('aria-selected', String(j === i)); t.tabIndex = j === i ? 0 : -1; });
+    if (focus) tabs[i].focus();
+    OPEN_TAB[pageId] = secs[i].dataset.id;
+    if (bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: 'start' });   // a new tab starts at its top
+  };
+  show(OPEN_TAB[pageId] || new URLSearchParams(location.search).get('tab') || secs[0].dataset.id);
+  bar.addEventListener('click', e => { const t = e.target.closest('[data-to]'); if (t) show(t.dataset.to.slice(4)); });
+  bar.addEventListener('keydown', e => {
+    const i = tabs.indexOf(document.activeElement); if (i < 0) return;
+    const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (n == null) return;
+    e.preventDefault(); show(secs[(n + tabs.length) % tabs.length].dataset.id, true);
   });
+  root._showSection = show;
+}
+// Something on the page points at an element in another tab (a chart click, a ?q= search box): open that tab first.
+function showSectionOf(el) {
+  const sec = el && el.closest('.psec'), root = sec && sec.parentElement;
+  if (sec && sec.classList.contains('off') && root && root._showSection) root._showSection(sec.dataset.id);
 }
 
 // ---------- Remediation list (Compliance drill-down items), shown on Compliance and the Action plan ----------

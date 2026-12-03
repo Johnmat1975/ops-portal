@@ -314,23 +314,20 @@ body.printing details.pt>summary .pt-d{display:none}
 .wh{display:inline-flex;align-items:center;gap:4px;margin:0 8px 3px 0;font-size:12px;white-space:nowrap}
 .wh .tick{width:18px;height:18px;font-size:var(--fs-xs)}
 /* "On this page" bar: sticks to the top while scrolling; chips jump to (and open) a section. */
-.onpage{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 14px;padding:8px 10px;background:var(--surface);border:1px solid var(--frame);border-radius:8px;box-shadow:var(--lift)}
-.onpage-h{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-right:4px}
-.onpage-c{font:700 var(--fs-sm)/1 var(--f-body);padding:6px 10px;border-radius:999px;border:1px solid var(--frame);background:var(--surface-2);color:var(--ink);cursor:pointer}
-.onpage-c:hover{border-color:var(--blue);color:var(--blue)}
-.onpage-sp{flex:1}
-.onpage .linkbtn{font-size:var(--fs-sm)}
-/* Foldable sections */
+/* Long pages: one tab per section, one section shown at a time; print shows them all. */
+.ptabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:2px;margin:0 0 16px;padding:6px 6px 0;background:var(--surface);border-bottom:1px solid var(--frame);scrollbar-width:thin}
+.ptab{font:700 var(--fs-sm)/1.2 var(--f-body);white-space:nowrap;padding:10px 16px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;background:transparent;color:var(--muted);cursor:pointer;position:relative;top:1px}
+.ptab:hover{color:var(--ink);background:var(--surface-2)}
+.ptab[aria-selected="true"]{color:var(--ink);background:var(--surface);border-color:var(--frame);box-shadow:inset 0 3px 0 var(--blue)}
+.ptab:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .psec{scroll-margin-top:64px}
-.psec-h{cursor:pointer;display:flex;align-items:center;gap:8px;margin:22px 0 10px;user-select:none}
-.psec:first-of-type .psec-h{margin-top:8px}
-.psec-arrow{width:0;height:0;border-left:6px solid var(--muted);border-top:5px solid transparent;border-bottom:5px solid transparent;transform:rotate(90deg);transition:transform .12s ease;flex:none}
-.psec.folded .psec-arrow{transform:rotate(0)}
-.psec.folded .psec-body{display:none}
-.psec.folded .psec-h::after{content:'Show';margin-left:6px;font:700 11.5px/1 var(--f-body);color:var(--blue)}
-.psec-h:hover .psec-arrow{border-left-color:var(--blue)}
-body.printing .psec.folded .psec-body{display:block}
-body.printing .psec-arrow,body.printing .psec.folded .psec-h::after{display:none}
+.psec.off{display:none}
+.psec:focus-visible{outline:none}
+.psec-h{margin:8px 0 10px}
+.psec-h:not(.psec-h-ctl){display:none}
+body.printing .psec.off{display:block}
+body.printing .psec-h{display:block;margin:22px 0 10px}
+.psec-h.psec-sum,body.printing .psec-h.psec-sum{display:none}   /* the Summary tab's heading is only a label: never printed */
 /* Stack coverage: notes cut to two lines (full text on hover and in the CSV), so rows stay short. */
 td.notes .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 body.printing td.notes .clamp{display:block;-webkit-line-clamp:unset}
@@ -596,7 +593,7 @@ h3.cp-grp{display:flex;justify-content:space-between;align-items:baseline;gap:10
 /* ---------- X3: present to client. Hides the menu and tech controls; bigger numbers and titles. Esc exits. ---------- */
 body.present{--fs-kpi:40px;--fs-h1:30px}
 body.present #sideNav,body.present .nav-open-btn,body.present .page-acts,body.present .csvbar,body.present .tech,body.present details.pf,
-body.present .onpage .linkbtn,body.present .theme3,body.present .switcher .kbd,body.present .switcher .sw-chev,body.present .mi-look,
+body.present .theme3,body.present .switcher .kbd,body.present .switcher .sw-chev,body.present .mi-look,
 body.present #launcher .ft,body.present #launcher a.lc:not([data-client]),body.present #sourceText,body.present #stackCard,body.present .bar-actions,body.present .age,body.present .intro-more,body.present #panelIntro .linkbtn{display:none!important}
 body.present.has-nav,body.present.nav-collapsed{padding-left:0}
 body.present.has-nav .hero,body.present.nav-collapsed .hero{margin-left:0}
@@ -618,9 +615,5 @@ body.present .phead p{font-size:15.5px}
 .skip{position:absolute;left:8px;top:-60px;z-index:100;padding:8px 14px;border-radius:6px;background:var(--surface-card);color:var(--link);font:700 14px var(--f-body);box-shadow:var(--shadow-pop)}
 .skip:focus{top:8px}
 main:focus{outline:none}
-/* the fold control inside each section heading. */
-.psec-btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font:inherit;color:inherit;border-radius:4px}
-.psec-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.psec-btn:hover .psec-arrow{border-left-color:var(--blue)}
-/* below 640px the "On this page" bar scrolls with the page, so it never covers the focused element. */
-@media (max-width:640px){.onpage{position:static}}
+/* below 640px the tab bar scrolls with the page, so it never covers the focused element. */
+@media (max-width:640px){.ptabs{position:static}}
