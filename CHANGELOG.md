@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0
+
+### New
+
+- **Tabs on every long page.** Each page's sections are now tabs along the top, and only the one you pick is shown, so there's far less scrolling. The first tab, **Summary**, holds the page's overview: "In short", the KPI tiles and, on Compliance, the client profile. A page opened from the menu always starts on Summary. Refresh and the UTC/Local switch keep you on the tab you're on. PDF exports still include every section.
+
+### Improved
+
+- **Compliance is more honest about what Liongard tests.** Each framework now reads "Liongard tests part of 5 of 37 requirements", because no control is fully tested by data alone. Controls outside what Liongard can see show as **Not tested by Liongard**, kept apart from **No evidence** (a tool that didn't report), in the framework cards, the counts and the evidence pack.
+- **Framework mapping corrections**, from the specialist reviews for Liongard Compliance Reports:
+  - DORA Article 15 is removed. It mandates the technical standards and puts no obligation on the firm.
+  - DORA Art 8(4) and 8(7), PCI DSS 1.2.1, 12.3.4 and 12.5.1, and CIS 1.1 are now attestations. Liongard's data supports them but can't show the review or standard itself.
+  - CE A8.R1, CIS 10.1 and the insurance questions on anti-malware and email are rated partial: unmanaged devices and DKIM aren't tested.
+  - The boundary firewall and asset checks no longer score requirements they don't test (CE A4.R1, PCI 1 and 12, NIS2 21(2)(e), POPIA 19(2)(a), NIST CSF ID.RA-01).
+  - NIST CSF control names now match CSWP 29 word for word.
+- **Faster, clearer pulls.** Licence reads run together instead of one after another, and the app no longer looks up past runs for inspectors that have never produced data.
+- **Data-age banner.** "This page shows data pulled N days ago" now appears on Overview only. Every page still shows the data age in the top bar.
+
 ## 0.7.1
 
 ### Fixed
