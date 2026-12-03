@@ -164,13 +164,10 @@
     "framework_text_summary": "Take reasonable measures to identify all reasonably foreseeable internal and external risks to personal information in the responsible party's possession or control.",
     "rating": "partial",
     "checks": [
-      "os",
-      "patch",
-      "assets",
-      "dmarc"
+      "assets"
     ],
-    "tested": "Technical risks Liongard finds on inspected systems: unsupported operating systems, missing updates, unmanaged devices on the network and spoofable email domains. Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware. Endpoints seen by discovery tools that have no RMM, EDR or Liongard agent. Inspected domains that are spoofable (no enforcing DMARC or failing SPF for sending domains; no reject policy and -all SPF for non-sending domains).",
-    "gap": "Technical risks only, on systems connected to Liongard. People, process, supplier and physical risks, and the risk assessment itself, are the client's (the page's \"risk assessment\" policy question). Liongard sees systems, not personal information: it cannot tell which systems hold personal information. The client scopes that (the earlier POPIA dashboard's \"Compliance Basis\" widget).",
+    "tested": "Endpoints seen by discovery tools that have no RMM, EDR or Liongard agent.",
+    "gap": "Shows whether Liongard’s discovery finds devices outside management; it does not test the client’s risk identification. Unsupported operating systems, missing updates and spoofable domains are missing safeguards and are evidenced under 19(2)(b), not here. People, process, supplier and physical risks, and the risk assessment itself, are the client’s. Liongard sees systems, not personal information: the client scopes which systems hold it.",
     "source": "Protection of Personal Information Act 4 of 2013 (Government Gazette 37067, 26 Nov 2013), section 19(2)(a) (Condition 7). https://www.gov.za/sites/default/files/gcis_document/201409/3706726-11act4of2013protectionofpersonalinforcorrect.pdf (text read from the gazette PDF)."
   },
   {

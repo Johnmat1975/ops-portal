@@ -49,13 +49,10 @@
     "rating": "partial",
     "checks": [
       "os",
-      "patch",
-      "hostFw",
-      "boundary",
-      "malware"
+      "patch"
     ],
-    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware. Windows Firewall on for the domain, private and public profiles on agent-reporting Windows endpoints. Managed endpoints (Windows agent, RMM or EDR seen) with an EDR product reported, or Microsoft Defender antivirus and real-time protection on. Fails on any endpoint where protection is off or absent.",
-    "gap": "Patching has no age or severity; boundary check reads licence/support only. Per the Implementing Regulation, malware protection (Annex 6.9) sits here, not under (g).",
+    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware.",
+    "gap": "Patching has no age or severity; no CVE scanning and no vulnerability disclosure process. Firewalls and malware protection are not evidenced under this measure.",
     "source": "Directive (EU) 2022/2555, Article 21(2). https://eur-lex.europa.eu/eli/dir/2022/2555/oj Detail for digital-infrastructure and ICT-service entities: Commission Implementing Regulation (EU) 2024/2690, Annex section 6 (6.6 patching, 6.7 network security, 6.9 malicious software) (section numbering from secondary sources, Unverified against the Official Journal)."
   },
   {
