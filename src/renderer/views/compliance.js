@@ -20,9 +20,11 @@ window.VIEWS.compliance = {
     const col10 = v => col(v == null ? null : v * 10);
     const delta = (now, then, unit = '') => now == null || then == null || now === then ? '' : `<span class="cp-delta ${now > then ? 'up' : 'down'}">${now > then ? '▲' : '▼'} ${Math.abs(Math.round((now - then) * 10) / 10)}${unit}</span>`;
     const p = m.profile || {}, base = m.base;
+    // A framework's short label (matrix headers, references): Insurance, CMMC L1, SOC 2, else its key.
+    const shortOf = k => k === 'INS' ? 'Insurance' : (m.frameworks.find(f => f.key === k) || {}).short || k;
     const inScope = m.frameworks.filter(f => f.scope !== 'out'), outScope = m.frameworks.filter(f => f.scope === 'out');
     const opt = (list, v) => `<option value="">Choose…</option>` + list.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
-    const profileLine = m.profile ? [p.industry, p.region, p.cards && 'takes card payments', p.insurance && 'has cyber insurance', p.iso && 'ISO 27001', `target ${m.target}`].filter(Boolean).join(' · ') : 'Not set: every framework is shown';
+    const profileLine = m.profile ? [p.industry, p.region, p.cards && 'takes card payments', p.insurance && 'has cyber insurance', p.iso && 'ISO 27001', p.fci && 'US federal contracts', p.soc2 && 'SOC 2', `target ${m.target}`].filter(Boolean).join(' · ') : 'Not set: every framework is shown';
     // Trend chart: posture over the saved snapshots (last 24).
     const H = m.history.filter(h => h.posture != null).slice(-24);
     const trend = (() => {
@@ -69,6 +71,8 @@ window.VIEWS.compliance = {
           <label class="ck"><input type="checkbox" name="cards"${p.cards ? ' checked' : ''}> Takes card payments</label>
           <label class="ck"><input type="checkbox" name="insurance"${p.insurance ? ' checked' : ''}> Has cyber insurance</label>
           <label class="ck"><input type="checkbox" name="iso"${p.iso ? ' checked' : ''}> Holds or wants ISO 27001</label>
+          <label class="ck"><input type="checkbox" name="fci"${p.fci ? ' checked' : ''}> Holds US federal contracts (CMMC Level 1)</label>
+          <label class="ck"><input type="checkbox" name="soc2"${p.soc2 ? ' checked' : ''}> Customers ask for a SOC 2 report</label>
           <label>Target score (out of 10)<input type="number" name="target" min="1" max="10" step="0.5" value="${m.target}" style="width:110px"></label>
           <div class="row-actions"><button class="btn" type="submit">Save profile</button>${m.profile ? '<button class="btn ghost" type="button" id="cpClear">Clear profile</button>' : ''}</div>
         </form>
@@ -97,7 +101,7 @@ window.VIEWS.compliance = {
       <p class="sub">Each framework’s score in each area, out of 10, from the same checks. A dashed outline is below the client’s target (${m.target}). Click a cell to see the checks, then the people, devices and network gear behind them.</p>
       <div class="card"><div class="tw"><div class="cp-heat" id="cpHeat" style="grid-template-columns:minmax(150px,1.4fr) repeat(${m.areas.length}, minmax(64px,1fr))">
         <div></div>${m.areas.map(a => `<div class="ch">${esc(a.name)}</div>`).join('')}
-        ${m.heat.map(f => `<div class="rh">${esc(f.key === 'INS' ? 'Cyber insurance' : f.name.replace(/ \(.*\)$/, '').replace(/ v[\d.]+$/, ''))}</div>` + f.cells.filter(c => m.areas.some(a => a.name === c.area)).map(c => c.score == null
+        ${m.heat.map(f => `<div class="rh">${esc(f.key === 'INS' ? 'Cyber insurance' : f.short ? f.short : f.name.replace(/ \(.*\)$/, '').replace(/ v[\d.]+$/, ''))}</div>` + f.cells.filter(c => m.areas.some(a => a.name === c.area)).map(c => c.score == null
           ? `<div class="cp-cell na" title="${esc(f.name)} has no ${esc(c.area)} checks with data">–</div>`
           : `<button type="button" class="cp-cell ${heatBand(c.score)}${c.score < m.target ? ' under' : ''}" data-area="${esc(c.area)}" data-fw="${f.key}" title="${esc(f.name)} · ${esc(c.area)}: ${c.score.toFixed(1)}">${c.score.toFixed(1)}</button>`).join('')).join('')}
       </div></div>
@@ -125,7 +129,7 @@ window.VIEWS.compliance = {
       <h3 style="margin-top:22px">Fix once, improve many</h3>
       <p class="sub">Every check against every framework in scope. A row with red across many columns is the most valuable fix; “If fixed” is the framework points it would add. Click a row to see what’s affected.</p>
       <div class="card"><div class="tw"><div class="cp-mx" style="grid-template-columns:minmax(230px,2fr) repeat(${inScope.length}, minmax(58px,1fr)) 86px">
-        <div></div>${inScope.map(f => `<div class="ch">${esc(f.key === 'INS' ? 'Insurance' : f.key)}</div>`).join('')}<div class="ch">If fixed</div>
+        <div></div>${inScope.map(f => `<div class="ch">${esc(shortOf(f.key))}</div>`).join('')}<div class="ch">If fixed</div>
         ${[...m.checks].sort((a, b) => (b.gain || 0) - (a.gain || 0) || ({ fail: 0, partial: 1, none: 2, pass: 3 }[a.status] - { fail: 0, partial: 1, none: 2, pass: 3 }[b.status])).map(c => `<button type="button" class="rh" data-check="${c.key}"><span class="n">${esc(c.name)}</span>${(c.items || []).length ? `<span class="sub" style="margin:0">${c.items.length} affected ›</span>` : ''}</button>` +
           inScope.map(f => (c.refs[f.key] || []).length ? `<div class="sq s-${c.unread ? 'none' : c.status}" title="${esc(c.name)} · ${esc(f.name)}: ${esc(c.refs[f.key].join(', '))}">${{ pass: '✓', partial: '!', fail: '✕', none: '–' }[c.unread ? 'none' : c.status]}</div>` : '<div class="sq s-blank" title="Not in this framework"></div>').join('') +
           `<div class="gn">${c.gain ? `+${c.gain} pts` : ''}</div>`).join('')}
@@ -178,6 +182,7 @@ window.VIEWS.compliance = {
       </form></dialog>`;
   },
   after(m, ctx) {
+    const shortOf = k => k === 'INS' ? 'Insurance' : (m.frameworks.find(f => f.key === k) || {}).short || k;
     const st = { pass: '<i class="tick t-ok">✓</i>', partial: '<i class="tick t-warn">!</i>', fail: '<i class="tick t-bad">✕</i>', none: '<i class="tick t-none">–</i>' };
     const lab = { pass: 'Pass', partial: 'Partial', fail: 'Fail', none: 'No evidence' };
     const STATE = { verified: ['ok', 'Verified fixed'], reopened: ['bad', 'Reopened'], awaiting: ['warn', 'Marked done'], attested: ['info', 'Attested'], exception: ['none', 'Exception'], expired: ['warn', 'Expired'], superseded: ['none', 'Evidence wins'] };
@@ -202,7 +207,7 @@ window.VIEWS.compliance = {
       : c.status === 'pass' ? '' : `<button type="button" class="btn ghost sm" data-mk="done" data-k="${c.key}">Mark done</button><button type="button" class="btn ghost sm" data-mk="exception" data-k="${c.key}">Accept risk</button>`}</div>`;
     // With no framework picked, references are listed for the frameworks in scope only.
     const scoped = new Set(m.frameworks.filter(f => f.scope !== 'out').map(f => f.key));
-    const refList = refs => Object.entries(refs).filter(([k, v]) => v.length && scoped.has(k)).map(([k, v]) => `${k === 'INS' ? 'Insurance' : k} ${v.join(', ')}`).map(esc).join('<br>') || '<span class="sub" style="margin:0">Not in a framework in scope</span>';
+    const refList = refs => Object.entries(refs).filter(([k, v]) => v.length && scoped.has(k)).map(([k, v]) => `${shortOf(k)} ${v.join(', ')}`).map(esc).join('<br>') || '<span class="sub" style="margin:0">Not in a framework in scope</span>';
     let fw = '', s = 'all';
     const draw = () => {
       const f = m.frameworks.find(x => x.key === fw);
@@ -252,18 +257,22 @@ window.VIEWS.compliance = {
         items.filter(it => PERSON.has(it.kind)).forEach(it => appendix.push({ ctl: c.id, it }));
         const mk = c.mark;
         const pop = liongard ? res.filter(x => x.pop).map(x => `<div><span class="sub" style="margin:0">${esc(x.name)} · ${esc(x.pop.unit)}</span><div class="cp-pop"><span>in scope <b>${x.pop.inScope}</b></span><span>evaluated <b>${x.pop.evaluated}</b></span><span>passing <b>${x.pop.passing}</b></span></div>${x.pop.evaluated < x.pop.inScope ? `<div class="sub" style="margin:0">${x.pop.inScope - x.pop.evaluated} not reporting: not counted as passing</div>` : ''}</div>`).join('') : '';
-        const srcs = liongard ? res.filter(x => x.sources).map(x => `<div>${esc(x.sources.tools.join(', '))} · ${x.sources.days == null ? 'no data yet' : x.sources.days === 0 ? 'read on the day of the pull' : `oldest read ${x.sources.days} day${x.sources.days === 1 ? '' : 's'} before the pull`}${x.sources.stale ? ` <b class="cp-stale">· provisional: ${x.sources.stale} of ${x.sources.of} stale or failing</b>` : ''}</div>`).join('') : '';
+        // Every source behind each check, with its own read date and role (results read from it, or it only lists the population).
+        const ago = d => d == null ? 'no data yet' : d === 0 ? 'read on the day of the pull' : `read ${d} day${d === 1 ? '' : 's'} before the pull`;
+        const srcs = liongard ? res.filter(x => x.sources).map(x => (x.sources.items || []).length
+          ? `<div><span class="sub" style="margin:0">${esc(x.name)}</span>${x.sources.items.map(i => `<div>${esc(i.inspector)} · ${ago(i.days)}${i.role === 'population' ? ' · lists the population only' : ''}${i.context ? ' · context only' : ''}${i.stale ? ' <b class="cp-stale">· stale, set aside</b>' : ''}</div>`).join('')}</div>`
+          : `<div>${esc(x.sources.tools.join(', '))} · ${ago(x.sources.days)}</div>`).join('') : '';
         const exRows = items.slice(0, 60).map(it => { const r = remBy[`${it.check}|${it.t}`.slice(0, 300)]; return `<tr><td>${who(it, evPeople)}</td><td>${esc(it.d || '')}</td><td>${r ? `${esc(r.owner || 'No owner')}${r.due ? ` · due ${esc(fmtDate(r.due, true))}` : ''} · ${esc((REM_STATE[r.state] || [r.state])[0])}` : '<span class="sub" style="margin:0">Not on the remediation list</span>'}</td></tr>`; }).join('');
         const recordBox = mk ? `<div class="cp-rec${mk.state === 'exception' ? ' risk' : ''}"><h4>${mk.state === 'exception' ? `Accepted risk${mk.until ? ` until ${esc(fmtDate(mk.until, true))}` : ''}` : mk.state === 'recorded' ? `Recorded by you: ${esc(RES[mk.result] || '')}` : 'Attestation'}</h4>
             <p>${mk.state === 'attested' ? '“' : ''}${esc(mk.note || '')}${mk.state === 'attested' ? '”' : ''}</p>
-            <p class="sub" style="margin:2px 0 0">${esc(mk.by || '')} · ${esc(fmtDate(mk.at, true))}${mk.ref ? ` · ${mk.state === 'exception' ? 'compensating controls' : 'evidence'}: ${esc(mk.ref)}` : ''} · ${mk.expired ? `<b class="cp-stale">expired ${esc(fmtDate(mk.until, true))}: renew it</b>` : mk.until ? `${mk.state === 'exception' ? 'until' : 'expires'} ${esc(fmtDate(mk.until, true))}` : ''}${mk.state !== 'exception' ? ' · not verified by Liongard' : ''}</p></div>` : '';
+            <p class="sub" style="margin:2px 0 0">${esc(mk.by || '')} · ${esc(fmtDate(mk.at, true))}${mk.ref ? ` · ${mk.state === 'exception' ? 'compensating controls' : 'evidence'}: ${esc(mk.ref)}` : ''} · ${mk.expired ? `<b class="cp-stale">expired${mk.until && new Date(mk.until) < new Date() ? ` ${esc(fmtDate(mk.until, true))}` : ' (12 months after it was recorded)'}: renew it</b>` : mk.until ? `${mk.state === 'exception' ? 'until' : 'expires'} ${esc(fmtDate(mk.until, true))}` : ''}${mk.state !== 'exception' ? ' · not verified by Liongard' : ''}</p></div>` : '';
         const btns = !screen ? '' : `<div class="cp-acts no-print">${mk ? `<button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="${mk.state}">${mk.expired ? 'Renew' : 'Edit'}</button><button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="clear">Clear</button>`
           : c.status === 'awaiting' ? `<button type="button" class="btn sm" data-ctl="${esc(c.key)}" data-act="attested">Attest</button>`
           : c.status === 'na' ? `<button type="button" class="btn sm" data-ctl="${esc(c.key)}" data-act="recorded">Record your evidence</button>`
           : ['fail', 'partial'].includes(c.status) ? `<button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="exception">Accept risk</button>` : ''}</div>`;
-        return `<details class="cp-ctl" style="--st:${colr}"${evOpen || !screen ? ' open' : ''}><summary><span class="cp-id">${esc(c.id)}${c.ra ? ` <span class="sub" style="margin:0">(${c.ra === 'R' ? 'required' : 'addressable'})</span>` : ''}</span><span class="cp-nm">${esc(c.name)}<span class="sub">${esc(c.summary)}</span></span><span class="chip ${chip}">${label}${c.status === 'recorded' && mk ? `: ${esc(RES[mk.result] || '')}` : ''}</span></summary>
+        return `<details class="cp-ctl" style="--st:${colr}"${evOpen || !screen ? ' open' : ''}><summary><span class="cp-id">${esc(c.id)}${c.xref ? ` <span class="sub" style="margin:0">${esc(c.xref)}</span>` : ''}${c.ra ? ` <span class="sub" style="margin:0">(${c.ra === 'R' ? 'required' : 'addressable'})</span>` : ''}</span><span class="cp-nm">${esc(c.name)}<span class="sub">${esc(c.summary)}</span></span><span class="chip ${chip}">${label}${c.status === 'recorded' && mk ? `: ${esc(RES[mk.result] || '')}` : ''}${c.modifier && (liongard || c.band === 'stale') ? ` · ${c.modifier}` : ''}</span></summary>
           <div class="cp-cb">
-            <div><h4>What Liongard tested</h4><p>${esc(c.tested || 'Nothing: this control is outside what Liongard can see.')}</p>${c.strict ? '<p class="sub" style="margin:4px 0 0">This framework requires it on every account, so anything short of all of them fails.</p>' : ''}${c.why ? `<p class="sub" style="margin:4px 0 0">${esc(c.why)}</p>` : ''}</div>
+            <div><h4>What Liongard tested</h4><p>${esc(c.tested || 'Nothing: this control is outside what Liongard can see.')}</p>${c.strict ? '<p class="sub" style="margin:4px 0 0">This framework requires it on every account, so anything short of all of them fails.</p>' : ''}${c.why ? `<p class="sub" style="margin:4px 0 0">${esc(c.why)}</p>` : ''}${(c.reasons || []).length && ['partial', 'inpart', 'fail', 'risk'].includes(c.status) ? `<p class="sub" style="margin:4px 0 0">Why not a pass: ${esc(c.reasons.join('; '))}.</p>` : ''}${(c.caveats || []).map(t => `<p class="sub cp-caveat" style="margin:4px 0 0">Note: ${esc(t)}</p>`).join('')}</div>
             <div><h4>What isn’t covered</h4><p>${esc(c.gap || '—')}</p></div>
             ${pop ? `<div><h4>Population</h4>${pop}</div>` : ''}${srcs ? `<div><h4>Sources and read dates</h4>${srcs}</div>` : ''}
             ${items.length ? `<div class="f"><h4>Exceptions (${items.length})</h4><table class="review"><thead><tr><th>Item</th><th>Reason</th><th>Remediation</th></tr></thead><tbody>${exRows}</tbody></table>${items.length > 60 ? `<p class="sub">And ${items.length - 60} more, in the CSV of the checks table.</p>` : ''}</div>` : ''}
@@ -365,7 +374,7 @@ window.VIEWS.compliance = {
     // Profile form.
     const prof = m.profile || {};
     const saveProfile = async p => { await window.portal.setComplianceProfile(p); reload(); };
-    $('cpForm').addEventListener('submit', e => { e.preventDefault(); const d = new FormData(e.target); saveProfile({ ...prof, industry: d.get('industry'), region: d.get('region'), cards: !!d.get('cards'), insurance: !!d.get('insurance'), iso: !!d.get('iso'), target: +d.get('target') || 8 }); });
+    $('cpForm').addEventListener('submit', e => { e.preventDefault(); const d = new FormData(e.target); saveProfile({ ...prof, industry: d.get('industry'), region: d.get('region'), cards: !!d.get('cards'), insurance: !!d.get('insurance'), iso: !!d.get('iso'), fci: !!d.get('fci'), soc2: !!d.get('soc2'), target: +d.get('target') || 8 }); });
     if ($('cpClear')) $('cpClear').addEventListener('click', () => saveProfile(null));
     // Framework cards: pick one to filter; × takes it out of scope; "+ name" adds one.
     $('fwCards').addEventListener('click', e => {
@@ -434,7 +443,7 @@ window.VIEWS.compliance = {
       const list = m.checks.filter(c => (AREA_KEYS[area] || []).includes(c.key) && (!f || (c.refs[fwKey] || []).length));
       const cell = f ? (m.heat.find(h => h.key === fwKey) || { cells: [] }).cells.find(c => c.area === area) : m.areas.find(a => a.name === area);
       const v = cell && cell.score;
-      crumbs = [{ label: f ? `${f.key === 'INS' ? 'Insurance' : f.key} · ${area}` : area, open: () => openArea(area, fwKey) }];
+      crumbs = [{ label: f ? `${shortOf(f.key)} · ${area}` : area, open: () => openArea(area, fwKey) }];
       const items = list.flatMap(c => (c.items || []).map(it => [c, it]));
       const root = dr(`${f ? `${f.name} · ` : ''}${area}: ${v == null ? 'no data' : `${v.toFixed(1)} out of 10`}`,
         `${v != null && v < m.target ? `<span class="cp-tag t-bad">below target ${m.target}</span> · ` : ''}${list.length} check${list.length === 1 ? '' : 's'}${items.length ? ` · ${items.length} affected` : ''}. Pick a check to see what’s affected.`,
@@ -447,7 +456,7 @@ window.VIEWS.compliance = {
       const c = m.checks.find(x => x.key === key); if (!c) return;
       const items = c.items || [];
       crumbs = [...crumbs.filter(x => x.key !== key), { key, label: c.name, open: () => openCheck(key) }];
-      const fws = m.frameworks.filter(f => f.scope !== 'out' && (c.refs[f.key] || []).length).map(f => f.key === 'INS' ? 'Insurance' : f.key).join(', ');
+      const fws = m.frameworks.filter(f => f.scope !== 'out' && (c.refs[f.key] || []).length).map(f => shortOf(f.key)).join(', ');
       const root = dr(c.name, `${tagOf(c)} · ${items.length} affected${fws ? ` · counts toward ${esc(fws)}` : ''}${c.gain ? ` · fixing it adds ${c.gain} framework points` : ''}`,
         `${c.fix ? `<div class="cp-fixbox"><b>How to fix:</b> ${esc(c.fix)}</div>` : ''}<p class="sub" style="margin:0 0 6px">${esc(c.evidence)}</p>` +
         (items.map((it, i) => `<div class="cp-li static"><span class="cp-kind">${esc(it.kind)}</span>
