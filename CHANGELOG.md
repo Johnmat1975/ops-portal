@@ -8,6 +8,7 @@
 - **SOC 2 readiness (Security).** The 33 Common Criteria, CC1 to CC9. Tick **Customers ask for a SOC 2 report** in the client profile. Readiness only, not a SOC 2 report.
 - **Where each result came from.** In the evidence pack, every control lists each source behind it with its own read date, and says when a source only lists the people or devices rather than giving the result.
 - **Notes on controls.** Framework rows that need a caveat (for example, MFA is read as registration, not enforcement) show it under what Liongard tested.
+- **Client profile applies as you change it.** The frameworks in scope follow the profile the moment you change it, with no separate save, and the profile card lists them with the reason each applies. Ticking an option brings its framework back if you had removed it.
 
 ### Changed: stricter results
 
