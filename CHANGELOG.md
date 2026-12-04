@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+### Improved
+
+- **Client profile always in view.** On Compliance, the client profile is always open, framed in gold and tagged **Required: not set yet** until it's saved, because it decides which frameworks every other tab shows.
+
 ## 0.8.0
 
 ### New
