@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.9.0
+
+### New
+
+- **CMMC Level 1.** The 15 FAR 52.204-21 requirements, each with its NIST SP 800-171 r2 match. Tick **Holds US federal contracts** in the client profile to bring it into scope.
+- **SOC 2 readiness (Security).** The 33 Common Criteria, CC1 to CC9. Tick **Customers ask for a SOC 2 report** in the client profile. Readiness only, not a SOC 2 report.
+- **Where each result came from.** In the evidence pack, every control lists each source behind it with its own read date, and says when a source only lists the people or devices rather than giving the result.
+- **Notes on controls.** Framework rows that need a caveat (for example, MFA is read as registration, not enforcement) show it under what Liongard tested.
+
+### Changed: stricter results
+
+Compliance now uses the same scoring rules as Liongard Compliance Reports. Each rule can only make a result less certain, never better:
+
+- A passing backup check is **in part** ("job recency not verified") until each job's last success date can be read.
+- Evidence 31 to 90 days old is labelled **AGING**; over 90 days, or never collected, is **No evidence · STALE**. Old sources beside current ones are set aside, and a pass becomes in part.
+- A check that couldn't read every device or account in scope, or that leaves unmanaged endpoints unchecked, is **in part**.
+- A check with nothing to evaluate (0 of 0) is **No evidence**.
+- A patching failure is **in part** ("updates waiting; age and severity unknown"): Liongard can't see update age or severity.
+- Where a framework requires MFA on every account (Cyber Essentials, PCI DSS, Essential Eight), any gap fails.
+- Attestations and accepted risks last 12 months at most.
+
+Each control that isn't a pass says why.
+
 ## 0.8.1
 
 ### Improved
