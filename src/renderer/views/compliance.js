@@ -74,8 +74,11 @@ window.VIEWS.compliance = {
           <label class="ck"><input type="checkbox" name="fci"${p.fci ? ' checked' : ''}> Holds US federal contracts (CMMC Level 1)</label>
           <label class="ck"><input type="checkbox" name="soc2"${p.soc2 ? ' checked' : ''}> Customers ask for a SOC 2 report</label>
           <label>Target score (out of 10)<input type="number" name="target" min="1" max="10" step="0.5" value="${m.target}" style="width:110px"></label>
-          <div class="row-actions"><button class="btn" type="submit">Save profile</button>${m.profile ? '<button class="btn ghost" type="button" id="cpClear">Clear profile</button>' : ''}</div>
+          ${m.profile ? '<div class="row-actions"><button class="btn ghost" type="button" id="cpClear">Clear profile</button></div>' : ''}
         </form>
+        <p class="sub cp-scope" style="margin:6px 0 0" aria-live="polite">${m.profile && !m.profile.fromDefaults
+          ? `<b>Frameworks in scope:</b> ${inScope.map(f => `${esc(f.short || f.name)} <span class="cp-why">(${esc(f.why || 'added by you')})</span>`).join(' · ') || 'none yet'}. Changes apply as soon as you make them.`
+          : 'Pick the options that apply: the frameworks in scope update as soon as you change them.'}</p>
         <p class="sub cp-brand" style="margin:8px 0 0">Branding: <b id="cpBrandName">${esc(((typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.branding) || {}).name || 'Your MSP')}</b> (<a href="settings.html#msp">change in Settings</a>). One name and logo for every report.</p>
       </section>
 
@@ -374,7 +377,19 @@ window.VIEWS.compliance = {
     // Profile form.
     const prof = m.profile || {};
     const saveProfile = async p => { await window.portal.setComplianceProfile(p); reload(); };
-    $('cpForm').addEventListener('submit', e => { e.preventDefault(); const d = new FormData(e.target); saveProfile({ ...prof, industry: d.get('industry'), region: d.get('region'), cards: !!d.get('cards'), insurance: !!d.get('insurance'), iso: !!d.get('iso'), fci: !!d.get('fci'), soc2: !!d.get('soc2'), target: +d.get('target') || 8 }); });
+    // The profile applies as soon as a field changes: the frameworks in scope follow it with no separate save. Ticking an
+    // option brings its framework back even if it was removed with × before (an explicit choice wins over an old one).
+    const OPT_FW = { cards: 'PCI', insurance: 'INS', iso: 'ISO', fci: 'CMMCL1', soc2: 'SOC2' };
+    const applyProfile = changed => {
+      const d = new FormData($('cpForm'));
+      const next = { ...prof, industry: d.get('industry'), region: d.get('region'), cards: !!d.get('cards'), insurance: !!d.get('insurance'), iso: !!d.get('iso'), fci: !!d.get('fci'), soc2: !!d.get('soc2'), target: +d.get('target') || 8 };
+      delete next.fromDefaults;
+      const fw = OPT_FW[changed];
+      if (fw && next[changed]) next.hidden = (next.hidden || []).filter(k => k !== fw);
+      saveProfile(next);
+    };
+    $('cpForm').addEventListener('change', e => applyProfile(e.target.name));
+    $('cpForm').addEventListener('submit', e => { e.preventDefault(); applyProfile(''); });
     if ($('cpClear')) $('cpClear').addEventListener('click', () => saveProfile(null));
     // Framework cards: pick one to filter; × takes it out of scope; "+ name" adds one.
     $('fwCards').addEventListener('click', e => {
