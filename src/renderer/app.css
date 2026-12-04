@@ -362,10 +362,13 @@ tr.ac-closed td:not(.ac-st){color:var(--text-muted)} tr.ac-closed td b{text-deco
 body.printing .heat-legend{display:inline-flex}
 
 /* ---------- Compliance: profile, posture, scope, marks, quarterly review ---------- */
-.cp-profile{border-left:4px solid var(--action);margin-bottom:var(--gap-grid)}
-.cp-profile>summary{cursor:pointer;list-style:none}
+/* The client profile drives every tab on Compliance, so it is always open and stands out: gold frame and tint. */
+.cp-profile{border:2px solid var(--accent);border-left-width:6px;background:var(--accent-tint);margin-bottom:var(--gap-grid)}
+.cp-profile.unset{border-color:var(--sev-high,var(--accent))}
+.cp-phead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.cp-req{font:700 var(--fs-xs) var(--f-body);padding:2px 8px;border-radius:999px;background:var(--surface);color:var(--accent-ink);border:1px solid var(--accent)}
+.cp-profile.unset .cp-req{color:var(--sev-high,var(--accent-ink));border-color:currentColor}
 .cp-plabel{font:700 var(--fs-xs) var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--action);margin-right:6px}
-.cp-profile>summary::-webkit-details-marker{display:none}
 .cp-form{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end;margin-top:12px}
 .cp-form label{display:flex;flex-direction:column;gap:4px;font:700 var(--fs-sm) var(--f-body);color:var(--text-muted)}
 .cp-form label.ck{flex-direction:row;align-items:center;gap:6px;font-weight:400;color:var(--text);padding-bottom:8px}
