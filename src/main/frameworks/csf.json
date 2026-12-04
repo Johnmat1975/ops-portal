@@ -397,6 +397,9 @@
     "source": "NIST Cybersecurity Framework 2.0 (NIST CSWP 29, February 2024), PR.AA-03. https://doi.org/10.6028/NIST.CSWP.29",
     "proposed_checks": [
       "condAccess"
+    ],
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
     ]
   },
   {

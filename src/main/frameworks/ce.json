@@ -363,7 +363,10 @@
       "condAccess"
     ],
     "rating_with_proposed": "partial",
-    "iasme_section": "A7"
+    "iasme_section": "A7",
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
+    ]
   },
   {
     "id": "A7.R5",

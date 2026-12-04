@@ -12,6 +12,9 @@
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
     "proposed_checks": [
       "condAccess"
+    ],
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
     ]
   },
   {
@@ -42,6 +45,9 @@
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
     "proposed_checks": [
       "fwAdminMfa"
+    ],
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
     ]
   },
   {

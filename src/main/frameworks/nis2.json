@@ -115,6 +115,9 @@
     ],
     "tested": "Enabled accounts with admin rights in any inspected identity system, and whether each has MFA reported in every system it exists in (Identity & access \"Admins without MFA\"). MFA here is registration as reported by the source (for Microsoft 365, isMFARegistered, which needs Entra ID P1 and stays \"Enabled\" after MFA is switched off). Share of enabled people and admin accounts with MFA reported in every system they exist in. Pass at 98% or more, partial at 80% or more. Registration, not enforcement.",
     "gap": "Secured communications are not assessed; MFA is registration.",
-    "source": "Directive (EU) 2022/2555, Article 21(2). https://eur-lex.europa.eu/eli/dir/2022/2555/oj Detail for digital-infrastructure and ICT-service entities: Commission Implementing Regulation (EU) 2024/2690, Annex section 11.7 (section numbering from secondary sources, Unverified against the Official Journal)."
+    "source": "Directive (EU) 2022/2555, Article 21(2). https://eur-lex.europa.eu/eli/dir/2022/2555/oj Detail for digital-infrastructure and ICT-service entities: Commission Implementing Regulation (EU) 2024/2690, Annex section 11.7 (section numbering from secondary sources, Unverified against the Official Journal).",
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
+    ]
   }
 ]

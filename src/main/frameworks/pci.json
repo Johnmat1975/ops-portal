@@ -237,7 +237,10 @@
       "pwdPolicy",
       "lockout"
     ],
-    "level": "requirement"
+    "level": "requirement",
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
+    ]
   },
   {
     "id": "8.2.5",
@@ -279,7 +282,10 @@
     "gap": "Registration, not per-session enforcement; CDE unknown. Liongard does not know which systems are in the cardholder data environment (CDE); results cover every system Liongard sees, which the QSA must reconcile to the CDE.",
     "source": "PCI DSS v4.0.1, Requirement 8.4.1. https://www.pcisecuritystandards.org/document_library/ (PCI DSS v4.0.1, June 2024). Wording paraphrased; exact text Unverified (licence click-through).",
     "level": "sub",
-    "parent": "8"
+    "parent": "8",
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
+    ]
   },
   {
     "id": "8.4.2",
@@ -293,7 +299,10 @@
     "gap": "Measures MFA across all identities, which is a superset proxy; cannot show the CDE access path enforces it. Liongard does not know which systems are in the cardholder data environment (CDE); results cover every system Liongard sees, which the QSA must reconcile to the CDE.",
     "source": "PCI DSS v4.0.1, Requirement 8.4.2. https://www.pcisecuritystandards.org/document_library/ (PCI DSS v4.0.1, June 2024). Wording paraphrased; exact text Unverified (licence click-through).",
     "level": "sub",
-    "parent": "8"
+    "parent": "8",
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
+    ]
   },
   {
     "id": "8.4.3",

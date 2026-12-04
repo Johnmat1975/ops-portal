@@ -136,7 +136,10 @@
     ],
     "tested": "Enabled accounts with admin rights in any inspected identity system, and whether each has MFA reported in every system it exists in (Identity & access \"Admins without MFA\"). MFA here is registration as reported by the source (for Microsoft 365, isMFARegistered, which needs Entra ID P1 and stays \"Enabled\" after MFA is switched off). Share of enabled people and admin accounts with MFA reported in every system they exist in. Pass at 98% or more, partial at 80% or more. Registration, not enforcement. Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert counts as encrypted.",
     "gap": "MFA registration; disk encryption alert-based; key management not seen. The page maps encryption to 9(4)(c).",
-    "source": "Regulation (EU) 2022/2554 (DORA), Article 9. https://eur-lex.europa.eu/eli/reg/2022/2554/oj ; text checked via https://www.digital-operational-resilience-act.com/Article_9.html Scope rationale:."
+    "source": "Regulation (EU) 2022/2554 (DORA), Article 9. https://eur-lex.europa.eu/eli/reg/2022/2554/oj ; text checked via https://www.digital-operational-resilience-act.com/Article_9.html Scope rationale:.",
+    "caveats": [
+      "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
+    ]
   },
   {
     "id": "Art 9(4)(e)",
