@@ -578,7 +578,7 @@ handle('compliance:profile', (_e, p) => {
   if (!settings.env) return null;
   const all = { ...(settings.complianceProfile || {}) };
   const keys = a => [...new Set((a || []).map(String).filter(k => /^[A-Z0-9]{2,6}$/.test(k)))];
-  if (p) all[settings.env.ID] = { industry: String(p.industry || '').slice(0, 40), region: String(p.region || '').slice(0, 40), cards: !!p.cards, insurance: !!p.insurance, iso: !!p.iso, extra: keys(p.extra), hidden: keys(p.hidden), target: Math.min(10, Math.max(1, Math.round((+p.target || 8) * 2) / 2)), name: settings.env.Name };
+  if (p) all[settings.env.ID] = { industry: String(p.industry || '').slice(0, 40), region: String(p.region || '').slice(0, 40), cards: !!p.cards, insurance: !!p.insurance, iso: !!p.iso, fci: !!p.fci, soc2: !!p.soc2, extra: keys(p.extra), hidden: keys(p.hidden), target: Math.min(10, Math.max(1, Math.round((+p.target || 8) * 2) / 2)), name: settings.env.Name };
   else delete all[settings.env.ID];
   settings = { ...settings, complianceProfile: all };
   writeStore('settings.json', settings);
