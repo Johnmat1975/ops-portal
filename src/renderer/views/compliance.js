@@ -59,8 +59,9 @@ window.VIEWS.compliance = {
         ${m.areas.map(a => `<button type="button" class="rl" data-area="${esc(a.name)}">${esc(a.name)} ›</button>` + SH.map(h => { const v = h.areas[a.name]; return v == null ? '<div class="c na">–</div>' : `<div class="c ${heatBand(v)}" title="${esc(a.name)}, ${esc(fmtDate(h.at, true))}: ${v}">${v.toFixed(1)}</div>`; }).join('')).join('')}</div></div>`;
     const qOf = fw => m.questions.filter(q => !fw || (q.refs[fw] || []).length);
     return `
-      <details class="card cp-profile no-print"${m.profile && !m.profile.fromDefaults ? '' : ' open'}>
-        <summary><span class="cp-plabel">Client profile</span> <b>${esc(profileLine)}</b> <span class="sub" style="margin:0">· ${m.profile && !m.profile.fromDefaults ? 'Edit' : 'Set the profile to show only the frameworks that apply'}</span></summary>
+      <section class="card cp-profile no-print${m.profile && !m.profile.fromDefaults ? '' : ' unset'}" aria-labelledby="cpProfH">
+        <div class="cp-phead"><span class="cp-plabel" id="cpProfH">Client profile</span><span class="cp-req">${m.profile && !m.profile.fromDefaults ? 'Used by every tab on this page' : 'Required: not set yet'}</span> <b>${esc(profileLine)}</b></div>
+        <p class="sub" style="margin:4px 0 0">The profile decides which frameworks apply to this client, and so what every other tab shows. Keep it up to date.</p>
         ${m.profile && !m.profile.fromDefaults ? '' : `<p class="cp-ask"><b>Which of these apply to ${esc(m.environment.Name)}?</b> Until you answer, every framework is shown and the launcher asks for the profile instead of adding failures up across frameworks.</p>`}
         <form id="cpForm" class="cp-form">
           <label>Industry<select name="industry">${opt(m.options.industries, p.industry)}</select></label>
@@ -72,7 +73,7 @@ window.VIEWS.compliance = {
           <div class="row-actions"><button class="btn" type="submit">Save profile</button>${m.profile ? '<button class="btn ghost" type="button" id="cpClear">Clear profile</button>' : ''}</div>
         </form>
         <p class="sub cp-brand" style="margin:8px 0 0">Branding: <b id="cpBrandName">${esc(((typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.branding) || {}).name || 'Your MSP')}</b> (<a href="settings.html#msp">change in Settings</a>). One name and logo for every report.</p>
-      </details>
+      </section>
 
       <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ul></div>
       <div class="kpis">${kpiStrip(m.kpis)}</div>
