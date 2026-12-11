@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.1
+
+A security update. Nothing changes in how the app looks or works.
+
+### Security
+
+- **Electron 44.12.2.** Up from 44.4.5, with the latest Electron and Chromium security fixes.
+- **Your API key stays with Liongard.** If Liongard ever answered with a redirect, the app would have followed it and sent the key along. It now refuses redirects and shows an error instead.
+- **Safer backup import.** Coverage policies, client profiles and MSP settings in a backup file now go through the same checks as the pages that set them.
+- **Save dialogs.** A suggested file name can no longer point the dialog at another folder, and every text export has the same 5 MB limit.
+- **Key check.** The access key and secret are checked before anything is sent.
+- **Stricter page security policy** on every page and on saved HTML.
+- **Build tools.** electron-builder 26.18.1, with build-tool advisories fixed.
+
+Upgrading from 0.9.0 keeps your key, settings and saved data.
+
 ## 0.9.0
 
 ### New
