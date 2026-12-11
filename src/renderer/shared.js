@@ -69,7 +69,7 @@ async function exportPage() {
   const head = doc.querySelector('head');
   // The saved file never runs anything: no scripts, no remote loads, only its own styles and embedded images.
   if (head) {
-    head.insertAdjacentHTML('afterbegin', `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">`);
+    head.insertAdjacentHTML('afterbegin', `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">`);
     head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
   }
   doc.querySelectorAll('a.back').forEach(a => a.remove());
