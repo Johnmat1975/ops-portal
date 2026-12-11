@@ -101,7 +101,10 @@ function clearCaches() {
 
 handle('settings:get', () => ({ ...settings, hasKey: !!credentials(), ready: !!credentials() && !!settings.env, encryption: safeStorage.isEncryptionAvailable(), warnings: storeWarnings, cacheDays: cacheDays(), version: app.getVersion() }));
 
-handle('settings:saveKey', async (_e, { instance, accessKey, accessSecret }) => {
+// A key, secret and instance as typed: plain strings of a sane length, no control characters (checked before anything is sent).
+const KEY_RE = /^[\x21-\x7e]{1,512}$/;
+handle('settings:saveKey', async (_e, { instance, accessKey, accessSecret } = {}) => {
+  if (!KEY_RE.test(typeof accessKey === 'string' ? accessKey : '') || !KEY_RE.test(typeof accessSecret === 'string' ? accessSecret : '')) throw new Error('Enter the access key and secret exactly as Liongard shows them.');
   if (inFlight) throw new Error('A pull from Liongard is still running. Wait for it to finish, then save the key.');
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure key storage (macOS Keychain or Windows DPAPI) is not available, so the key was not saved.');
   const test = new LiongardApi({ instance, accessKey, accessSecret });
@@ -574,11 +577,15 @@ handle('remediation:update', (_e, { id, sev, owner, due, status, remove } = {}) 
   all[statusKey()] = mine; writeStore('remediation.json', all);
   return mine[id] || null;
 });
+// One client's compliance profile, checked (used by the page and by Import, so a backup file can't carry anything else).
+function cleanProfile(p, name) {
+  const keys = a => [...new Set((Array.isArray(a) ? a : []).map(String).filter(k => /^[A-Z0-9]{2,6}$/.test(k)))];
+  return { industry: String(p.industry || '').slice(0, 40), region: String(p.region || '').slice(0, 40), cards: !!p.cards, insurance: !!p.insurance, iso: !!p.iso, fci: !!p.fci, soc2: !!p.soc2, extra: keys(p.extra), hidden: keys(p.hidden), target: Math.min(10, Math.max(1, Math.round((+p.target || 8) * 2) / 2)), name: String(name ?? '').slice(0, 200) };
+}
 handle('compliance:profile', (_e, p) => {
   if (!settings.env) return null;
   const all = { ...(settings.complianceProfile || {}) };
-  const keys = a => [...new Set((a || []).map(String).filter(k => /^[A-Z0-9]{2,6}$/.test(k)))];
-  if (p) all[settings.env.ID] = { industry: String(p.industry || '').slice(0, 40), region: String(p.region || '').slice(0, 40), cards: !!p.cards, insurance: !!p.insurance, iso: !!p.iso, fci: !!p.fci, soc2: !!p.soc2, extra: keys(p.extra), hidden: keys(p.hidden), target: Math.min(10, Math.max(1, Math.round((+p.target || 8) * 2) / 2)), name: settings.env.Name };
+  if (p) all[settings.env.ID] = cleanProfile(p, settings.env.Name);
   else delete all[settings.env.ID];
   settings = { ...settings, complianceProfile: all };
   writeStore('settings.json', settings);
@@ -685,10 +692,13 @@ handle('metric:items', async (_e, { metric, systemDetailId } = {}) => {
   return { items: itemNames(rows.filter(x => x != null && x !== '')).slice(0, 500), query: inner };
 });
 
+// A suggested file name for a save dialog: one plain name (no folders, no characters Windows or macOS refuse), never a path.
+// Client names come from Liongard, so "../" or "/" in one must not pick the folder the dialog opens in.
+const safeName = (v, fallback) => (String(v ?? '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-').replace(/\s+/g, '-').replace(/-{2,}/g, '-').replace(/^[.\-]+/, '').slice(0, 120) || fallback);
 // PDF of the current page (the renderer switches to its print layout first).
 handle('export:pdf', async (e, { name, landscape } = {}) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const filePath = qa('PORTAL_PDF') || (await dialog.showSaveDialog(win, { defaultPath: `${name || 'ops-portal'}.pdf`.replace(/\s+/g, '-'), filters: [{ name: 'PDF', extensions: ['pdf'] }] })).filePath;   // PORTAL_PDF: QA only
+  const filePath = qa('PORTAL_PDF') || (await dialog.showSaveDialog(win, { defaultPath: `${safeName(name, 'ops-portal')}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] })).filePath;   // PORTAL_PDF: QA only
   if (!filePath) return null;
   win.setBackgroundColor('#ffffff');   // the window's dark backdrop otherwise shows in the page margins
   const pdf = await e.sender.printToPDF({ printBackground: true, pageSize: 'A4', landscape: !!landscape, margins: { top: 0.5, bottom: 0.6, left: 0.45, right: 0.45 },
@@ -705,22 +715,31 @@ const EXPORT_MAX = 5e6;
 const exportText = v => { if (typeof v !== 'string' || v.length > EXPORT_MAX) throw new Error('That export is too large or not text, so it wasn’t saved.'); return v; };
 handle('export:csv', async (e, { name, csv } = {}) => {
   exportText(csv);
-  const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${name || 'table'}.csv`.replace(/\s+/g, '-'), filters: [{ name: 'CSV', extensions: ['csv'] }] });
+  const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${safeName(name, 'table')}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] });
   if (filePath) fs.writeFileSync(filePath, '\ufeff' + csv);   // BOM so Excel reads UTF-8
   return filePath || null;
 });
 
+// The MSP's own domains and account names (also used by Import).
+function cleanMsp(msp) {
+  const clean = a => [...new Set((Array.isArray(a) ? a : []).map(x => String(x).trim().slice(0, 200)).filter(Boolean))].slice(0, 20);
+  return { domains: clean(msp.domains).map(d => d.replace(/^@/, '').toLowerCase()), names: clean(msp.names) };
+}
 handle('msp:set', (_e, msp) => {
-  const clean = a => [...new Set((a || []).map(x => String(x).trim()).filter(Boolean))].slice(0, 20);
-  settings = { ...settings, msp: msp ? { domains: clean(msp.domains).map(d => d.replace(/^@/, '').toLowerCase()), names: clean(msp.names) } : undefined };
+  settings = { ...settings, msp: msp ? cleanMsp(msp) : undefined };
   writeStore('settings.json', settings);
   return settings.msp || null;
 });
 
+// What a client's workstations and servers must have: known categories only (also used by Import).
+const cleanPolicy = (policy, name) => {
+  const list = a => [...new Set((Array.isArray(a) ? a : []).filter(x => CATS.includes(x)))];
+  return { workstation: list(policy.workstation), server: list(policy.server), name: String(name ?? '').slice(0, 200) };
+};
 handle('coverage:policy', (_e, policy) => {
   if (!settings.env) return null;
   const all = { ...(settings.coveragePolicy || {}) };
-  if (policy) all[settings.env.ID] = { workstation: [...(policy.workstation || [])], server: [...(policy.server || [])], name: settings.env.Name }; else delete all[settings.env.ID];
+  if (policy) all[settings.env.ID] = cleanPolicy(policy, settings.env.Name); else delete all[settings.env.ID];
   settings = { ...settings, coveragePolicy: all };
   writeStore('settings.json', settings);
   return all[settings.env.ID] || null;
@@ -728,10 +747,11 @@ handle('coverage:policy', (_e, policy) => {
 
 // Any other text file (for example a calendar of renewals). Only these plain-text types can be saved.
 const EXPORT_TYPES = ['ics', 'txt', 'md', 'json'];
-handle('export:file', async (e, { name, ext, content, label }) => {
-  if (!EXPORT_TYPES.includes(String(ext || '').toLowerCase())) throw new Error('Unsupported file type.');
-  if (typeof content !== 'string') throw new Error('Bad request.');
-  const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${name || 'export'}.${ext}`.replace(/\s+/g, '-'), filters: [{ name: label || ext.toUpperCase(), extensions: [ext] }] });
+handle('export:file', async (e, { name, ext, content, label } = {}) => {
+  ext = String(ext || '').toLowerCase();
+  if (!EXPORT_TYPES.includes(ext)) throw new Error('Unsupported file type.');
+  exportText(content);
+  const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${safeName(name, 'export')}.${ext}`, filters: [{ name: String(label || ext.toUpperCase()).slice(0, 40), extensions: [ext] }] });
   if (filePath) fs.writeFileSync(filePath, content);
   return filePath || null;
 });
@@ -739,7 +759,7 @@ handle('export:file', async (e, { name, ext, content, label }) => {
 handle('export:html', async (e, html) => {
   exportText(html);
   const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), {
-    defaultPath: `ops-portal-${(settings.env && settings.env.Name) || 'liongard'}.html`.replace(/\s+/g, '-'),
+    defaultPath: `ops-portal-${safeName(settings.env && settings.env.Name, 'liongard')}.html`,
     filters: [{ name: 'HTML', extensions: ['html'] }],
   });
   if (filePath) fs.writeFileSync(filePath, html);
@@ -873,8 +893,13 @@ handle('data:importApply', () => {
   if (data.standard && data.standard.rules && typeof data.standard.rules === 'object') { try { writeStore(STANDARD_FILE, cleanStandard(data.standard.rules)); stateMemo.clear(); } catch {} }
   // Settings: per-client maps merge; MSP-wide values (branding, prices, defaults) fill in only what isn't set here.
   const st = data.settings || {}, next = { ...settings };
-  for (const k of ['coveragePolicy', 'complianceProfile']) if (st[k] && typeof st[k] === 'object') next[k] = { ...(next[k] || {}), ...st[k] };
-  if (st.msp && !next.msp) next.msp = st.msp;
+  // Every imported value goes through the same checks as the page that sets it: client IDs only, known fields only.
+  const CLEAN = { coveragePolicy: cleanPolicy, complianceProfile: cleanProfile };
+  for (const k of Object.keys(CLEAN)) if (st[k] && typeof st[k] === 'object' && !Array.isArray(st[k])) {
+    const got = Object.entries(st[k]).filter(([id, v]) => /^\d{1,10}$/.test(id) && +id > 0 && v && typeof v === 'object' && !Array.isArray(v)).map(([id, v]) => [id, CLEAN[k](v, v.name)]);
+    next[k] = { ...(next[k] || {}), ...Object.fromEntries(got) };
+  }
+  if (st.msp && typeof st.msp === 'object' && !next.msp) next.msp = cleanMsp(st.msp);
   for (const k of ['branding', 'prices', 'defaults', 'cacheDays']) if (st[k] != null && next[k] == null) { try { const v = SETTERS[k](st[k]); if (v !== undefined) next[k] = v; } catch {} }
   settings = next; writeStore('settings.json', settings);
   return { ok: true };

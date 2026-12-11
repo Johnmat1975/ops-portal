@@ -39,7 +39,7 @@ const statsOf = api => (api.stats = api.stats || { retries: 0, busy: 0, serverEr
 
 class LiongardApi {
   constructor({ instance, accessKey, accessSecret }) {
-    if (!/^[a-z0-9-]+$/i.test(instance || '')) throw new Error('Instance should look like "us1" or "eu1" (the part before .app.liongard.com).');
+    if (typeof instance !== 'string' || !/^[a-z0-9-]{1,63}$/i.test(instance)) throw new Error('Instance should look like "us1" or "eu1" (the part before .app.liongard.com).');
     this.instance = instance;
     this.base = `https://${instance}.app.liongard.com/api`;
     this.auth = Buffer.from(`${accessKey}:${accessSecret}`).toString('base64');
@@ -69,6 +69,9 @@ class LiongardApi {
           headers: { 'X-ROAR-API-KEY': this.auth, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
           body: body ? JSON.stringify(body) : undefined,
           signal: AbortSignal.timeout(60000),
+          // Never follow a redirect: fetch would resend the X-ROAR-API-KEY header to wherever it points (only
+          // Authorization is dropped on a cross-origin redirect), so the key could leave Liongard.
+          redirect: 'manual',
         });
         if (res.status !== 429 && res.status < 500) break;
         if (res.status === 429) statsOf(this).busy++; else statsOf(this).serverErrors++;   // L16
@@ -81,6 +84,7 @@ class LiongardApi {
       { const st = statsOf(this); st.retries++; st.retryWaitMs += pause; }   // L16
       await new Promise(r => setTimeout(r, pause));
     }
+    if (res.status >= 300 && res.status < 400) throw new Error(`${method} ${path.split('?')[0]} failed: Liongard answered with a redirect (${res.status}), which isn't followed so the key stays with ${this.instance}.app.liongard.com. Check the instance.`);
     if (res.status === 401 || res.status === 403) throw new Error(`Liongard refused the API key (${res.status}). Check the key, secret and instance.`);
     if (!res.ok) throw new Error(`${method} ${path.split('?')[0]} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
     return res.json();
