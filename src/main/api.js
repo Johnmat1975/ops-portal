@@ -37,6 +37,29 @@ async function throttle(api) {
 // L16: per-client counters, counts only (no paths, no data): retries, busy (429) and server-error answers, waits.
 const statsOf = api => (api.stats = api.stats || { retries: 0, busy: 0, serverErrors: 0, retryWaitMs: 0, throttleWaits: 0, throttleWaitMs: 0, lastGoodRuns: 0, lastGoodSkipped: 0 });
 
+// Redirects: Liongard answers every API path with a 301 to the same URL plus a trailing slash, so redirects must be
+// followed, but fetch would resend the X-ROAR-API-KEY header to wherever one points (only Authorization is dropped on
+// a cross-origin redirect). Each hop is fetched with redirect: 'manual' and followed by hand only when it stays https
+// on the exact same host; anything else comes back as the 30x response, which _req refuses. At most 5 hops.
+async function sameHostFetch(url, init) {
+  const origin = new URL(url).origin;
+  let current = url, opts = { ...init, redirect: 'manual' };
+  for (let hop = 0; ; hop++) {
+    const res = await fetch(current, opts);
+    if (res.status < 300 || res.status >= 400 || res.status === 304) return res;
+    const loc = res.headers && res.headers.get('location');
+    let next = null;
+    try { next = loc ? new URL(loc, current) : null; } catch {}
+    if (!next || next.origin !== origin || next.protocol !== 'https:' || hop >= 5) return res;
+    // 303, and 301/302 after a POST, become a GET without a body (as fetch does).
+    if (res.status === 303 || ((res.status === 301 || res.status === 302) && String(opts.method || 'GET').toUpperCase() === 'POST')) {
+      opts = { ...opts, method: 'GET', body: undefined };
+      const { 'Content-Type': _ct, ...headers } = opts.headers || {}; opts.headers = headers;
+    }
+    current = next.href;
+  }
+}
+
 class LiongardApi {
   constructor({ instance, accessKey, accessSecret }) {
     if (typeof instance !== 'string' || !/^[a-z0-9-]{1,63}$/i.test(instance)) throw new Error('Instance should look like "us1" or "eu1" (the part before .app.liongard.com).');
@@ -64,14 +87,11 @@ class LiongardApi {
       try {
         await throttle(this);
         this.calls = (this.calls || 0) + 1;
-        res = await fetch(this.base + path, {
+        res = await sameHostFetch(this.base + path, {
           method,
           headers: { 'X-ROAR-API-KEY': this.auth, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
           body: body ? JSON.stringify(body) : undefined,
           signal: AbortSignal.timeout(60000),
-          // Never follow a redirect: fetch would resend the X-ROAR-API-KEY header to wherever it points (only
-          // Authorization is dropped on a cross-origin redirect), so the key could leave Liongard.
-          redirect: 'manual',
         });
         if (res.status !== 429 && res.status < 500) break;
         if (res.status === 429) statsOf(this).busy++; else statsOf(this).serverErrors++;   // L16
@@ -84,7 +104,7 @@ class LiongardApi {
       { const st = statsOf(this); st.retries++; st.retryWaitMs += pause; }   // L16
       await new Promise(r => setTimeout(r, pause));
     }
-    if (res.status >= 300 && res.status < 400) throw new Error(`${method} ${path.split('?')[0]} failed: Liongard answered with a redirect (${res.status}), which isn't followed so the key stays with ${this.instance}.app.liongard.com. Check the instance.`);
+    if (res.status >= 300 && res.status < 400) throw new Error(`${method} ${path.split('?')[0]} failed: Liongard answered with a redirect (${res.status}) away from ${this.instance}.app.liongard.com, which isn't followed so the key stays there. Check the instance.`);
     if (res.status === 401 || res.status === 403) throw new Error(`Liongard refused the API key (${res.status}). Check the key, secret and instance.`);
     if (!res.ok) throw new Error(`${method} ${path.split('?')[0]} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
     return res.json();
