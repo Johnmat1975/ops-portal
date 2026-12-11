@@ -7,7 +7,7 @@ A security update. Nothing changes in how the app looks or works.
 ### Security
 
 - **Electron 44.12.2.** Up from 44.4.5, with the latest Electron and Chromium security fixes.
-- **Your API key stays with Liongard.** If Liongard ever answered with a redirect, the app would have followed it and sent the key along. It now refuses redirects and shows an error instead.
+- **Your API key stays with Liongard.** If a redirect ever pointed somewhere other than your Liongard instance, the app would have followed it and sent the key along. It now follows redirects only within your instance and refuses any other, with an error.
 - **Safer backup import.** Coverage policies, client profiles and MSP settings in a backup file now go through the same checks as the pages that set them.
 - **Save dialogs.** A suggested file name can no longer point the dialog at another folder, and every text export has the same 5 MB limit.
 - **Key check.** The access key and secret are checked before anything is sent.
