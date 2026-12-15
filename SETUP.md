@@ -27,13 +27,13 @@ If macOS says the app is damaged or can't be checked, **don't work around the wa
 1. Run **Liongard Ops Portal Setup <version>.exe**.
 2. If Windows SmartScreen says it protected your PC, click **More info**, then **Run anyway**. It appears because the installer isn't code-signed yet.
 
-## 4. Create a read-only access key in Liongard
+## 4. Create an access token in Liongard
 
 The app only reads data, but a key with fewer rights is safer if it's ever exposed.
 
 1. In Liongard, use (or create) a user with **read-only** access to the environments you want to see.
-2. Signed in as that user, create an **access key** under your account settings in **API keys**.
-3. Keep the access key and secret to hand for the next step.
+2. Signed in as that user, open your profile menu (top right) › **Account Settings** › **Access Tokens** › **Generate New Token**.
+3. Copy the **Access Key ID** and **Access Key Secret** straight away: Liongard shows the secret only once. A token has the rights of the user who makes it, which is why a read-only user matters. See [Liongard's API authentication docs](https://docs.liongard.com/reference/authentication#obtaining-api-keys).
 
 Each person should use their own key. Don't share keys.
 
@@ -41,8 +41,8 @@ Each person should use their own key. Don't share keys.
 
 The app starts empty. There's no client data in it until you connect.
 
-1. Enter your Liongard instance: the part before `.app.liongard.com`, for example `us1`, `eu1` or `au1`.
-2. Enter the access key and secret, then click **Connect**. The key is tested before it's saved, and it's encrypted with your operating system's keychain on your own computer.
+1. Enter your Liongard instance: your company's Liongard name, the part before `.app.liongard.com` (`yourcompany` in `yourcompany.app.liongard.com`). You can paste the whole sign-in address.
+2. Enter the Access Key ID and Secret, then click **Connect**. The key is tested before it's saved, and it's encrypted with your operating system's keychain on your own computer.
 3. Pick a client (a Liongard environment). The pages unlock.
 
 ## 6. Set up your MSP (optional)

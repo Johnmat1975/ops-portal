@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.11.0
+
+Compliance Reports is now part of the Ops Portal, and the whole app has a calmer, simpler design. One app, one key, one client picker, one client profile, one brand.
+
+### New
+
+- **Compliance reports, built in.** Open **Compliance reports** from Home or the side menu to build branded framework pre-assessments for a client (Cyber Essentials and Cyber Essentials Plus, CIS Controls IG1, NIST CSF, ISO 27001, HIPAA, PCI DSS, DORA, NIS2, Essential Eight, POPIA, GDPR Article 32, CMMC Level 1, SOC 2 readiness and cyber insurance). Drafts, issued versions, drift reports, an evidence annex with SHA-256 fingerprints and 9 report languages. It opens inside the Ops Portal, with tabs for Overview, Drafts, Report history, Drift and Brand.
+- **One connection, one profile, one brand.** Compliance reports use the key, instance and client you set in the Ops Portal. A client's profile (where they operate, sector, what they handle) is set once and decides the frameworks on both Compliance at a glance and Compliance reports. Your brand (name, logo, colour, disclaimer, prepared by) is edited on the Brand screen and used by every PDF and report.
+- **Compliance at a glance** is now the live view for your team. Client documents come from Compliance reports; you can still record evidence or an attestation per control.
+- **Monthly maintenance** page in Today, with a reviewed tick and notes per section.
+- **About** page (app menu or Settings › About): what the app does, every page, the frameworks covered, and "Copy details for support".
+
+### Redesign
+
+- **Slimmer top bar** with a search box (or ⌘K / Ctrl K), the data age once, Present and one theme button.
+- **Home** shows a "Start here" row (Overview, Action plan, Monthly maintenance), this client's pages in four columns and All clients below, on one screen.
+- **Every page opens with a status band**: a one-line verdict, compact number tiles, "Do first" and "About this data". The Summary tab is gone, so pages open on the work itself.
+- **Tables** are tidier: one line per row, numbers right-aligned and a Columns menu for wide tables.
+- Flat cards, six text sizes and severity shown once, as a coloured edge.
+
+### Fixes
+
+- Workstations that Liongard files under "network" are now counted as endpoints, so device, unmanaged and out-of-support counts agree with Lifecycle.
+- Encryption and patching counts now agree on Cyber security, Monthly maintenance and Compliance.
+- Monthly maintenance no longer says "No device data" above a device list, and its inspector checks match Inspector health (out of date and not scheduled).
+- A part that fails to load shows "Couldn't read" or "Not covered", never an all-clear.
+- Email & domains no longer suggests a "no mail accepted" (null MX) record for a domain that's in use.
+- Your disclaimer prints on every client sign-off PDF, and the Overview PDF no longer shows internal notes.
+- Connect screen: the right place for the key (Account Settings › Access Tokens), and the instance can be pasted as a full address.
+- The All clients page loads again.
+
+Upgrading keeps your key, settings and saved Ops Portal work; existing client profiles move across automatically. Reports made in the separate Compliance Reports app stay in that app. Removing your key now also removes saved compliance reports and client profiles from this computer.
+
 ## 0.9.1
 
 A security update. Nothing changes in how the app looks or works.

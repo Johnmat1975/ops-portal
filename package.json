@@ -1,8 +1,8 @@
 {
   "name": "liongard-ops-portal",
-  "version": "0.9.1",
+  "version": "0.11.0",
   "private": true,
-  "description": "Liongard Ops Portal: a desktop app for MSPs that builds operations, security, compliance and licence views from the Liongard API.",
+  "description": "Desktop Ops Portal with built-in Compliance Reports, on the Liongard API (no MCP credits).",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
@@ -11,8 +11,10 @@
     "dist": "electron-builder --mac --win"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "electron": "44.12.2",
-    "electron-builder": "26.18.1"
+    "electron-builder": "26.18.1",
+    "jsdom": "^29.1.1"
   },
   "productName": "Liongard Ops Portal",
   "author": "John O Mahony, Liongard",
