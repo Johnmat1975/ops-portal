@@ -1,6 +1,6 @@
 // Top bar and app-wide chrome: the client switcher, the Light / System / Dark switch,
-// the ⌘K / Ctrl K command bar, the client health ribbon, "Present to client", launcher and side-menu
-// status and the Overview delta chips. Loaded after shared.js, before the page's own script.
+// the ⌘K / Ctrl K command bar (X1), the client health ribbon (X2), "Present to client" (X3), launcher and side-menu
+// status and the Overview delta chips (S1). Loaded after shared.js, before the page's own script.
 // Nothing here calls Liongard: badges, dots and the ribbon come only from models already cached on this computer.
 // The pure helpers at the top have no DOM access, so the tests can run them on their own.
 
@@ -133,18 +133,20 @@ const chSess = { get: (k, d) => chSafe(() => JSON.parse(sessionStorage.getItem(k
 const chLocal = { get: (k, d) => chSafe(() => JSON.parse(localStorage.getItem(k) || 'null'), null) ?? d, set: (k, v) => chSafe(() => localStorage.setItem(k, JSON.stringify(v))) };
 
 // ---------- Theme switch ----------
+// The top bar has one theme button (shell.js cycles Light → Dark → Match system); Settings › Appearance has all three.
 function paintTheme() {
   const t = themePref(localStorage);
-  document.querySelectorAll('#themeSw [data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === t)));
+  if (typeof Shell !== 'undefined') Shell.theme.paint();
   document.querySelectorAll('#themeSeg [data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === t)));   // Settings › Appearance
 }
 function setTheme(t) { themeApply(t, document.documentElement, localStorage); paintTheme(); }
 
-// ---------- Present to client ----------
+// ---------- Present to client (X3) ----------
 function setPresent(on) {
   document.body.classList.toggle('present', on);
   document.body.classList.remove('nav-open');
   chSafe(() => { if (on) sessionStorage.setItem('lg-present', '1'); else sessionStorage.removeItem('lg-present'); });
+  const q = $('shellSearch'); if (q) q.disabled = !!on;   // no search on a shared screen
   const b = $('presentBtn');
   if (b) { b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Exit present' : 'Present'; b.title = on ? 'Leave present mode (Esc)' : 'Present to client: hides the menu, client list and internal controls'; }
   // The switcher can't be used while presenting, so it leaves the tab order too.
@@ -161,8 +163,8 @@ function chromeSettings(s) {
   const sw = $('switcher');
   if (sw) {
     sw.disabled = !s.hasKey;
-    $('swAv').textContent = s.env ? chInitials(s.env.Name) : '';
-    $('swAv').hidden = !s.env;
+    $('swAv').textContent = s.hasKey && s.env ? chInitials(s.env.Name) : '';
+    $('swAv').hidden = !(s.hasKey && s.env);
     paintMeta();
   }
   // Pages that already have the Overview model in hand paint the ribbon themselves; others read the cached one.
@@ -184,8 +186,8 @@ function paintMeta() {
 function chromeEnvs(instance, list) { chSess.set('lg-envs', { instance, list: (list || []).map(e => ({ ID: e.ID, Name: e.Name })) }); CH.envs = null; paintMeta(); }
 function chromeTools(s, n) { if (chKey(s)) chSess.set(`lg-tools:${chKey(s)}`, n); paintMeta(); }
 
-// ---------- A page model arrived: freshness, badges, ribbon, deltas ----------
-// opts.ribbonOnly: from the cached Overview on another page (don't touch that page's freshness pill).
+// ---------- A page model arrived: data age (the client chip), badges, health strip, deltas ----------
+// opts.ribbonOnly: from the cached Overview on another page. The data age shows once, in the client chip (paintMeta).
 function chromeModel(id, m, opts = {}) {
   if (!m) return;
   const key = chKey(CH.s) || (m.instance && m.envId ? `${m.instance}|${m.envId}` : '');
@@ -197,7 +199,6 @@ function chromeModel(id, m, opts = {}) {
   }
   if (key && m.pulledOn) { chSess.set(`lg-age:${key}`, m.pulledOn); paintMeta(); }
   if (id === 'overview') { paintRibbon(m); if (key) chSess.set(`lg-areas:${key}`, (m.areas || []).map(a => ({ page: a.page, state: a.state, t: a.t }))); }
-  if (!opts.ribbonOnly && !opts.badgeOnly) paintFresh(m.pulledOn);
   if (id === 'overview' && document.body.dataset.page === 'overview' && !opts.badgeOnly) paintDeltas(m, key);
   decorateNav();
 }
@@ -205,27 +206,11 @@ function chromeForget(id) {
   const key = chKey(CH.s); if (!key) return;
   const store = chSess.get(`lg-badges:${key}`, {}); delete store[id]; chSess.set(`lg-badges:${key}`, store);
 }
-function paintFresh(iso) {
-  const el = $('fresh'); if (!el) return;
-  const d = new Date(iso); if (!iso || isNaN(d)) { el.hidden = true; return; }
-  const h = (Date.now() - d) / 36e5, local = typeof tzPref === 'function' && tzPref() === 'local';
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(local ? {} : { timeZone: 'UTC' }) }) + (local ? '' : ' UTC');
-  el.hidden = false;
-  el.classList.toggle('old', h >= 24);
-  $('freshText').textContent = h < 24 ? `Fresh · ${time}` : `Pulled ${h < 48 ? `${Math.round(h)} hours` : `${Math.round(h / 24)} days`} ago`;
-  el.title = `Data pulled ${typeof fmtWhen === 'function' ? fmtWhen(iso) : d.toISOString()}`;
-}
-// The ribbon sits on the navy bar in both themes, so it has its own fixed colours, and a second cue per state:
-// height (tall = Act now, medium = Review, short = Looks fine), dotted = Couldn't read, hatched = Not covered.
-const CH_STATE = { act: ['var(--rb-act)', 'Act now'], review: ['var(--rb-review)', 'Review'], ok: ['var(--rb-ok)', 'Looks fine'], none: ['', 'Not covered'], unknown: ['var(--rb-blind)', 'Couldn’t read'] };
+// The health strip left the top bar: a page that wants it (Overview's status band) holds an
+// element with id="ribbon", and Shell.healthStrip fills it with one labelled segment per area, worst first.
 function paintRibbon(m) {
-  const el = $('ribbon'); if (!el) return;
-  const areas = (m && m.areas) || [];
-  el.hidden = !areas.length;
-  el.innerHTML = areas.map(a => { const [c, l] = CH_STATE[a.state] || CH_STATE.unknown;
-    const s = CH_STATE[a.state] ? a.state : 'unknown';
-    return `<a href="panel.html?id=${esc(a.page)}" class="${s === 'none' ? 'none' : ''}" data-s="${s}" style="--rb:${c}" title="${esc(a.t)}: ${esc(l)}" aria-label="${esc(a.t)}: ${esc(l)}"></a>`; }).join('');
-  el.title = 'Tall red: Act now · medium amber: Review · short green: Looks fine · dotted: Couldn’t read · hatched: Not covered';
+  const el = $('ribbon'); if (!el || typeof Shell === 'undefined') return;
+  Shell.healthStrip(el, (m && m.areas) || []);
 }
 function paintDeltas(m, key) {
   if (!key) return;
@@ -241,7 +226,7 @@ function paintDeltas(m, key) {
   });
 }
 
-// ---------- Side menu status: a dot per page and the open count on the Action plan ----------
+// ---------- Side menu status (S4): a dot per page and the open count on the Action plan ----------
 function decorateNav() {
   const nav = document.getElementById('sideNav'); if (!nav || !CH.s) return;
   const store = chSess.get(`lg-badges:${chKey(CH.s)}`, {});
@@ -254,11 +239,11 @@ function decorateNav() {
   });
 }
 
-// ---------- Command bar ----------
+// ---------- Command bar (X1) ----------
 function chPages() {
   const ready = CH.s && CH.s.ready;
   return [{ t: 'Portal home', href: 'index.html' },
-    ...GROUPS.flatMap(g => g.items.map(x => ({ t: x.t, g: g.g === 'About this app' ? 'Settings' : g.g, href: ready ? `panel.html?id=${x.id}` : 'index.html' }))),
+    ...GROUPS.flatMap(g => g.items.map(x => ({ t: x.t, g: g.g === 'About this app' ? 'Settings' : g.g, href: ready ? (x.href || `panel.html?id=${x.id}`) : 'index.html' }))),
     { t: 'Settings', href: 'settings.html' }];
 }
 function cmdItems(q) {
@@ -294,7 +279,7 @@ function drawCmd() {
   const opts = CH.items.filter(x => !x.grp && !x.none);
   CH.sel = Math.min(Math.max(0, CH.sel), Math.max(0, opts.length - 1));
   let n = -1, grp = '';
-  // group headings are visual only; each option carries its group in its accessible name.
+  // a11y 12e: group headings are visual only; each option carries its group in its accessible name.
   $('cmdL').innerHTML = CH.items.map(x => {
     if (x.grp) { grp = x.grp; return `<li class="grp" role="presentation" aria-hidden="true">${esc(x.grp)}</li>`; }
     if (x.none) return `<li class="none" role="presentation">${esc(x.none)}</li>`;
@@ -335,15 +320,21 @@ function ensureCmd() {
   });
   $('cmdL').addEventListener('mousedown', e => { const li = e.target.closest('li[data-n]'); if (li) { e.preventDefault(); runCmd(+li.dataset.n).catch(() => {}); } });
 }
-// mode 'clients' (the top-bar dropdown): only the client list. 'all' (⌘K / Ctrl K): clients, pages and lookup.
-function openCmd(mode) {
+// mode 'clients' (the top-bar dropdown): only the client list. 'all' (⌘K / Ctrl K, the bar's search field): clients,
+// pages and lookup. q: text already typed in the bar's search field.
+function openCmd(mode, anchor, q) {
   if (chPresenting() || !CH.s || !CH.s.hasKey) return;
   ensureCmd();
+  // Opened from the side menu's "This client" box: drop down right under it instead of the middle of the screen.
+  const box = $('cmdk').querySelector('.box');
+  $('cmdk').classList.toggle('anchored', !!anchor);
+  if (anchor) { const r = anchor.getBoundingClientRect(); box.style.left = `${Math.round(r.left)}px`; box.style.top = `${Math.round(r.bottom + 4)}px`; box.style.width = `${Math.round(Math.max(r.width, 320))}px`; }
+  else { box.style.left = box.style.top = box.style.width = ''; }
   CH.mode = mode === 'clients' ? 'clients' : 'all';
   const clients = CH.mode === 'clients';
   $('cmdQ').placeholder = clients ? 'Search clients…' : 'Jump to a client or a page, or look up a person, device or domain…';
   $('cmdk').querySelector('.box').setAttribute('aria-label', clients ? 'Switch client' : 'Jump to');
-  $('cmdk').hidden = false; if (typeof modalOn === 'function') modalOn($('cmdk')); $('cmdQ').value = ''; CH.sel = 0; drawCmd(); $('cmdQ').focus();
+  $('cmdk').hidden = false; if (typeof modalOn === 'function') modalOn($('cmdk')); $('cmdQ').value = typeof q === 'string' ? q : ''; CH.sel = 0; drawCmd(); $('cmdQ').focus();
   // The client list is only fetched when someone opens the switcher (it's a Liongard call), then kept for the session.
   const envs = chSess.get('lg-envs', null);
   if ((!envs || envs.instance !== CH.s.instance) && !CH.loadingEnvs && window.portal) {
@@ -379,8 +370,10 @@ function closeCmd() {
 // ---------- Wiring ----------
 function initChrome() {
   paintTheme();
-  document.querySelectorAll('#themeSw [data-theme]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+  document.addEventListener('shell:theme', paintTheme);   // the bar's theme button (shell.js) changed it
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintTheme);
+  // The bar's search field opens the command bar with what was typed (shell.js calls this hook).
+  if (typeof Shell !== 'undefined') Shell.hooks.search = (q, from) => { if (!chPresenting()) openCmd('all', null, q); };
   const mac = /Mac/i.test(navigator.platform || navigator.userAgent || '');
   if ($('swKbd')) $('swKbd').textContent = mac ? '⌘K' : 'Ctrl K';
   if ($('switcher')) { $('switcher').title = `Switch client (${mac ? '⌘K' : 'Ctrl K'} also jumps to any page)`; $('switcher').addEventListener('click', () => openCmd('clients')); }

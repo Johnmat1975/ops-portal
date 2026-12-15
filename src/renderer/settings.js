@@ -35,23 +35,36 @@ function render() {
   const tags = (list, kind) => `<div class="tags" data-kind="${kind}">${list.map((x, i) => `<span class="tag">${esc(x)} <button type="button" data-rm="${i}" aria-label="Remove ${esc(x)}">×</button></span>`).join('')}<input type="text" placeholder="Add ${kind === 'domains' ? 'a domain' : 'a name'}" aria-label="Add ${kind === 'domains' ? 'a domain' : 'an account name'}"></div>`;
 
   $('stBody').innerHTML = `
-  <section class="card st-card" id="conn"><h3>Connection</h3><p class="sub">The Liongard instance and access key this app reads with. Read-only, and only ever sent to Liongard.</p>
+  <section class="card st-card" id="conn"><h3>Connection</h3><p class="sub">The Liongard instance and access token this app reads with. The app only reads, and the key is only ever sent to Liongard.</p>
     ${row('Instance', '', `<span class="mono">${esc(S.instance)}.app.liongard.com</span>`, '<a class="btn ghost sm" href="index.html#change">Change</a>')}
     ${row('Access key', 'The key itself is never shown', `<span class="chip c-ok">Saved · encrypted</span> <span class="sub">${lt ? `Last tested ${esc(fmtWhen(lt.at))} · sees ${lt.environments} client${lt.environments === 1 ? '' : 's'}` : 'Not tested yet'}</span>`,
       '<button type="button" class="btn ghost sm" id="testKey">Test connection</button><a class="btn ghost sm" href="index.html#change">Replace key</a><button type="button" class="btn ghost sm danger" id="removeKey">Remove key</button>')}
     ${row('API use', 'Stays under Liongard’s limit', `At most <span class="mono">80</span> requests a minute${lr && lr.calls ? ` · last Refresh all${lr.client ? ` (${esc(lr.client)})` : ''}: <span class="mono">${lr.calls}</span> calls in ${Math.max(1, Math.round(lr.ms / 1000))} s, ${esc(fmtWhen(lr.at))}` : ''}`)}
-    <p class="sub safe" style="margin-top:10px"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Encrypted with the operating system’s keychain on this computer. Removing the key also deletes every cached client page. Use a key that belongs to a <b>read-only</b> Liongard user.</span></p>
+    <p class="sub safe" style="margin-top:10px"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Encrypted with the operating system’s keychain on this computer. Removing the key also deletes every cached client page. Use a key that belongs to a <b>read-only</b> Liongard user: an access token has the rights of the user who made it. To make one, open Account Settings › Access Tokens in Liongard (<a href="https://docs.liongard.com/reference/authentication#obtaining-api-keys" target="_blank" rel="noopener">how to</a>).</span></p>
   </section>
 
   <section class="card st-card" id="msp"><h3>Your MSP</h3><p class="sub">Used on every report cover, and to tell your own accounts apart from the client’s.</p>
-    ${row('Company name', 'On report covers', `<input type="text" id="brandName" value="${esc(b.name || '')}" maxlength="60" aria-label="Company name">`)}
-    ${row('Logo', 'PNG, JPEG, SVG or WebP, under 350 KB', `<div class="st-logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Your logo">` : '<span class="sub">No logo</span>'}</div>`,
-      `<label class="btn ghost sm" for="brandLogo">${b.logo ? 'Replace' : 'Upload'}</label><input type="file" id="brandLogo" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>${b.logo ? '<button type="button" class="btn ghost sm" id="brandClear">Remove</button>' : ''}`)}
+    ${row('Company name', 'On report covers', b.name ? `<b>${esc(b.name)}</b>` : '<span class="sub">Not set</span>', '<a class="btn ghost sm" href="reports/index.html?screen=brand">Edit report branding</a>')}
+    ${row('Logo', 'On report covers', `<div class="st-logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Your logo">` : '<span class="sub">No logo</span>'}</div>`, '<a class="btn ghost sm" href="reports/index.html?screen=brand">Edit report branding</a>')}
     ${row('Your own domains', 'Your staff’s accounts in client tenants', tags(msp.domains || [], 'domains'))}
     ${row('Your account names', 'Shared admin accounts you use everywhere', tags(msp.names || [], 'names'))}
     ${row('Times', 'On screen and in reports', seg('tzSeg', ST_TZ, getLs('tz', 'utc')))}
     ${row('Appearance', 'Also in the top bar', seg('themeSeg', ST_THEMES, themePref(localStorage)))}
     ${row('Table rows', 'Remembered on this computer', seg('densitySeg', ST_DENSITY, getLs('lg-density', 'comfortable')))}
+  </section>
+
+  <section class="card st-card" id="brand"><h3>Report branding</h3><p class="sub">How every report looks to your clients, Ops Portal pages and compliance reports alike. You edit it in one place, the Brand screen.</p>
+    ${row('Name and colour', 'On report covers', `${b.name ? `<b>${esc(b.name)}</b>` : '<span class="sub">No name set</span>'} <span class="st-swatch" style="background:${/^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : 'var(--navy-900)'}" aria-hidden="true"></span> <span class="sub mono">${esc(b.color || 'Liongard navy')}</span>`)}
+    ${row('Prepared by', 'Name on the report cover', (b.preparedBy || {}).name ? `${esc(b.preparedBy.name)}${b.preparedBy.role ? `, ${esc(b.preparedBy.role)}` : ''}` : '<span class="sub">Not set</span>')}
+    ${row('Page size', 'For every PDF', b.pageSize === 'Letter' ? 'Letter' : 'A4')}
+    ${row('Logos', S.env ? `Yours, and ${esc(S.env.Name)}’s beside it on its reports` : 'Yours, and each client’s beside it on its reports', `<div class="st-logo">${b.logo ? `<img src="${esc(b.logo)}" alt="Your logo">` : '<span class="sub">No logo</span>'}</div>${S.env ? `<div class="st-logo">${(b.clientLogos || {})[S.env.ID] ? `<img src="${esc(b.clientLogos[S.env.ID])}" alt="${esc(S.env.Name)} logo">` : '<span class="sub">No client logo</span>'}</div>` : ''}`)}
+    <div class="st-add" style="margin-top:12px"><a class="btn" href="reports/index.html?screen=brand" id="editBranding">Edit report branding</a><span class="sub" style="margin:0">Name, logos, colour, disclaimer and sign-off, with a preview.</span></div>
+  </section>
+
+  <section class="card st-card" id="reports"><h3>Compliance reports</h3><p class="sub">The framework reports built in Compliance reports (QBR &amp; commercial). Their drafts, evidence pulls and issued versions are kept encrypted on this computer, with their own retention and delete controls in Report data.</p>
+    ${row('Report data', 'Drafts, evidence and issued compliance reports', '<span id="crData">Reading what’s kept…</span>', '<a class="btn ghost sm" href="reports/index.html?screen=settings" id="openReportData">Open Report data</a>')}
+    ${row('Reports', 'Drafts, history, drift and brand', 'Open Compliance reports for the client you have picked.', `<a class="btn ghost sm${S.ready ? '' : ' locked'}" href="${S.ready ? 'reports/index.html' : 'index.html'}"${S.ready ? '' : ' aria-disabled="true"'}>Open Compliance reports</a>`)}
+    ${row('About this app', '', 'What the Ops Portal and Compliance reports do, the frameworks covered, and what happens to your data.', '<a class="btn ghost sm" href="about.html">About</a>')}
   </section>
 
   <section class="card st-card" id="def"><h3>Defaults for new clients</h3><p class="sub">Used for a client until you change it on that client’s page. Changing a default doesn’t touch clients you’ve already set.</p>
@@ -87,14 +100,28 @@ function render() {
   </section>
 
   <section class="card st-card" id="about"><h3>About</h3>
-    ${row('Version', '', `Liongard Ops Portal <b>${esc(INFO.version || S.version || '')}</b>`, '<button type="button" class="btn ghost sm" id="copyDetails">Copy details</button>')}
+    ${row('Version', '', `Liongard Ops Portal <b>${esc(INFO.version || S.version || '')}</b>`, '<a class="btn sm" href="about.html">About this app</a><button type="button" class="btn ghost sm" id="copyDetails">Copy details for support</button>')}
     ${row('Function register', 'Moved here from the menu', 'Every page as a saved question to Liongard, with the API data behind it.', `<a class="btn ghost sm${S.ready ? '' : ' locked'}" href="${S.ready ? 'panel.html?id=register' : 'index.html'}"${S.ready ? '' : ' aria-disabled="true"'}>Open${S.ready ? '' : '<span class="sr-only"> (locked: pick a client)</span>'}</a>`)}
     ${row('Distribution', '', '<span class="chip c-warn">Pilot build</span> Not yet code-signed. Share only with named pilot users until Liongard Security approves it, and check the SHA-256 hash of each download.')}
   </section>`;
   wire();
   paintStates();
+  paintReportData();
 }
-// Settings › Clients: each cached client's last-known Act now / Review areas, worst first.
+// Settings › Compliance reports: a one-line summary of
+// what Compliance reports keeps on this computer, from its data:info (counts and dates on this computer only; never
+// a Liongard call). The full screen, with retention and delete, is Report data.
+async function paintReportData() {
+  const el = $('crData'); if (!el) return;
+  let info = null;
+  try { info = window.lgcr && window.lgcr.data ? await window.lgcr.data.info() : null; } catch {}
+  if (!$('crData')) return;
+  if (!info) { el.textContent = 'Kept encrypted on this computer.'; return; }
+  const cl = info.clients || [], sum = k => cl.reduce((n, c) => n + (+c[k] || 0), 0);
+  const n = (v, one, many = `${one}s`) => `${v} ${v === 1 ? one : many}`;
+  el.textContent = `${n(cl.length, 'client')} · ${n(sum('reports'), 'report')} (${n(sum('versions'), 'issued version')}) · ${n(sum('snapshots'), 'evidence pull')}. Issued reports kept ${n(+info.retentionMonths || 24, 'month')}; drafts never issued removed after ${n(+info.neverIssuedDays || 30, 'day')}.`;
+}
+// Settings › Clients: each cached client's last-known Act now / Review areas (practitioner New 1), worst first.
 let stStatesRun = 0;
 async function paintStates() {
   const ids = (INFO.cache && INFO.cache.envIds) || [], run = ++stStatesRun;
@@ -119,14 +146,7 @@ function wire() {
   // Connection
   $('testKey').addEventListener('click', async e => { e.target.disabled = true; say('Testing the key with Liongard…'); try { const r = await window.portal.testKey(); S = await window.portal.settings(); say(`Connected: the key sees ${r.environments} client${r.environments === 1 ? '' : 's'}.`); render(); } catch (err) { say(`Test failed: ${cleanErr(err)}`); e.target.disabled = false; } });
   $('removeKey').addEventListener('click', async () => { if (!confirm('Remove the saved key? Every cached client page is deleted too. Your statuses, marks and remediation lists stay.')) return; await window.portal.clearKey(); location.href = 'index.html'; });
-  // Your MSP
-  $('brandName').addEventListener('change', e => update({ branding: { ...(S.branding || {}), name: e.target.value } }, 'Company name'));
-  $('brandLogo').addEventListener('change', e => {
-    const f = e.target.files[0]; if (!f) return;
-    if (f.size > 350e3) { say('That logo is over 350 KB. Use a smaller image.'); return; }
-    const r = new FileReader(); r.onload = async () => { if (await update({ branding: { ...(S.branding || {}), logo: r.result } }, 'Logo')) render(); }; r.readAsDataURL(f);
-  });
-  if ($('brandClear')) $('brandClear').addEventListener('click', async () => { if (await update({ branding: { ...(S.branding || {}), logo: null } }, 'Logo removed;')) render(); });
+  // Report branding is edited on the Brand screen (reports/index.html?screen=brand); this page only shows it.
   document.querySelectorAll('.tags').forEach(box => {
     const kind = box.dataset.kind, list = () => [...((S.msp || {})[kind] || [])];
     const save = async l => { await window.portal.setMsp({ ...(S.msp || { domains: [], names: [] }), [kind]: l }); S = await window.portal.settings(); saved(kind === 'domains' ? 'Your domains' : 'Your account names'); render(); };
@@ -167,7 +187,8 @@ function wire() {
     } catch (err) { say(`Import failed: ${cleanErr(err)}`); }
   });
   // About
-  $('copyDetails').addEventListener('click', () => navigator.clipboard.writeText(`Liongard Ops Portal ${INFO.version} · ${navigator.platform} · instance ${S.instance}`).then(() => say('Copied.')));
+  // Same text as About › Copy details for support: version, engine, packs, system and instance host. No key or client data.
+  $('copyDetails').addEventListener('click', async () => { try { await window.lgcr.app.copyDetails(); say('Copied: version, engine, framework packs and system. No key or client data.'); } catch { say('Couldn’t copy the details.'); } });
   // The section list follows the scroll.
   const links = [...document.querySelectorAll('#stToc a')];
   const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === `#${en.target.id}`)); }), { rootMargin: '-15% 0px -75% 0px' });

@@ -1,31 +1,48 @@
-// Launcher page: data source bar, settings, cards.
-// ICONS, svg and GROUPS live in shared.js, so the side menu and the launcher list the same pages.
-// each card has a footer with what feeds the page and at most one status badge. The badge comes only from that
-// page's model already cached on this computer; with no cache there's no badge (nothing is pulled to fill one).
+// Launcher page: data source bar, first-run setup, cards.
+// ICONS, svg, GROUPS, NAV_GROUPS and CC_NAV live in shell.js, so the side menu and the launcher list the same pages.
+// each card carries at most one status badge, only from that page's model already cached on this computer; with no
+// cache there's no badge (nothing is pulled to fill one). What feeds a page is on hover.
 // The Function register lives under Settings; the stack is one line under the cards.
 document.body.dataset.page = 'home';
-const CHEV = '<span class="go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>';
-// every tile is the same fixed size at every window width; .lw sets 1, 2 or 4 columns.
-// All clients (Command Centre): one card above the groups. It unlocks once a key is saved (no client needed), shows at
-// most one badge (how many clients have data on this computer), and is hidden in Present mode (it lists every client).
-// Front page: every menu destination, in two bands. "All clients" (the Command Centre's views:
-// a gold top edge, unlocked by a key alone, one count each from caches on this computer) comes first; "This client"
-// (the client's pages, as before) follows, or one "pick a client" card while none is chosen. Present mode hides the
-// All clients band, because it lists every client.
-// Both bands fold away (remembered on this computer); the heading's button says whether each is open.
+// Home.
+// Still a card launcher (the owner's model: data only behind the click), laid out to fit one 1440×900 screen:
+//   1. Start here: Overview, Action plan and Monthly maintenance as three larger cards, each with its status badge.
+//   2. This client: {name}, the four job groups (Today / Security / QBR & commercial / Estate & tools, from GROUPS) as four
+//      columns of one-line cards: icon, name, one short line, count badge (the full description is on hover).
+//   3. All clients below: the Command Centre's seven views as the same one-line cards, unlocked by a key alone.
+// Badges come only from models already cached on this computer (panel:cached); with no cache there's no badge.
+// Both bands still fold away (remembered on this computer); Present mode hides All clients (it lists every client).
+const START = ['overview', 'actions', 'maintenance'];
+const ITEMS = NAV_GROUPS.flatMap(g => g.items);
 const bandOpen = k => { try { return localStorage.getItem(`homeBand:${k}`) !== '0'; } catch { return true; } };
 const BAND_CHEV = '<svg class="band-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const bandTog = (k, body, label) => `<button type="button" class="band-tog" data-band="${k}" aria-expanded="${bandOpen(k)}" aria-controls="${body}">${BAND_CHEV}${label}</button>`;
-const ccCard = x => `<a class="lc cc-lc${x.v === 'today' ? ' wide' : ''}"${x.v === 'today' ? ' id="ccCard"' : ''} data-cc="${x.v}" href="command.html?v=${x.v}" title="${esc(x.d)}"><span class="ic">${svg(x.ic)}</span><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p><span class="ft"><span class="badge" hidden></span><span class="feeds"></span>${CHEV}</span></a>`;
+const FT = '<span class="ft"><span class="badge" hidden></span></span>';
+// A one-line card (This client's columns and All clients): the name and one short line; the badge on the right.
+const rowCard = (x, attrs, href, line, title) => `<a class="lc lc-row"${attrs} href="${href}" title="${esc(title)}"><span class="ic">${svg(x.ic)}</span><span class="lc-t">${esc(x.t)}</span><span class="lc-s">${esc(line)}</span>${FT}</a>`;
+const pageCard = x => rowCard(x, ` data-id="${x.id}"${x.client ? ' data-client=""' : ''}`, pageHref(x), x.s || x.d, x.d);
+const ccCard = x => rowCard(x, `${x.v === 'today' ? ' id="ccCard"' : ''} data-cc="${x.v}"`, `command.html?v=${x.v}`, x.d, x.d).replace('class="lc lc-row"', 'class="lc lc-row cc-lc"');
+// A Start here card: bigger, with its name as a heading, the short line, and the status badge in words.
+const startCard = x => `<a class="lc lc-start" data-id="${x.id}"${x.client ? ' data-client=""' : ''} href="${pageHref(x)}" title="${esc(x.d)}"><span class="ic">${svg(x.ic)}</span><h3>${esc(x.t)}</h3><p>${esc(x.s || x.d)}</p><span class="ft"><span class="badge" hidden></span><span class="feeds"></span></span></a>`;
 $('launcher').innerHTML = '<div class="lw">' +
-  `<div class="group cc-band"><h2>${bandTog('cc', 'ccBandBody', 'All clients')} <span class="band-note" id="ccNote"></span></h2><div class="cards" id="ccBandBody"${bandOpen('cc') ? '' : ' hidden'}>${CC_NAV.map(ccCard).join('')}</div></div>` +
-  `<div class="band-h" id="clientBand"><h2>${bandTog('client', 'clientBandBody', 'This client: <b id="bandClient">none picked yet</b>')}</h2><button type="button" class="btn sm ghost" id="changeClient">Change client</button></div>` +
-  `<div class="band-body" id="clientBandBody"${bandOpen('client') ? '' : ' hidden'}>` +
+  `<section class="hm-sec hm-start" id="startBand" aria-labelledby="startH"><h2 class="hm-h" id="startH">Start here</h2><div class="hm-start-grid">${START.map(id => startCard(ITEMS.find(x => x.id === id))).join('')}</div></section>` +
+  `<section class="hm-sec hm-client" id="clientBand" aria-labelledby="clientH"><h2 class="hm-h" id="clientH">${bandTog('client', 'clientBandBody', 'This client: <b id="bandClient">none picked yet</b>')}</h2>` +
   `<div class="card pick-card" id="pickCard" hidden><span class="ic">${svg('search')}</span><div><h3>Pick a client to open its pages</h3><p class="sub" id="launcherNote">Overview, Action plan, Identity, Stack coverage, Compliance and the rest open for one client at a time.</p></div><button type="button" class="btn" id="pickBtn">Pick a client</button></div>` +
-  NAV_GROUPS.map(g => `<div class="group client-g"><h2>${g.g}</h2><div class="cards">${g.items.map(x => x.id
-  ? `<a class="lc" data-id="${x.id}"${x.client ? ' data-client=""' : ''} href="panel.html?id=${x.id}" title="${esc(x.d)}"><span class="ic">${svg(x.ic)}</span><h3>${x.t}</h3><p>${x.s || x.d}</p><span class="ft"><span class="badge" hidden></span><span class="feeds"></span>${CHEV}</span></a>`
-  : `<div class="lc soon"><span class="ic">${svg(x.ic)}</span><h3>${x.t}</h3><p>${x.s || x.d}</p><span class="tag"><i></i>Not in the app yet. Still in the hosted portal</span></div>`).join('')}</div></div>`).join('') +
-  '</div></div><div class="card stackline" id="stackCard" hidden></div>';
+  `<div class="hm-cols" id="clientBandBody"${bandOpen('client') ? '' : ' hidden'}>` +
+  NAV_GROUPS.map((g, i) => `<section class="group client-g" aria-labelledby="jobH${i}"><h3 class="hm-col-h" id="jobH${i}">${esc(g.g)}</h3><div class="cards">${g.items.map(pageCard).join('')}</div></section>`).join('') +
+  '</div></section>' +
+  `<section class="hm-sec cc-band" aria-labelledby="ccH"><h2 class="hm-h" id="ccH">${bandTog('cc', 'ccBandBody', 'All clients')} <span class="band-note" id="ccNote"></span></h2><div class="cards hm-cc" id="ccBandBody"${bandOpen('cc') ? '' : ' hidden'}>${CC_NAV.map(ccCard).join('')}</div></section>` +
+  '</div><div class="card stackline" id="stackCard" hidden></div>';
+// Count badges. Start here says it in words ("Act now: 4"); a one-line card shows just the number (a tick, or
+// "!" when the badge has no number) and keeps the words for screen readers and on hover.
+const shortBadge = (text, tone) => { const m = String(text).match(/:\s*([\d,.]+%?)/) || String(text).match(/^([\d,.]+%?)(?:\s|$)/); return m ? m[1] : tone === 'ok' ? '✓' : tone === 'act' || tone === 'review' ? '!' : '•'; };
+function setBadge(el, text, tone) {
+  const b = el && el.querySelector('.badge'); if (!b) return;
+  b.className = `badge b-${tone}`; b.title = text; b.hidden = false;
+  if (el.classList.contains('lc-start')) el.dataset.tone = tone;   // the 3px severity edge on a Start here card
+  if (el.classList.contains('lc-row')) b.innerHTML = `<span aria-hidden="true">${esc(shortBadge(text, tone))}</span><span class="sr-only">${esc(text)}</span>`;
+  else b.textContent = text;
+}
 
 // Three states: 'first' (no key yet: a guided setup card and nothing else), 'pick' (connected, no client chosen yet:
 // the client picker is the next step and the pages stay locked) and 'ready' (the normal launcher).
@@ -56,9 +73,13 @@ function setMode(mode, s) {
 
 async function refreshSource() {
   const s = await paintHeader();
-  $('portalTitle').textContent = s.env ? s.env.Name : 'Ops Portal';
-  $('portalTitle').title = s.env ? `${s.env.Name} · Environment ID ${s.env.ID}` : '';
+  // With no key the top bar says Ops Portal / Not connected, never the last client (MSP review, 12 Dec 2026).
+  $('portalTitle').textContent = s.hasKey && s.env ? s.env.Name : 'Ops Portal';
+  $('portalTitle').title = s.hasKey && s.env ? `${s.env.Name} · Environment ID ${s.env.ID}` : '';
   $('helloName').textContent = s.ready ? s.env.Name : '';
+  // The "This client" band from the saved client straight away, so a slow or offline Liongard never leaves it saying
+  // "none picked yet" under a top bar that names the client (MSP review, 12 Dec 2026).
+  $('bandClient').textContent = s.hasKey && s.env ? s.env.Name : 'none picked yet';
   setMode(!s.hasKey ? 'first' : !s.env ? 'pick' : 'ready', s);
   $('clearKey').hidden = !s.hasKey;
   $('clearCache').hidden = !s.hasKey;
@@ -66,7 +87,7 @@ async function refreshSource() {
   $('cacheNote').textContent = [...(s.warnings || []), s.hasKey ? `Client data pulled from Liongard is kept on this computer for ${s.cacheDays || 30} days after its last refresh, then deleted.` : ''].filter(Boolean).join(' ');
   if (s.hasKey && !$('instance').value) $('instance').value = s.instance || '';
   if (!s.hasKey) {
-    $('sourceText').innerHTML = '<b>Not connected</b> · Enter a Liongard API key to start.';
+    $('sourceText').innerHTML = '<b>Not connected</b> · Add your Liongard access token to start.';
     $('envWrap').hidden = true;
     $('step3Help').textContent = 'Shown after you connect. Each Liongard environment is one client.';
   } else {
@@ -89,10 +110,11 @@ async function refreshSource() {
   // Pages only open once there's a key and an environment; until then the cards are locked.
   // locked links say so (they still go to the setup card, so they stay focusable).
   const lock = (el, on) => { el.classList.toggle('locked', on); if (on) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled'); };
-  document.querySelectorAll('#launcher .client-g .lc:not(.soon)').forEach(c => lock(c, !s.ready));
+  document.querySelectorAll('#launcher .lc[data-id]').forEach(c => lock(c, !s.ready));
   document.querySelectorAll('#launcher .cc-lc').forEach(c => lock(c, !s.hasKey));
   // No client yet: one picker card instead of a page of locked cards.
   document.querySelectorAll('#launcher .client-g').forEach(g => { g.hidden = !s.ready; });
+  $('startBand').hidden = !s.ready;   // Start here is this client's pages too
   $('pickCard').hidden = s.ready || !s.hasKey;
   $('clientBand').hidden = !s.hasKey;
   $('bandClient').textContent = s.env ? s.env.Name : 'none picked yet';
@@ -167,11 +189,11 @@ async function paintStack(s, refresh) {
     document.querySelectorAll('#launcher .lc[data-id]').forEach(el => {
       const f = el.querySelector('.feeds'), list = s.env && p.env && p.env.pages[el.dataset.id];
       el.classList.toggle('nofeed', !!list && !list.length);
-      if (list && !list.length) { const b = el.querySelector('.badge'); if (b) b.hidden = true; }   // nothing feeds it, so no all-clear
-      if (!f) return;
+      if (list && !list.length) { const b = el.querySelector('.badge'); if (b) b.hidden = true; delete el.dataset.tone; }   // nothing feeds it, so no all-clear
       // What feeds the page is on hover, not on the tile face (it was near-identical on most tiles); a tile nothing feeds says so.
-      f.textContent = list && !list.length ? 'No tool for this client feeds this page' : '';
-      const item = GROUPS.flatMap(g => g.items).find(x => x.id === el.dataset.id);
+      const item = GROUPS.flatMap(g => g.items).find(x => x.id === el.dataset.id), none = !!list && !list.length;
+      if (f) f.textContent = none ? 'No tool for this client feeds this page' : '';
+      const line = el.querySelector('.lc-s'); if (line && item) line.textContent = none ? 'No tool for this client feeds this page' : (item.s || item.d);
       el.title = [item ? item.d : '', list && list.length ? `Fed by ${list.length} of this client’s ${PAGE_NOUN[el.dataset.id] ? 'inspectors' : 'tools'}: ${list.join(', ')}` : ''].filter(Boolean).join('\n\n');
     });
   } catch (err) { card.innerHTML = `<p class="sub">Couldn’t read the instance’s inspectors: ${esc(cleanErr(err))}</p>`; }
@@ -191,7 +213,7 @@ async function paintCcBadges(s) {
   if (!b.counts.loaded) return;
   const I = b.insight, risky = I.changes.filter(c => c.sev !== 'better' && !c.expected), fresh = b.since.first ? risky : risky.filter(c => c.isNew);
   const mm = I.mismatch.reduce((t, m) => t + m.n, 0), due = b.due.reduce((t, d) => t + (d.n || 1), 0);
-  const set = (v, text, tone) => { const x = document.querySelector(`#launcher .cc-lc[data-cc="${v}"] .badge`); if (x) { x.textContent = text; x.title = text; x.className = `badge b-${tone}`; x.hidden = false; } };
+  const set = (v, text, tone) => setBadge(document.querySelector(`#launcher .cc-lc[data-cc="${v}"]`), text, tone);
   set('today', b.counts.actClients ? `Act now: ${b.counts.actClients} client${b.counts.actClients === 1 ? '' : 's'}` : 'Nothing to act on now', b.counts.actClients ? 'act' : 'ok');
   set('changes', b.since.first ? `Last 30 days: ${risky.length}` : `New: ${fresh.length}`, fresh.length ? 'act' : 'ok');
   set('mismatch', `Mismatches: ${mm}`, mm ? 'review' : 'ok');
@@ -206,21 +228,22 @@ let badgeRun = 0;
 async function paintBadges(s) {
   const run = ++badgeRun;
   const cards = [...document.querySelectorAll('#launcher .lc[data-id]')];
-  cards.forEach(el => { const b = el.querySelector('.badge'); if (b) b.hidden = true; });
+  cards.forEach(el => { const b = el.querySelector('.badge'); if (b) b.hidden = true; delete el.dataset.tone; });
   if (!s.ready || !window.portal.cachedPanel) return;
   // Overview first: it also fills the health ribbon and the freshness pill. The Action plan next: a badge is red only
   // when its page holds an open Critical or High action (calmBadge), otherwise amber.
-  const ids = ['actions', 'overview', ...cards.map(el => el.dataset.id).filter(id => id !== 'overview' && id !== 'actions' && !BADGE_SKIP.includes(id))];
+  // A page can have two cards (Start here and its column), so each page is read once and both cards get the badge.
+  const ids = [...new Set(['actions', 'overview', ...cards.map(el => el.dataset.id).filter(id => !BADGE_SKIP.includes(id))])];
   let hot = null;
   for (const id of ids) {
     let m = null; try { m = await window.portal.cachedPanel(id); } catch {}
     if (id === 'actions') hot = hotPages(m);
     if (run !== badgeRun) return;   // the client changed while this ran
-    const el = document.querySelector(`#launcher .lc[data-id="${id}"]`), b = el && el.querySelector('.badge');
+    const els = cards.filter(el => el.dataset.id === id);
     if (!m) { chromeForget(id); continue; }
     chromeModel(id, m, { badgeOnly: id !== 'overview' });
     const x = calmBadge(id, pageBadge(m), hot);
-    if (b && x && !el.classList.contains('nofeed')) { b.textContent = x.text; b.title = x.text; b.className = `badge b-${x.tone}`; b.hidden = false; }
+    if (x) els.filter(el => !el.classList.contains('nofeed')).forEach(el => setBadge(el, x.text, x.tone));
   }
 }
 // One chip per capability, with the inspectors behind it on hover.

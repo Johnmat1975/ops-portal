@@ -16,7 +16,7 @@ function loadView(id) {
 }
 
 let VIEW, SETTINGS, CURRENT = null;   // CURRENT: the page model last drawn (for exports that build their own file)
-const PAGE_LABEL = { overview: 'Overview', actions: 'Action plan', identity: 'Identity', coverage: 'Stack coverage', email: 'Email', network: 'Network', inspectors: 'Inspector health', changes: 'Change pulse', licences: 'Licences', lifecycle: 'Lifecycle', ai: 'AI usage', cyber: 'Cyber security', compliance: 'Compliance', wallboard: 'Wallboard', lookup: 'Lookup', stack: 'Customer stack', register: 'Function register' };
+const PAGE_LABEL = { overview: 'Overview', maintenance: 'Monthly maintenance', actions: 'Action plan', identity: 'Identity', coverage: 'Stack coverage', email: 'Email', network: 'Network', inspectors: 'Inspector health', changes: 'Change pulse', licences: 'Licences', lifecycle: 'Lifecycle', ai: 'AI usage', cyber: 'Cyber security', compliance: 'Compliance at a glance', wallboard: 'Wallboard', lookup: 'Lookup', stack: 'Customer stack', register: 'Function register' };
 async function refreshAll() {
   $('refreshBtn').disabled = true;
   const off = window.portal.onRefreshProgress(p => { $('statusLine').textContent = `Pulling from Liongard: ${PAGE_LABEL[p.id] || p.id} (${p.n + 1} of ${p.of})…`; });
@@ -24,7 +24,7 @@ async function refreshAll() {
     const r = await window.portal.refreshAll();
     off();
     await load(false);
-    if (r.failed.length) $('statusLine').textContent += ` · ${r.failed.length} page${r.failed.length > 1 ? 's' : ''} couldn’t refresh: ${r.failed.map(f => PAGE_LABEL[f.id] || f.id).join(', ')}`;
+    if (r.failed.length) $('statusLine').textContent = `${r.failed.length} page${r.failed.length > 1 ? 's' : ''} couldn’t refresh: ${r.failed.map(f => PAGE_LABEL[f.id] || f.id).join(', ')}`;
   } catch (err) { off(); $('statusLine').textContent = `Refresh failed: ${cleanErr(err)}`; }
   finally { $('refreshBtn').disabled = false; }
 }
@@ -40,14 +40,20 @@ async function load(refresh) {
     const cut = (m.truncated || []).length ? `<div class="card flag warn trunc"><p style="margin:0"><b>Partial data:</b> Liongard returned only part of ${esc(m.truncated.join(', '))}. Counts on this page may be low.</p></div>` : '';
     // Saved work (statuses, marks, remediation) that was damaged and set aside: say so on every page until it's dealt with.
     const warn = (m.warnings || []).length ? `<div class="card flag warn"><p style="margin:0"><b>Saved data:</b> ${esc(m.warnings.join(' '))}</p></div>` : '';
-    // The "data pulled N days ago" banner shows on Overview only; every page keeps the age pill in the top bar.
-    $('panelBody').innerHTML = (PANEL_ID === 'overview' ? dataAgeNote(m.pulledOn) : '') + warn + cut + VIEW.render(m, ctx) + moreSection(m.more, ctx);
+    // The data age shows in the client chip (top bar) and, with its timestamp, once in the status band's "About this
+    // data" (a warning line when it's old): no separate banner, no "Data pulled…" status text.
+    document.body.dataset.pulled = m.pulledOn || '';
+    $('panelBody').innerHTML = warn + cut + VIEW.render(m, ctx) + moreSection(m.more, ctx);
+    // The status band leads the page, above any warning cards.
+    const band = $('panelBody').querySelector(':scope > [data-band]'); if (band && band !== $('panelBody').firstElementChild) $('panelBody').prepend(band);
     // Once the page is drawn, a fault in one extra (charts, filters, drill-downs) shouldn't blank the whole page.
     const safe = (what, fn) => { try { fn(); } catch (err) { console.error(what, err); } };
     if (VIEW.after) safe('after', () => VIEW.after(m, ctx));
     safe('kpis', () => wireKpis(VIEW, m, ctx));
+    safe('hide', () => wireHide($('panelBody'), ctx));
     safe('chrome', () => chromeModel(PANEL_ID, m));   // freshness pill, this page's menu dot, Overview ribbon and deltas
     safe('csv', () => addCsvButtons($('panelBody'), `${m.environment.Name}-${VIEW.title}`));
+    safe('cols', () => { addColumnMenus($('panelBody')); alignNumCols($('panelBody')); watchTables($('panelBody')); });   // table standard
     // ?q= from a link on another page: pre-fill the page's search box.
     const q = new URLSearchParams(location.search).get('q');
     const box = q && !VIEW.handlesQuery && document.querySelector('#panelBody .search input');
@@ -55,7 +61,7 @@ async function load(refresh) {
     safe('how', () => { $('howBuilt').textContent = VIEW.how(m, ctx); });
     // Long pages: an "On this page" bar and sections that fold (not the wallboard, which fits one screen).
     if (!['wallboard', 'register'].includes(PANEL_ID)) safe('sections', () => sectionize($('panelBody'), PANEL_ID));
-    $('statusLine').textContent = `Data pulled ${fmtWhen(m.pulledOn)}`;
+    if (/^(Pulling from Liongard|Data pulled)/.test($('statusLine').textContent)) $('statusLine').textContent = '';
     $('footer').textContent = `Built from the Liongard API for ${m.environment.Name}.`;
     $('footer').title = `Environment ID ${m.environment.ID}`;
   } catch (err) {

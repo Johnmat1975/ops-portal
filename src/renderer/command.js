@@ -1,4 +1,5 @@
-// All clients (Command Centre): every client on this computer, filled only with what Liongard's dataprints give us, from caches on this
+// All clients (Command Centre): every client on this computer, laid out like the approved mock-up
+// but filled only with what Liongard's dataprints give us, from caches on this
 // computer (portfolio:summary never calls Liongard). Four views, each its own address: command.html?v=today|queue|client|lifecycle.
 // Not here, because Liongard's data doesn't hold them: revenue and billing, PSA tickets, AI fixes and "who changed it".
 // Clicking anything about a client makes that client current, then opens its own page (openClientPage), because page
@@ -30,7 +31,7 @@ const loadedRows = () => BOARD.rows.filter(r => r.status === 'loaded');
 const known = () => Math.max(BOARD.counts.total, ENV_LIST.length);
 const rowAge = envId => ageLabel((BOARD.rows.find(r => r.envId === envId) || {}).ageDays);
 
-// The priority box: the Action plan's own score, coloured by band.
+// The mock-up's priority box: the Action plan's own score, coloured by band.
 const prio = (risk, score) => `<span class="cc-prio p-${esc(riskKey(risk) || 'low')}" title="Priority score from the Action plan (risk, plus scale and quick wins)"><b class="mono">${esc(score)}</b><span class="sr-only"> priority, ${esc(risk)}</span></span>`;
 const toneChip = t => t === 'worse' ? '<span class="chip c-crit">Worse</span>' : t === 'better' ? '<span class="chip c-ok">Better</span>' : '<span class="chip c-none">Changed</span>';
 
@@ -55,7 +56,9 @@ function todayKpis(b) {
   ])}</div>`;
 }
 // "What matters now": written by rules from the board (no AI), so every line traces to a dataprint finding.
-function summaryCard(b) {
+// Named ccBriefCard, not summaryCard: shared.js already declares a global summaryCard, and the clash stopped this whole
+// script loading (All clients stuck on its skeleton; found by the shell test in panels.test.js, 14 Dec 2026).
+function ccBriefCard(b) {
   const s = b.since;
   let lead, items;
   if (!s.first && b.newSerious) {
@@ -93,7 +96,7 @@ function feedCard(b, list = b.feed.slice(0, 8), title = 'What changed') {
   return `<div class="card"><h3>${title} <span class="sub cc-h-note">latest real changes, routine churn left out</span></h3>${rows || '<p class="sub" style="margin:0">No real changes in the cached Change pulse data.</p>'}
     <p class="sub cc-more">From each client’s last pull. The values that changed are on that client’s Change pulse page.</p></div>`;
 }
-// The heatmap: short words in each cell (CRIT, HIGH, MED, OK, NOT COVERED, CAN’T READ), dashed when stale.
+// The mock-up's heatmap: short words in each cell (CRIT, HIGH, MED, OK, NOT COVERED, CAN’T READ), dashed when stale.
 function cellWord(c) {
   if (c.state === 'act') return c.critical ? `CRIT ${c.critical}` : `HIGH ${c.high || c.count}`;
   if (c.state === 'review') return `MED ${c.count}`;
@@ -127,7 +130,7 @@ function heatCard(b) {
 function today(b) {
   $('panelTitle').textContent = greeting();
   $('panelIntro').textContent = `${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${b.since.first ? 'first visit on this computer' : `since your last visit (${fmtWhen(b.since.baselineAt)})`} · ${plural(known(), 'client')}`;
-  return statusBar(b) + insightCards(b) + todayKpis(b) + `<div class="cc-g21">${summaryCard(b)}${dueCard(b)}</div><div class="cc-g21">${fixFirstCard(b)}${feedCard(b)}</div>` + heatCard(b);
+  return statusBar(b) + insightCards(b) + todayKpis(b) + `<div class="cc-g21">${ccBriefCard(b)}${dueCard(b)}</div><div class="cc-g21">${fixFirstCard(b)}${feedCard(b)}</div>` + heatCard(b);
 }
 
 // ---------- Risk Queue ----------
@@ -464,7 +467,7 @@ function paintCcNav() {
 // ---------- Fetch all clients ----------
 // Refresh all for every client in Liongard's list, one client at a time, in the main process. Progress arrives as
 // events, so a page opened mid-run (another All clients view) picks it up; the board is read again when it ends.
-const FETCH_PAGE = { identity: 'Identity', coverage: 'Stack coverage', email: 'Email', network: 'Network', inspectors: 'Inspector health', changes: 'Change pulse', licences: 'Licences', lifecycle: 'Lifecycle', ai: 'AI usage', cyber: 'Cyber security', compliance: 'Compliance', actions: 'Action plan', overview: 'Overview', wallboard: 'Wallboard', lookup: 'Lookup', stack: 'Customer stack', register: 'Function register' };
+const FETCH_PAGE = { identity: 'Identity', coverage: 'Stack coverage', email: 'Email', network: 'Network', inspectors: 'Inspector health', changes: 'Change pulse', licences: 'Licences', lifecycle: 'Lifecycle', ai: 'AI usage', cyber: 'Cyber security', compliance: 'Compliance at a glance', actions: 'Action plan', overview: 'Overview', wallboard: 'Wallboard', lookup: 'Lookup', stack: 'Customer stack', register: 'Function register' };
 const mins = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'under a minute' : m < 90 ? `about ${m} minute${m === 1 ? '' : 's'}` : `about ${Math.round(m / 6) / 10} hours`; };
 // Buttons and the Stop control. Stop is reset only when a run starts, never by a progress event.
 function fetchBusy(on) {

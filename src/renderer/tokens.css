@@ -11,7 +11,7 @@
 :root[data-theme="dark"]{color-scheme:dark}
 
 :root{
-  /* ---------- Primitives: the Command Centre palette (navy chrome, blue actions), app-wide ---------- */
+  /* ---------- Primitives: the Command Centre palette (navy chrome, blue actions), app-wide since 27 Nov 2026 ---------- */
   --navy-900:#0B1F3A;   /* top bar */
   --slate-600:#132B4F;  /* side menu */
   --blue-600:#2457C5;   /* actions and links (AA on white) */
@@ -31,19 +31,37 @@
   --text-muted:    light-dark(#5B6B82, #93A3BA);
   --line-soft:     light-dark(#E1E7EF, #22314A);  /* rules inside a card */
   --line-frame:    light-dark(#D5DDE8, #2A3B57);  /* the visible frame round a card */
-  --shadow-lift:   0 1px 2px light-dark(rgba(14,27,46,.06), rgba(0,0,0,.4)), 0 4px 16px light-dark(rgba(14,27,46,.05), transparent);
+  /* Calm workbench: cards are flat, a 1px --line-frame and no shadow. Only popovers lift. */
+  --shadow-lift:   none;
   --shadow-pop:    0 10px 30px light-dark(rgba(5,44,72,.22), rgba(0,0,0,.5));
 
   /* ---------- Semantic: chrome ---------- */
   --chrome-bar:    var(--navy-900);                         /* same in both themes, like Liongard */
-  --chrome-menu:   light-dark(var(--slate-600), #0D1B31);   /* dark: menu sits darker than the content */
-  --chrome-menu-on:var(--navy-900);
+  /* one menu colour for Ops and Compliance reports, #132B4F in both themes, with a 1px
+     edge in dark (the menu is 1.10:1 on the page). Was #0D1B31 in dark on Ops pages only. */
+  --chrome-menu:   var(--slate-600);
+  /* Side menu text and fills (Ops #sideNav and Reports .app-nav share these). White focus ring: blue is 2.18:1 here. */
+  --chrome-menu-ink:    rgba(255,255,255,.78);             /* secondary lines in the menu (client environment, notes) */
+  --chrome-menu-muted:  rgba(255,255,255,.75);             /* group headings */
+  --chrome-menu-hover:  rgba(255,255,255,.08);
+  --chrome-menu-active: rgba(255,255,255,.12);             /* the current page, with the gold bar */
+  --chrome-menu-line:   rgba(255,255,255,.14);             /* rules inside the menu */
+  --chrome-menu-edge:   light-dark(transparent, var(--line-frame));
+  --chrome-focus:       #ffffff;
+  --chrome-ink:         #ffffff;                           /* menu items and headings on a navy chrome surface */
+  --chrome-ink-soft:    rgba(255,255,255,.92);             /* body text on a navy chrome surface (Reports About hero) */
 
   /* ---------- Semantic: actions ---------- */
   --action:        light-dark(var(--blue-600), #7EA6FF);
   --action-hover:  light-dark(var(--blue-700), #A3C0FF);
   --action-tint:   light-dark(var(--blue-100), #14234A);
   --on-action:     light-dark(#ffffff, #0B1F3A);            /* text on a filled blue button */
+  /* Filled buttons (Ops .btn, Reports .app-btn--primary, pressed toggles). --action is a light blue in dark mode (links,
+     outlines, focus), which made filled buttons look disabled; fills use a saturated blue with white text in both
+     themes (5.4:1 dark). M12 V1: one primary button for the whole app. */
+  --action-fill:       light-dark(var(--blue-600), #2F63D6);
+  --action-fill-hover: light-dark(var(--blue-700), #2655BE);
+  --on-action-fill:    #ffffff;
   --link:          light-dark(var(--blue-600), #7EA6FF);   /* blue-700 passes on the grey page too (6.17) */
   --focus:         var(--action);
   --line-input:    light-dark(var(--grey-500), #6b86a3);    /* input and select borders (≥3:1 on card and sunken) */
@@ -74,7 +92,7 @@
   --sev-blind-tint:light-dark(#f6e4de, #3a1a26);
   /* Neutral data series for charts (volume, spend, "later" dates): blue-slate, never amber. */
   --data:          light-dark(#5b84b1, #7fa6d1);
-  /* Command Centre theme, app-wide:
+  /* Command Centre theme, app-wide since 27 Nov 2026:
      High is orange, gold is the accent (menu headings, active item, feature cards), never a severity. */
   --sev-high:      light-dark(#A84A08, #FF9A52);   /* 5.1:1 on its light tint (AA) */
   --sev-high-tint: light-dark(#FFEFE2, #3A2210);
@@ -89,14 +107,25 @@
   --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
 
   /* ---------- Component sizes ---------- */
-  --bar-h:56px;          /* top bar */
+  --bar-h:52px;          /* top bar: 52px navy with a 2px gold rule (shell.css) */
   --nav-w:232px;         /* side menu */
-  --nav-w-collapsed:58px;
-  --radius-card:12px;
-  --radius-control:4px;
+  --nav-w-collapsed:58px; /* the rail, Ops and Reports */
+  /* M12 V2: one side menu. Ops #sideNav and Reports .app-nav both size their rows from these. */
+  --nav-pad:8px 8px 10px;     /* inside the menu */
+  --nav-fs:var(--fs-13);      /* item text */
+  --nav-row-pad:6px 10px;     /* one item: about 29px tall, so a client's pages and Settings fit an 844px window */
+  --nav-row-gap:10px;         /* icon to label */
+  --nav-ic:18px;              /* item icons */
+  --nav-radius:6px;
+  --nav-h-fs:var(--fs-12);    /* group headings */
+  --nav-h-pad:9px 10px 4px;
+  --radius-card:10px;    /* cards: flat, 1px frame */
+  --radius-control:6px;  /* buttons, fields, chips' square cousins */
   --gap-grid:12px;       /* between tiles in a strip or grid */
   --kpi-min-w:155px;
-  --kpi-num:var(--fs-kpi); /* KPI number (32px; 40px in present mode) */
+  --kpi-num:var(--fs-kpi); /* KPI number (28px; 40px in present mode) */
+  --content-max:1240px;  /* the page frame: every page's content shares one width and left edge */
+  --content-pad:32px;
   --pt-min-w:240px;
   --pt-min-h:96px;       /* exposure tile */
   --nwcard-h:270px;      /* network device card */
@@ -119,20 +148,28 @@
 
 /* ---------- 2026 redesign ---------- */
 :root{
-  /* Type scale: every font size maps onto one of these. Lato ships 400/700/900 only. */
-  --fs-xs:11px; --fs-sm:12.5px; --fs-body:14px; --fs-lead:16px; --fs-h3:16px; --fs-h1:24px; --fs-kpi:32px;
-  --row-pad:8px;                         /* table rows: comfortable; body.compact makes them 5px */
+  /* Type scale: six steps and one size for numbers, nothing else.
+     12 meta · 13 tables and secondary text · 14 body · 16 section heading · 20 verdict / card title · 26 page title · 28 KPI.
+     No raw font-size in the CSS or the views: lints for it. */
+  --fs-12:12px; --fs-13:13px; --fs-14:14px; --fs-16:16px; --fs-20:20px; --fs-26:26px; --fs-28:28px;
+  /* The only sizes off the scale, each for one job: glyphs inside fixed-size marks (ticks, agent icons, legend squares;
+     never reading text), dense print-only tables (landscape PDFs), and the wallboard/kiosk screen read from across a room. */
+  --fs-micro:10px; --fs-print:10.5px; --fs-wall:40px;
+  /* Role names (older code uses these): they all point at the scale. */
+  --fs-mark:var(--fs-12); --fs-xs:var(--fs-12); --fs-sm:var(--fs-13); --fs-body:var(--fs-14); --fs-lead:var(--fs-16); --fs-h3:var(--fs-16);
+  --fs-title:var(--fs-20); --fs-h1:var(--fs-26); --fs-kpi:var(--fs-28);
+  --row-pad:8px;                         /* table rows: comfortable; body.compact makes them 5px (S3) */
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px;
   /* One risk scale: Critical solid red, High red tint, Medium amber, Low grey. Never blue. */
   --risk-high-tint:light-dark(#FFEFE2, #3A2210);
   --on-sev-solid:  light-dark(#ffffff, #1b0a05);          /* text on a solid severity fill (light red in dark mode) */
-  --on-heat:       #ffffff;                                /* text on the fixed score-ramp cells */
+  --on-heat:       #ffffff;                                /* text on the fixed score-ramp cells (S5) */
   /* Score ramp (fixed in both themes). h1 and h5 darkened so white text passes 4.5:1. */
   --score-0:#b8321d; --score-1:#c2461a; --score-2:#e88a1a; --score-3:#d7b21c; --score-4:#8fbc4e; --score-5:#3f7a2e;
   /* Health ribbon on the navy bar, fixed in both themes: each ≥3:1 on navy. */
   --rb-act:#f0603f; --rb-review:#f3b020; --rb-ok:#86c86e; --rb-blind:#e07aa0;
-  --line-print:    light-dark(#c9ced6, var(--line-frame)); /* printed review tables */
-  --shadow-hover:  0 8px 20px light-dark(rgba(5,44,72,.12), rgba(0,0,0,.45));   /* replaces the light-only card hover */
+  --line-print:    light-dark(#c9ced6, var(--line-frame)); /* printed review tables (S5) */
+  --shadow-hover:  0 0 0 1px var(--action);              /* hover on a clickable card: a blue ring, not a lift (flat cards) */
   /* All clients heatmap: hatched = no evidence (Not covered, Not loaded); dashed amber ink = stale evidence */
   --hatch: repeating-linear-gradient(45deg, var(--sev-none-tint) 0 4px, var(--surface-card) 4px 8px);
   --cell-h: 28px;

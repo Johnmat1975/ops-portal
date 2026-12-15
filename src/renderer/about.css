@@ -1,0 +1,41 @@
+/* About the Ops Portal (about.html). Calm workbench: flat cards, type tokens only, gold only as the brand accent. */
+.page-about #aboutBody{display:flex;flex-direction:column;gap:16px;max-width:1040px}
+.ab-hero{display:flex;gap:20px;align-items:center;padding:8px 0 4px}
+.ab-hero img{border-radius:18px;flex:none}
+.ab-eyebrow{margin:0 0 2px;font-size:var(--fs-12);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.ab-hero h1{margin:0 0 6px;font-size:var(--fs-26)}
+.ab-hero h1:focus{outline:none}
+.ab-tag{margin:0;font-size:var(--fs-16);color:var(--text-muted);max-width:70ch}
+.ab-sec{gap:8px}
+.ab-sec h2{margin:0;font-size:var(--fs-20)}
+.ab-sec p{margin:0 0 8px;font-size:var(--fs-14);max-width:90ch}
+.ab-sec p.ab-last{margin-bottom:0}
+.ab-sub{color:var(--text-muted)}
+.ab-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:4px}
+.ab-tile{border:1px solid var(--line-frame);border-radius:var(--radius-card);padding:12px 14px;background:var(--surface-card)}
+.ab-tile h3{margin:8px 0 4px;font-size:var(--fs-14)}
+.ab-tile p{margin:0;font-size:var(--fs-13);color:var(--text-muted)}
+.ab-ic{display:inline-flex;width:32px;height:32px;align-items:center;justify-content:center;border-radius:8px;background:var(--action-tint);color:var(--action)}
+.ab-ic svg{width:18px;height:18px}
+.ab-steps{margin:4px 0 0;padding-left:22px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 24px;font-size:var(--fs-14)}
+.ab-steps li b{display:inline-block;margin-right:6px}
+.ab-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:4px}
+.ab-pg h3,.ab-fw h3,.ab-two h3{margin:0 0 6px;font-size:var(--fs-12);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)}
+.ab-pg ul,.ab-fw ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-13)}
+.ab-pg li b{display:block;font-weight:600}
+.ab-pg li span{color:var(--text-muted)}
+.ab-fw{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;margin-top:4px}
+.ab-two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.ab-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-14)}
+.ab-list li{padding-left:22px;position:relative}
+.ab-yes li::before{content:"✓";position:absolute;left:2px;color:var(--ok-ink);font-weight:700}
+.ab-no li::before{content:"✕";position:absolute;left:2px;color:var(--crit);font-weight:700}
+.ab-more{margin:8px 0 0}
+.ab-foot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid var(--line-frame);padding-top:14px;font-size:var(--fs-13);color:var(--text-muted)}
+.ab-foot-acts{display:flex;gap:8px;flex-wrap:wrap}
+.ab-status{margin:0;min-height:1.2em;font-size:var(--fs-13);color:var(--ok-ink)}
+.ab-status.bad{color:var(--crit)}
+.ab-pilot{margin:0;font-size:var(--fs-13);color:var(--text-muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ab-legal{margin:0;font-size:var(--fs-12);color:var(--text-muted)}
+@media (max-width:900px){.ab-two{grid-template-columns:1fr}.ab-hero{align-items:flex-start}}
+@media print{.ab-foot-acts,.ab-status{display:none}}
