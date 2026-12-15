@@ -1,0 +1,137 @@
+{
+  "note": "Unified app: Compliance Reports scores with the Ops Portal engine in src/main itself (no vendored copy). These hashes let About check the engine files are the ones this version shipped; scripts/reports/engine-hashes.js rewrites them.",
+  "source": "src/main",
+  "opsPortalVersion": "0.11.0",
+  "commit": "unified",
+  "algorithm": "sha256",
+  "files": {
+    "api.js": {
+      "source": "src/main/api.js",
+      "sha256": "4417328b9acfbe087c170e41f69d611c84ccf982d37c04033e1ab7e0e812fee2"
+    },
+    "catalog.js": {
+      "source": "src/main/catalog.js",
+      "sha256": "2ae3e117d6df575fdccf6f4970af3ea1df20d5ab20acc7c90a34320d05397bb9"
+    },
+    "compliance-rules.js": {
+      "source": "src/main/compliance-rules.js",
+      "sha256": "ff421ace28435bd9b8d282572cde6b7be798f93877445f63547d051bfd3e2ad9"
+    },
+    "frameworks/ce.json": {
+      "source": "src/main/frameworks/ce.json",
+      "sha256": "a3f3f4e8d0568b301ccab96965aeb0823ab7b75a31766d1d58459fe34417ca20"
+    },
+    "frameworks/cis-ig1.json": {
+      "source": "src/main/frameworks/cis-ig1.json",
+      "sha256": "01a5c12f1ae424d4ed8de0d36affb806e719f5a5df9965f92685731dc38ee08f"
+    },
+    "frameworks/cmmc-l1.json": {
+      "source": "src/main/frameworks/cmmc-l1.json",
+      "sha256": "1e0c84337fa7a2cb8e3a81880aa77ccda05992e539754c652c115cad97ef1961"
+    },
+    "frameworks/csf.json": {
+      "source": "src/main/frameworks/csf.json",
+      "sha256": "54948a7bf3181dbacad80b820a95f8db207791c316ed0da412112f7f1c167579"
+    },
+    "frameworks/dora.json": {
+      "source": "src/main/frameworks/dora.json",
+      "sha256": "adad0f4fc1c98e6242ea49ba9d68e1067fbd91f2cd19ce602be7213db9efa7d8"
+    },
+    "frameworks/e8.json": {
+      "source": "src/main/frameworks/e8.json",
+      "sha256": "e080eafb6f238050d684732de12805fd7f8ae0189713ce1cda88752e0b8fd4cd"
+    },
+    "frameworks/hipaa.json": {
+      "source": "src/main/frameworks/hipaa.json",
+      "sha256": "af2ad5806b1e9871ba987d8d2fd30f03871f76ac0e7a3f72077597604ceebf37"
+    },
+    "frameworks/ins.json": {
+      "source": "src/main/frameworks/ins.json",
+      "sha256": "a7b8afee0e3e2a64626926500f078662942587fdd8aa9b295edaa70972beab60"
+    },
+    "frameworks/iso.json": {
+      "source": "src/main/frameworks/iso.json",
+      "sha256": "923047fa0e98f1d72b34c679f37d919a2dcfd155f5da18531ab4f4cba37a61e7"
+    },
+    "frameworks/nis2.json": {
+      "source": "src/main/frameworks/nis2.json",
+      "sha256": "440e4d283b70c14281cfc111fcf1f829b6a0569d3edc7c9af4f0da441b7e1539"
+    },
+    "frameworks/pci.json": {
+      "source": "src/main/frameworks/pci.json",
+      "sha256": "92cd63d2eb489eb4c333a4f55bbc45c891d3e609241a9d8a6ef87393f4b8c097"
+    },
+    "frameworks/popia.json": {
+      "source": "src/main/frameworks/popia.json",
+      "sha256": "1672270c47d64ffcc14a5cdf6a9191959e7007d0d6ad92c69586481d99e56ea6"
+    },
+    "frameworks/soc2.json": {
+      "source": "src/main/frameworks/soc2.json",
+      "sha256": "1033b0be32901207bea37240f8fdfddfdab0388ccb75421f2b060b5ca3e978f3"
+    },
+    "metric-signals.js": {
+      "source": "src/main/metric-signals.js",
+      "sha256": "e09c3ffaace1fa6ff97f9fd42fb400760bdca026b3f9fc0523af405d7dbdbb49"
+    },
+    "panels/compliance.js": {
+      "source": "src/main/panels/compliance.js",
+      "sha256": "8c103f28ce209b0740bf9f840978660e682fb231c12a9e2f9f4ed4b5437e7716"
+    },
+    "panels/coverage.js": {
+      "source": "src/main/panels/coverage.js",
+      "sha256": "2811eebe5ccc567a520235a9a16bd5bcfcb17a2cefe4001c5172bd51c325725a"
+    },
+    "panels/email.js": {
+      "source": "src/main/panels/email.js",
+      "sha256": "eeb889182e3978ac87a33f4cce7159235ac319081947461acc2ef5e0bbae5054"
+    },
+    "panels/identity.js": {
+      "source": "src/main/panels/identity.js",
+      "sha256": "9d7ba112c71a78d947eccd1f27c874a762bc958051bbe57e05d5f4c3104dc6e1"
+    },
+    "panels/inspectors.js": {
+      "source": "src/main/panels/inspectors.js",
+      "sha256": "bcb3d09a83d1e6910edee1de5f4f12fd0a4783c2cbb3aa44433909c16f0b6ffb"
+    },
+    "panels/licences-people.js": {
+      "source": "src/main/panels/licences-people.js",
+      "sha256": "2395225250bd0cccfc540395292b4aed2ee4636233f0f6d315f829cea8191123"
+    },
+    "panels/licences-queries.js": {
+      "source": "src/main/panels/licences-queries.js",
+      "sha256": "f71d9297177b37351e07daf0139614eeb3f686b6e608f45d8189fb70e01c9ba6"
+    },
+    "panels/licences-rules.js": {
+      "source": "src/main/panels/licences-rules.js",
+      "sha256": "bd9fcc998804757a51246dc19ab8cc5772e7263c1d0d390b4866faa5880d2b4b"
+    },
+    "panels/licences-seats.js": {
+      "source": "src/main/panels/licences-seats.js",
+      "sha256": "df67f048eabfff18f7fcc7b0ca7f3d265ebfd790067a105c080c86b01e09f28e"
+    },
+    "panels/licences.js": {
+      "source": "src/main/panels/licences.js",
+      "sha256": "8d469dbb230fe38ec560290de3c1dc2dcdf1ecf5a59b8020edc6bdf25e7fcd5a"
+    },
+    "panels/network.js": {
+      "source": "src/main/panels/network.js",
+      "sha256": "db288dc50776c6be0cac08b43d0a26dde79c006d897529780e38b18ee2a13daa"
+    },
+    "panels/user-devices.js": {
+      "source": "src/main/panels/user-devices.js",
+      "sha256": "6adf29c9ae395898eb8464f19d62e607dd8f715c57e1b846055fcdfe23f6b49c"
+    },
+    "seat-catalog.json": {
+      "source": "src/main/seat-catalog.json",
+      "sha256": "a9bceb7b8494aa5d40f680dbf2a87af40054bddf54211a6ae11c18130fd76709"
+    },
+    "stack-catalog.js": {
+      "source": "src/main/stack-catalog.js",
+      "sha256": "d3d42f4bfcfdc0e997b981735249588b7df46f8d6e069601d3ba44ef1ccc12d8"
+    },
+    "stack.js": {
+      "source": "src/main/stack.js",
+      "sha256": "c28444f8e21a46aebdaff6a14b5e6b7a6f23050916c6c0640d305c44e4524d4d"
+    }
+  }
+}
