@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- CSP from the Ops Portal (index.html:6), tightened: nothing loads from the network, no plugins, no <base>, no form posts.
+     style-src keeps 'unsafe-inline' and img-src/font-src allow data: because the report preview is an
+     <iframe sandbox srcdoc>, which inherits this policy and carries inline CSS, data: images and data: fonts. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Compliance reports · Liongard Ops Portal</title>
+<!-- Load order: the app-wide tokens and fonts, the
+     shared shell (top bar, side menu: ../shell.css) and the Ops page header and command bar (../liongard-theme.css), then
+     this section's own tokens and screens. -->
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="../fonts.css">
+<link rel="stylesheet" href="liongard-theme.css">
+<link rel="stylesheet" href="../liongard-theme.css">
+<link rel="stylesheet" href="../shell.css">
+<!-- Wave 3: the Ops page template (page frame with no white panel, status band .sb-*), so this page and the Ops pages
+     share one look; this section's own rules come after it. -->
+<link rel="stylesheet" href="../page.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="app-skip" href="#main">Skip to content</a>
+<!-- Wave 2c: the Ops Portal's own top bar and side menu (../shell.js draws both; "Compliance reports" is lit under
+     QBR & commercial). The client chip opens this section's client picker; the search field opens a jump list. With no
+     key (body.is-firstrun) the chip reads "Not connected" and every screen but Connect is locked (AC-01). -->
+<header class="hero" data-shell="bar" data-shell-base="../"></header>
+<main id="main" tabindex="-1">
+  <!-- The Ops page anatomy: header (breadcrumb, h1, lead, actions on the right), then the underline tab row (the section
+       tabs Overview · Drafts · Report history · Drift · Brand or, in New report, the five steps) and the content, sitting
+       on the page with no white panel. -->
+  <div id="view" class="app-view">
+    <div data-shell="head" id="pageHead" class="app-headslot"></div>
+    <div class="app-banners" id="banners"></div>
+    <section class="panel app-panel" id="panel">
+      <div class="app-tabslot" id="tabs"></div>
+      <div class="pb app-pb" id="viewBody"></div>
+    </section>
+  </div>
+</main>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+<!-- Shared vocabulary and the shell first, then one file per screen. WP12 (builder) and WP13 (history, brand) add
+     their screen scripts after these and register 'builder', 'history', 'brand'; until then the shell shows a
+     "later build" placeholder for those three. -->
+<script src="../shell.js"></script><!-- Wave 2c: the shared Ops shell (defines window.Shell only) -->
+<script src="status.js"></script>
+<script src="shell.js"></script>
+<script src="guide.js"></script><!-- 3 Dec: Getting started card and screen help -->
+<script src="lang-picker.js"></script><!-- must-fix language-picker: the one report-language control -->
+<script src="connect.js"></script>
+<script src="home.js"></script>
+<script src="client.js"></script>
+<script src="profile.js"></script>
+<script src="frameworks.js"></script>
+<script src="collect.js"></script>
+<script src="settings.js"></script>
+<script src="about.js"></script><!-- 4 Dec: About the app (also opened from the app menu) -->
+<!-- WP12: the report builder (S6) and Issue and export (S7). dialogs → outline → editor → preview → screen → issue. -->
+<script src="builder/dialogs.js"></script>
+<script src="builder/outline.js"></script>
+<script src="builder/editor.js"></script>
+<script src="builder/preview.js"></script>
+<script src="builder/screen.js"></script>
+<script src="builder/issue.js"></script>
+<script src="builder/exclusions.js"></script><!-- L22: accounts excluded from MFA counts -->
+<!-- WP13: Report history (S8: history, version, compare) and Brand (S9). After the builder: history reuses its exports. -->
+<script src="history.js"></script>
+<script src="drift.js"></script><!-- 3 Dec: drift report (what changed since the last report) -->
+<script src="brand.js"></script>
+</body>
+</html>

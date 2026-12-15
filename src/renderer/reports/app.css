@@ -1,0 +1,595 @@
+/* Screen styles for S0-S5 and S10 (WP11). Every class starts app- (UI §2: app- for the shell, rpt- for the report,
+   so report CSS in the preview iframe never collides with these). Colours only from tokens.css; no raw colours here. Status colours mean status only, and every chip carries a word. */
+
+/* ---------- Page frame: the Ops page anatomy, docs/reviews/
+   2026-12-14-dashboard/ui-ux-compliance-reports.md. The top bar and the side menu are the Ops shell's own (../shell.css);
+   the content sits on the page with no white panel around it, as on Ops pages (../page.css "Page frame", loaded before
+   this file, flattens section.panel and #panel>.pb); here: the page frame (the same width and left edge as every Ops
+   page: portal.css main), the Ops page header (../liongard-theme.css .page-head, adjusted for the reports' buttons),
+   the section tabs and the wizard's steps as the Ops underline tab row (page.css "Tabs"), and the wizard's sticky
+   action bar. ---------- */
+main{flex:1 0 auto;outline:none;width:100%;max-width:var(--content-max);margin:0 auto;padding:24px var(--content-pad) 48px}
+.app-view{display:flex;flex-direction:column;gap:24px;min-width:0}
+.app-headslot:empty,.app-banners:empty,.app-tabslot:empty{display:none}
+.app-tabslot{position:sticky;top:0;z-index:20;background:var(--surface-page)}   /* the tab row stays in view as the page scrolls, as on Ops pages */
+.app-banners{display:grid;gap:8px}
+main>.shell-powered{max-width:none;margin:0;padding:20px 0 0}
+@media (max-width:520px){main{padding-inline:16px}}
+/* No panel: the content sits on the page (page.css flattens it). The body is a size container, so the builder's
+   columns follow the room it really has (the menu takes some), not the window. */
+.app-panel{background:none;border:0;border-radius:0;min-width:0}
+.app-pb{padding:0;container-type:inline-size;container-name:view;min-width:0}
+.app-pb>:first-child{margin-top:0}
+/* Ops page header: the reports' buttons sit at the Ops size (34px, 13px label, 0 14px). */
+.app-head .page-acts{margin-top:0}
+.app-head .page-acts .app-btn{min-height:34px;padding:0 14px;font-size:var(--fs-13)}
+.app-head .page-acts .app-btn .app-ic{width:15px;height:15px}
+.app-head .page-acts .status-line{font-size:var(--fs-sm);color:var(--text-muted);max-width:46ch}
+.app-head .page-acts .status-line:empty{display:none}
+.app-head h1{outline:none}
+.app-headlead{margin:0;color:var(--text-muted);font-size:var(--fs-body);max-width:90ch}
+.app-howlink{font-weight:400;min-height:0;display:inline}
+.app-help{margin:10px 0 0;max-width:820px;padding:12px 16px;border:1px solid var(--line-frame);border-radius:var(--radius-card);background:var(--surface-card)}
+/* Section tabs and the wizard's steps: the Ops underline tab row (page.css #panelBody .ptabs/.ptab, same values). */
+.app-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 20px;padding:0;background:var(--surface-page);border-bottom:1px solid var(--line-frame)}
+.app-tab{font:700 var(--fs-14)/1.2 var(--f-app);white-space:nowrap;padding:10px 12px 9px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--text-muted);cursor:pointer;position:relative;top:1px;display:inline-flex;align-items:center;gap:6px}
+.app-tab:hover{color:var(--text);background:none}
+.app-tab[aria-current="page"]{color:var(--text);background:none;box-shadow:none;border-bottom-color:var(--action)}
+.app-tab:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:-2px}
+.app-tab-n{min-width:20px;padding:0 6px;border-radius:999px;font:700 var(--fs-12)/1.5 var(--f-app);text-align:center;background:var(--surface-sunken);color:var(--text)}
+@media (max-width:640px){.app-tabslot{position:static}}
+/* "This client / All clients" on Drafts and Report history: an in-page filter (UX9). */
+.app-filterbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+/* The wizard's action bar (UX7): the step's Back / summary / Continue row sticks to the foot of the window, on the page
+   colour with a hairline above (no panel to sit in). */
+.app-actions.app-wizbar{position:sticky;bottom:0;z-index:15;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:20px 0 0;padding:12px 0;background:var(--surface-page);border-top:1px solid var(--line-frame)}
+.app-wizbar-sum{flex:1 1 220px;margin:0;text-align:center;color:var(--text-muted);font-size:var(--fs-sm)}
+.app-wizbar>.app-btn:last-child{margin-left:auto}
+@media (max-width:620px){.app-wizbar-sum{order:-1;flex-basis:100%;text-align:left}}
+/* Overview: the status band: the Ops band's pill + verdict line (shared.js statusBand markup, page.css
+   .sb-*). The Ops chip and its tones (portal.css .chip, .c-*), which this page doesn't load. */
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:6px;font:700 var(--fs-12)/1.6 var(--f-app);white-space:nowrap}
+.c-ok{background:var(--sev-ok-tint);color:var(--sev-ok-ink)}
+.c-warn{background:var(--sev-warn-tint);color:var(--sev-warn-ink)}
+.c-gold{background:var(--action-tint);color:var(--action-hover)}
+.c-nc{background:var(--sev-none-tint);color:var(--text-muted);border:1px dashed var(--sev-none);padding:1px 8px}
+.app-inshort-t{display:contents}   /* the verdict and the rest sit in the band row as on Ops pages */
+#inShort .sb-rest{white-space:normal}   /* the evidence and drift line wraps: it is the page's one summary */
+/* Search: the jump list uses the Ops command bar's look (../liongard-theme.css .cmdk). */
+.app-jump li.opt{cursor:pointer}
+
+/* ---------- U4: filled primaries use --action-fill (a saturated blue with white text in both themes); --action stays
+   for links, outlines and focus. Overrides liongard-theme.css (loaded first). ---------- */
+.app-btn--primary{background:var(--action-fill);color:var(--on-action-fill)}
+.app-btn--primary:not(:disabled):hover{background:var(--action-fill-hover)}
+.app-step-n{background:var(--action-fill);color:var(--on-action-fill)}
+/* Theme switch, pressed option (a11y #5): a white chip with a navy icon on the bar; a filled chip in Settings. */
+.app-theme-b[aria-pressed="true"]{background:var(--action-fill);color:var(--on-action-fill)}
+
+h1[tabindex="-1"]:focus{outline:none}
+h1[tabindex="-1"]:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:4px}
+.app-sub{font:700 var(--fs-lead)/1.3 var(--f-app);margin:24px 0 8px}
+.app-count{font-weight:400;color:var(--text-muted)}
+.app-hint{margin:6px 0;color:var(--text-muted);font-size:var(--fs-13)}
+.app-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.app-actions--end{justify-content:flex-end;border-top:1px solid var(--line-soft);padding-top:16px;margin-top:20px}
+.app-card{background:var(--surface-card);border:1px solid var(--line-frame);border-radius:var(--radius-card);box-shadow:var(--shadow-lift);padding:18px 20px;margin:0 0 16px}
+.app-card>h2{font:700 var(--fs-lead)/1.3 var(--f-app);margin:0 0 8px}
+.app-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font:700 var(--fs-xs)/1.6 var(--f-app);background:var(--action-tint);color:var(--action);vertical-align:2px}
+
+/* ---------- Status line, loading, empty ---------- */
+.app-status{margin:10px 0 0;min-height:1.4em;font-size:var(--fs-13)}
+.app-status:empty{min-height:0;margin:0}
+.app-status.is-error{color:var(--sev-crit-ink);font-weight:700}
+.app-loading{display:flex;align-items:center;gap:10px;padding:24px 4px;color:var(--text-muted)}
+.app-spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--action-tint);border-top-color:var(--action);animation:app-spin 0.9s linear infinite}
+@keyframes app-spin{to{transform:rotate(360deg)}}
+.app-empty{padding:28px;text-align:center;background:var(--surface-card);border:1px dashed var(--line-frame);border-radius:var(--radius-card)}
+.app-empty h2{margin:0 0 6px;font:700 var(--fs-lead)/1.3 var(--f-app)}
+.app-empty .app-btn{margin-top:10px}
+
+/* ---------- Banners: icon + title + text + actions. Kind is in the words and icon too, not colour alone. ---------- */
+.app-banner{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:0 0 12px;border-radius:8px;border:1px solid var(--line-frame);border-left-width:4px;background:var(--surface-card)}
+.app-banner p{margin:0 0 4px}
+.app-banner p:last-child{margin-bottom:0}
+.app-banner-t{font-weight:700}
+.app-banner-b{min-width:0;flex:1}
+.app-banner-b .app-actions{margin-top:8px}
+.app-banner-ic{margin-top:2px}
+.app-banner--info{border-left-color:var(--action)} .app-banner--info .app-banner-ic{color:var(--action)}
+.app-banner--ok{border-left-color:var(--sev-ok)} .app-banner--ok .app-banner-ic{color:var(--sev-ok-ink)}
+.app-banner--warn{border-left-color:var(--sev-warn);background:var(--sev-warn-tint)} .app-banner--warn .app-banner-ic{color:var(--sev-warn-ink)}
+.app-banner--error{border-left-color:var(--sev-crit);background:var(--sev-crit-tint)} .app-banner--error .app-banner-ic{color:var(--sev-crit-ink)}
+.app-banner--warn,.app-banner--error{color:var(--text)}
+.app-list{margin:6px 0 0;padding-left:20px}
+
+/* ---------- Status chips: glyph + word, the colour is a third cue only ---------- */
+.app-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font:700 var(--fs-12)/1.6 var(--f-app);letter-spacing:.02em;white-space:nowrap;border:1px solid transparent}
+.app-chip-g{font-size:var(--fs-12);line-height:1}
+.app-chip--ok{background:var(--sev-ok-tint);color:var(--sev-ok-ink);border-color:var(--sev-ok)}
+.app-chip--part{background:var(--sev-warn-tint);color:var(--sev-warn-ink);border-color:var(--sev-warn)}
+.app-chip--fail{background:var(--sev-crit-tint);color:var(--sev-crit-ink);border-color:var(--sev-crit)}
+.app-chip--risk{background:var(--surface-card);color:var(--sev-crit-ink);border:2px solid var(--sev-crit)}
+.app-chip--attest{background:var(--surface-card);color:var(--action);border:1px dotted var(--action)}   /* blue, never green */
+.app-chip--none{background:var(--sev-none-tint);color:var(--sev-none-ink);border:1px dashed var(--sev-none)}
+
+/* ---------- Wizard steps (Client → Profile → Frameworks → Evidence → Build): the Ops underline tab row ----------
+   Numbered tabs: done (green tick colour, a button back), current (the underlined tab), to do (muted). */
+.app-steps ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px}
+.app-steps li{display:flex;align-items:stretch;font:700 var(--fs-14)/1.2 var(--f-app);color:var(--text-muted);position:relative;top:1px;border-bottom:2px solid transparent}
+.app-steps-l{display:inline-flex;align-items:center;gap:8px;padding:8px 12px 7px;min-height:38px}
+.app-steps-n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 var(--fs-12)/1 var(--f-app);border:1.5px solid var(--line-input);color:var(--text-muted)}
+.app-steps .is-current{color:var(--text);border-bottom-color:var(--action)}
+.app-steps .is-current .app-steps-n{background:var(--action-fill);border-color:var(--action-fill);color:var(--on-action-fill)}
+.app-steps-todo{margin-left:6px;font-size:var(--fs-12);font-weight:400;color:var(--text-muted)}
+.app-steps .is-done .app-steps-n{background:var(--sev-ok-tint);border-color:var(--sev-ok);color:var(--sev-ok-ink)}
+.app-steps-b{all:unset;cursor:pointer;display:inline-flex;align-items:center;color:var(--link)}
+.app-steps-b:hover{color:var(--text)}
+.app-steps-b:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:-2px}
+
+/* ---------- Forms ---------- */
+label{font-weight:700;font-size:var(--fs-13)}
+/* Not the shell's bar search or the jump list (they have their own look: ../shell.css, ../liongard-theme.css .cmdk). */
+input:not([type=checkbox]):not([type=radio]):not(.hero *):not(.cmdk *),select,textarea{font:var(--fs-14)/1.4 var(--f-app);color:var(--text);background:var(--surface-card);border:1px solid var(--line-input);border-radius:var(--radius-control);padding:7px 10px;min-height:var(--input-h)}
+textarea{width:100%;resize:vertical}
+input[aria-invalid=true]{border-color:var(--sev-crit);box-shadow:0 0 0 1px var(--sev-crit)}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;margin:0;accent-color:var(--action);flex:none}
+.app-fields{display:flex;flex-direction:column;gap:8px}
+.app-fields label,.app-field>label{display:block;margin-bottom:4px}
+.app-field{margin:10px 0}
+.app-inline{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.app-inline>label{margin:0}
+.app-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.app-grid2 input{width:100%}
+@media (max-width:620px){.app-grid2{grid-template-columns:1fr}}
+.app-search{width:100%;max-width:520px;font-size:var(--fs-16)!important}
+.app-search--sm{max-width:320px;font-size:var(--fs-14)!important}
+fieldset{margin:0;padding:0;border:0;min-width:0}
+.app-qs{display:block}
+.app-q{background:var(--surface-card);border:1px solid var(--line-frame);border-radius:var(--radius-card);padding:14px 18px 12px;margin:0 0 12px}
+.app-q>legend{float:left;width:100%;padding:0;margin:0 0 10px;font:700 var(--fs-16)/1.3 var(--f-app)}
+.app-q>legend+*{clear:left}
+.app-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 14px}
+.app-opts--row{display:flex;flex-wrap:wrap;gap:6px 18px}
+.app-opts--scroll{max-height:240px;overflow:auto;padding:6px;border:1px solid var(--line-soft);border-radius:var(--radius-control);background:var(--surface-sunken)}
+.app-opt{display:flex;align-items:center;gap:8px;min-height:28px}
+.app-opt label{font-weight:400;font-size:var(--fs-14);cursor:pointer}
+.app-opt--unsure{margin-bottom:8px}
+.app-opt--unsure label{font-weight:700}
+.app-check{display:flex;gap:8px;align-items:center}
+.app-intro{padding:16px 18px;margin:0 0 16px;border-radius:var(--radius-card);background:var(--action-tint);border:1px solid var(--line-frame)}
+.app-intro h2{margin:0 0 4px;font:700 var(--fs-lead)/1.3 var(--f-app)}
+.app-intro p{margin:0}
+.app-errors{padding:12px 16px;margin:0 0 14px;border:2px solid var(--sev-crit);border-radius:8px;background:var(--sev-crit-tint);outline:none}
+/* B3 (a11y #8): the summary takes focus after a failed Continue, so it shows a ring like everything else. */
+.app-errors:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.app-errors h2{margin:0 0 6px;font:700 var(--fs-16)/1.3 var(--f-app)}
+.app-errors ul{margin:0;padding-left:20px}
+.app-errors .app-link{color:var(--sev-crit-ink)}
+
+/* ---------- Rows (drafts) ---------- */
+.app-rows{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.app-row{display:flex;align-items:center;gap:14px;padding:12px 16px;background:var(--surface-card);border:1px solid var(--line-frame);border-radius:10px}
+.app-row-main{flex:1;min-width:0}
+.app-row-t{margin:0;font-weight:700}
+.app-row-m{margin:2px 0 0;color:var(--text-muted);font-size:var(--fs-13)}
+.app-choice{padding:16px 18px;margin:0 0 16px;border:2px solid var(--action);border-radius:var(--radius-card);background:var(--surface-card)}
+.app-choice h2{margin:0 0 4px;font:700 var(--fs-lead)/1.3 var(--f-app);outline:none}
+
+/* ---------- Client picker ---------- */
+.app-pick-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.app-pick-b{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;flex-direction:column;gap:2px;min-height:48px;padding:10px 14px;background:var(--surface-card);border:1px solid var(--line-frame);border-radius:10px}
+.app-pick-b:hover{border-color:var(--action);background:var(--surface-sunken)}
+.app-pick-b:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:2px}
+.app-pick-b.is-current{border-left:4px solid var(--action)}
+.app-pick-n{font-weight:700}
+.app-pick-m{font-size:var(--fs-13);color:var(--text-muted)}
+
+/* ---------- Frameworks ---------- */
+.app-tier{margin:0 0 8px}
+.app-fws{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.app-fw{padding:14px 18px;background:var(--surface-card);border:1px solid var(--line-frame);border-radius:var(--radius-card)}
+.app-fw:has(input[type=checkbox]:checked){border-color:var(--action);box-shadow:inset 4px 0 0 var(--action)}
+.app-fw.is-off{background:var(--surface-sunken);border-style:dashed}
+.app-fw-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.app-fw-n{font:700 var(--fs-16)/1.3 var(--f-app);cursor:pointer}
+.app-fw.is-off .app-fw-n{cursor:default}
+.app-fw-v{margin-left:auto;font:400 var(--fs-12) var(--f-mono);color:var(--text-muted)}
+.app-fw p{margin:6px 0 0}
+.app-fw-why,.app-fw-confirm{font-size:var(--fs-14)}
+.app-fw-cov{font-size:var(--fs-13);color:var(--text-muted)}
+.app-fw-due{font-size:var(--fs-13);color:var(--sev-warn-ink);font-weight:700}
+.app-fw .app-banner{margin:8px 0 0}
+.app-fw-prim{margin-top:8px}
+.app-fw-reason{margin-top:10px}
+.app-fw-both{font-weight:700}
+.app-tier--notApplicable .app-fw:not(:has(input:checked)){background:var(--surface-sunken)}
+
+/* ---------- Collect evidence ---------- */
+.app-collect progress{width:100%;height:10px;accent-color:var(--action);margin-top:6px}
+.app-parts{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.app-part{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface-sunken)}
+.app-part-l{flex:1;min-width:200px;font-weight:700}
+.app-part-e{flex-basis:100%;margin:0;color:var(--sev-crit-ink);font-size:var(--fs-13)}
+/* B2: the reason beside a "Couldn't read (403)" chip in the Evidence by area table. */
+.app-secret{display:flex;gap:6px;align-items:stretch}
+.app-secret input{flex:1 1 auto;min-width:0}
+.app-reveal{flex:none;min-width:64px}
+.app-cov-e{color:var(--sev-crit-ink);font-size:var(--fs-13)}
+.app-paused:empty{display:none}
+.app-paused{margin-top:10px}
+.app-details{margin-top:12px}
+.app-details summary{cursor:pointer;font-weight:700;min-height:24px}
+.app-legend{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:10px 0 0;align-items:center}
+.app-legend dd{margin:0;font-size:var(--fs-13);color:var(--text-muted)}
+
+/* ---------- Tables ---------- */
+.app-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:var(--fs-14)}
+.app-table caption{text-align:left;font-weight:700;padding:0 0 6px}
+.app-table th,.app-table td{padding:var(--row-pad) 10px;border-bottom:1px solid var(--line-soft);text-align:left;vertical-align:middle}
+.app-table thead th{background:var(--surface-sunken);font-size:var(--fs-13);color:var(--text-muted)}
+.app-table tbody th{font-weight:700}
+.app-num{text-align:right!important;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+/* ---------- Settings ---------- */
+.app-kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
+.app-kv dt{color:var(--text-muted);font-size:var(--fs-13)}
+.app-kv dd{margin:0}
+
+/* ---------- Dialog (native <dialog>; showModal traps focus, Esc closes) ---------- */
+.app-dialog{max-width:520px;width:calc(100vw - 32px);padding:22px 24px;border:1px solid var(--line-frame);border-radius:var(--radius-card);background:var(--surface-card);color:var(--text);box-shadow:var(--shadow-pop)}
+.app-dialog::backdrop{background:rgba(5,20,35,.5)}
+.app-dialog h2{margin:0 0 10px;font:700 var(--fs-16)/1.3 var(--f-app)}
+.app-dialog-b p{margin:0 0 8px}
+.app-dialog-a{justify-content:flex-end;margin-top:18px}
+
+/* ===================================================================================================================
+   Report builder S6 and Issue and export S7 (WP12). app-bld- prefix. Tokens only; the preview paper is always light.
+   Three panes on wide windows: outline | editor | preview. Below 1280px the preview becomes a toggle (spec S6).
+   Each pane scrolls on its own under the sticky bar; nothing sticky sits inside a pane, so focus is never hidden
+   (WCAG 2.4.11). Every control here is at least 24×24px (WCAG 2.5.8, AC-26).
+   =================================================================================================================== */
+/* The builder uses the whole width beside the menu (whatever the user's collapse choice: UX8), not the 1240px frame. */
+body.is-builder main{max-width:none;padding:16px 24px 24px}
+body.is-builder .app-pb{padding:16px}
+.app-bld{display:grid;grid-template-columns:minmax(260px,300px) minmax(380px,1fr) minmax(420px,1fr);gap:12px;align-items:start}
+.app-bld-pane{position:sticky;top:calc(var(--bar-h) + 8px);max-height:calc(100vh - var(--bar-h) - 16px);overflow:auto;background:var(--surface-card);border:1px solid var(--line-frame);border-radius:var(--radius-card);padding:12px 14px 16px;scroll-padding-top:12px}
+.app-bld-pane-t{font:700 var(--fs-lead)/1.3 var(--f-app);margin:0 0 8px;outline:none}
+.app-bld-pane-t:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:3px}
+.app-bld-sub{font:700 var(--fs-13)/1.3 var(--f-app);text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);margin:14px 0 6px}
+.app-bld-pvtoggle{display:none}
+/* §2.6: columns follow the content width (the view is a size container), not the window: 3 at ≥ 1100px, 2 from 700. */
+@container view (max-width:1099px){
+  .app-bld{grid-template-columns:minmax(240px,280px) minmax(0,1fr)}
+  .app-bld-pvtoggle{display:inline-flex}
+  .app-bld-preview{display:none}
+  .app-bld.is-pv-open .app-bld-preview{display:block;grid-column:1/-1;position:static;max-height:none}
+}
+@container view (max-width:699px){.app-bld{grid-template-columns:1fr}.app-bld-pane{position:static;max-height:none}}
+
+/* Toolbar: the save line ("Draft · saved 10:44") is plain text; the live region announces once per save. */
+.app-bld-status{margin:0;font-size:var(--fs-13);color:var(--text-muted);min-height:24px;display:flex;align-items:center}
+.app-bld-status.is-error{color:var(--sev-crit-ink);font-weight:700}
+.app-bld-hasw{border-color:var(--sev-warn)!important;color:var(--sev-warn-ink)!important;background:var(--sev-warn-tint)!important}
+.app-bld-note:empty{display:none}
+.app-bld-banners:empty{display:none}
+
+/* ---------- Outline: sections ---------- */
+.app-bld-secs{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.app-bld-sec{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 4px 4px 0;border-radius:8px}
+.app-bld-sec.is-current{background:var(--action-tint)}
+.app-bld-sec.is-off .app-bld-sec-t{color:var(--text-muted)}
+.app-bld-sec-b{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 0;min-width:0;min-height:32px;display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;font-weight:700;font-size:var(--fs-13)}
+.app-bld-sec-b:hover{background:var(--surface-sunken)}
+.app-bld-sec-b:focus-visible,.app-bld-ctl:focus-visible,.app-bld-mv-b:focus-visible,.app-bld-flt:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:1px}
+.app-bld-sec-b[aria-current="true"]{box-shadow:inset 3px 0 0 var(--action)}
+.app-bld-sec-c{display:flex;align-items:center;gap:6px;margin-left:auto}
+.app-bld-sw{display:inline-flex;align-items:center;gap:6px;min-height:24px}
+.app-bld-sw input{width:20px;height:20px}
+.app-bld-hint{flex:1 0 100%;padding:0 8px 2px;font-size:var(--fs-sm);color:var(--text-muted)}
+.app-bld-lock{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-sm);color:var(--text-muted)}
+.app-bld-lock .app-ic{width:14px;height:14px}
+.app-bld-off{font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;color:var(--text-muted)}
+.app-bld-mv{display:inline-flex;gap:2px}
+.app-bld-mv-b{all:unset;box-sizing:border-box;cursor:pointer;width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--line-input);border-radius:var(--radius-control);background:var(--surface-card);color:var(--text);font-weight:700}
+.app-bld-mv-b:hover:not(:disabled){border-color:var(--action);background:var(--action-tint)}
+.app-bld-mv-b:disabled{cursor:default;opacity:.45}
+.app-bld-badge{display:inline-block;padding:0 7px;border-radius:999px;font:700 var(--fs-xs)/1.7 var(--f-app);background:var(--action-tint);color:var(--action);white-space:nowrap}
+
+/* ---------- Outline: filters and controls ---------- */
+.app-bld-filters{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}
+.app-bld-flt{all:unset;box-sizing:border-box;cursor:pointer;min-height:28px;display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid var(--line-input);border-radius:999px;font-size:var(--fs-13);font-weight:700;background:var(--surface-card);color:var(--text)}
+.app-bld-flt[aria-pressed="true"]{background:var(--action-fill);border-color:var(--action-fill);color:var(--on-action-fill)}
+.app-bld-flt:disabled{cursor:default;opacity:.5}
+.app-bld-flt-n{font:400 var(--fs-12) var(--f-mono)}
+.app-bld-fw-t{font:700 var(--fs-13)/1.3 var(--f-app);margin:12px 0 4px}
+.app-bld-ctls{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.app-bld-ctl{all:unset;box-sizing:border-box;cursor:pointer;width:100%;min-height:36px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 8px;padding:5px 8px;border-radius:6px;font-size:var(--fs-13)}
+.app-bld-ctl:hover{background:var(--surface-sunken)}
+.app-bld-ctl.is-current{background:var(--action-tint);box-shadow:inset 3px 0 0 var(--action)}
+.app-bld-ctl-id{font-weight:700;white-space:nowrap}
+.app-bld-ctl-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-bld-ctl-m{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.app-bld-ctl-m .app-chip{font-size:var(--fs-12);padding:0 7px}
+.app-bld-empty{padding:12px;color:var(--text-muted);text-align:center;border:1px dashed var(--line-frame);border-radius:8px}
+
+/* ---------- Editor ---------- */
+.app-bld-ed-h{margin:0 0 10px}
+.app-bld-ed-t{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--fs-16)}
+.app-bld-box-t{display:flex;align-items:center;gap:6px;font:700 var(--fs-14)/1.3 var(--f-app);margin:0 0 8px}
+.app-bld-box-t .app-ic{width:15px;height:15px;color:var(--text-muted)}
+.app-bld-locked{padding:12px 14px;margin:0 0 14px;border:1px solid var(--line-frame);border-left:4px solid var(--sev-none);border-radius:8px;background:var(--surface-sunken)}
+.app-bld-mspbox{padding:12px 14px;margin:0 0 14px;border:1px solid var(--line-frame);border-left:4px solid var(--action);border-radius:8px;background:var(--surface-card)}
+.app-bld-kv{grid-template-columns:minmax(110px,max-content) 1fr;align-items:start}
+.app-bld-kv dd{font-size:var(--fs-14)}
+.app-bld-checks-t th[scope=row]{font-weight:700}
+.app-bld-ev{display:block;font-weight:400;font-size:var(--fs-13);color:var(--text-muted)}
+.app-bld-pre{white-space:pre-wrap;font-size:var(--fs-13)}
+.app-bld-cards{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+.app-bld-card{padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface-sunken)}
+.app-bld-card h4{margin:0 0 2px;font:700 var(--fs-14)/1.3 var(--f-app)}
+.app-bld-rows{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.app-bld-rowi{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 0;border-bottom:1px solid var(--line-soft)}
+.app-bld-rowi-t{flex:1 1 240px;min-width:0}
+.app-bld-linked h4{margin:12px 0 4px;font:700 var(--fs-13)/1.3 var(--f-app)}
+.app-bld-editor textarea{min-height:120px}
+
+/* Linter warnings beside the text: an icon, the message in words, and Acknowledge. */
+.app-bld-warns{outline:none}
+.app-bld-warns:empty{display:none}
+.app-bld-wlist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.app-bld-w{display:flex;gap:8px;padding:8px 10px;border:1px solid var(--sev-warn);border-left-width:4px;border-radius:8px;background:var(--sev-warn-tint);color:var(--text)}
+.app-bld-w.is-acked{border-color:var(--line-frame);background:var(--surface-sunken)}
+.app-bld-w-ic{margin-top:2px;color:var(--sev-warn-ink)}
+.app-bld-w.is-acked .app-bld-w-ic{color:var(--sev-ok-ink)}
+.app-bld-w-b{flex:1;min-width:0}
+.app-bld-w-m{margin:0 0 4px;font-size:var(--fs-13)}
+.app-bld-w .app-btn{min-height:30px;padding:4px 12px;font-size:var(--fs-13)}
+
+/* ---------- Preview: paper on the desk, always light ---------- */
+.app-bld-pv-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.app-bld-pv-s{margin:0 0 8px}
+.app-bld-paper{color-scheme:light;background:var(--surface-sunken);border:1px solid var(--line-frame);border-radius:8px;overflow:hidden}
+.app-bld-frame{display:block;width:100%;height:calc(100vh - var(--bar-h) - 120px);min-height:480px;border:0;background:var(--surface-card)}
+.app-bld.is-pv-open .app-bld-frame{height:80vh}
+
+/* ---------- Dialog forms ---------- */
+.app-bld-dialog{max-width:640px;max-height:calc(100vh - 32px);overflow:auto}
+.app-bld-form .app-field{margin:12px 0}
+.app-bld-form input:not([type=checkbox]):not([type=radio]),.app-bld-form select{width:100%}
+.app-bld-fs{margin:12px 0;outline:none}
+.app-bld-fs>legend,.app-bld-legend{font:700 var(--fs-13)/1.3 var(--f-app);padding:0;margin:0 0 6px}
+.app-bld-checks{display:grid;gap:4px;max-height:200px;overflow:auto;padding:6px;border:1px solid var(--line-soft);border-radius:var(--radius-control);background:var(--surface-sunken)}
+.app-bld-req{font-weight:400;color:var(--text-muted)}
+.app-bld-ferr{margin:4px 0 0;color:var(--sev-crit-ink);font-weight:700;font-size:var(--fs-13)}
+.app-bld-form [aria-invalid=true]{border-color:var(--sev-crit)}
+
+/* ---------- S7 pre-flight ---------- */
+.app-bld-pf{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+.app-bld-pf-i{padding:10px 12px;border:1px solid var(--line-frame);border-left-width:4px;border-radius:8px}
+.app-bld-pf-i.is-block{border-left-color:var(--sev-crit);background:var(--sev-crit-tint)}
+.app-bld-pf-i.is-warn{border-left-color:var(--sev-warn);background:var(--sev-warn-tint)}
+.app-bld-pf-m{margin:0}
+.app-bld-pf-k{font-weight:700}
+.app-bld-pf-items{margin:6px 0 0;padding-left:20px;display:grid;gap:2px}
+.app-bld-pf-items li{font-size:var(--fs-13)}
+.app-bld-fix{margin-left:8px}
+
+/* ---------- WP13: Report history (S8) and Brand (S9). Colours from tokens only; the brand swatches take their colours
+   from main's brand slot at run time (they show the report paper, which is always light). ---------- */
+.app-hist{list-style:none;margin:0;padding:0}
+.app-hist-card>h2{margin-bottom:2px}
+.app-hist-state{margin:6px 0}
+.app-tag--draft{background:var(--surface-sunken);color:var(--text-muted)}
+.app-hist .app-tag{margin-left:0}
+.app-hist-vers{margin-top:10px}
+.app-hist-run{margin-top:12px;padding:12px 14px;border:1px solid var(--line-frame);border-radius:10px;background:var(--surface-sunken)}
+.app-hist-run progress{width:100%;max-width:420px}
+.app-hist-note:empty{display:none}
+.app-hist-note{margin-top:10px}
+.app-hist-frame{display:block;width:100%;height:80vh;min-height:480px;border:0;background:var(--surface-card)}
+.app-hist-jump ul{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 16px;padding:0}
+.app-hist-bucket h2:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:4px}
+.app-block{display:block;font-weight:400}
+.app-mono{font-family:var(--f-mono);font-size:var(--fs-13);word-break:break-all}
+.app-br-issues:empty{display:none}
+.app-br-issues{margin-bottom:16px}
+.app-br-plate{display:flex;align-items:center;justify-content:flex-start;min-height:72px;padding:12px 16px;border:1px dashed var(--line-input);border-radius:10px;color-scheme:light;background:var(--grey-50)}
+.app-br-plate--empty{color:var(--text-muted)}
+.app-br-plate--empty span{color:var(--grey-600)}
+.app-br-img{display:block;max-height:72px;max-width:min(320px,100%);height:auto;width:auto}
+.app-br-note:empty{display:none}
+.app-br-note{margin-top:10px}
+.app-br-alt{margin-top:12px;border-top:1px solid var(--line-soft);padding-top:8px}
+.app-br-alt input[type=text]{width:min(520px,100%)}
+#brName,#brPrepName,#brPrepRole{width:min(520px,100%)}
+#brColor{width:12ch;font-family:var(--f-mono)}
+#brColorPick{width:44px;height:32px;padding:0;border:1px solid var(--line-input);border-radius:var(--radius-control);background:none}
+#brDisc{width:100%;max-width:80ch}
+.app-br-live{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0 4px;color-scheme:light}
+@media (max-width:760px){.app-br-live{grid-template-columns:1fr}}
+.app-br-cover{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:120px;padding:16px;border-radius:8px;border:1px solid var(--line-frame)}
+.app-br-eyebrow{font:700 var(--fs-12)/1.3 var(--f-app);letter-spacing:.06em;text-transform:uppercase}
+.app-br-title{font:700 var(--fs-16)/1.25 var(--f-app)}
+.app-br-paper{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:8px;border:1px solid var(--line-frame);color:var(--grey-800)}
+.app-br-head{font:700 var(--fs-16)/1.3 var(--f-app);padding-bottom:4px;align-self:flex-start}
+.app-br-th{font:700 var(--fs-13)/1.3 var(--f-app);padding:6px 8px;border-radius:4px}
+.app-br-fixed{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.app-br-fixed-t{font-size:var(--fs-13);color:var(--grey-600);width:100%}
+.app-br-sw{display:inline-block;min-width:44px;padding:2px 8px;border:1px solid var(--line-frame);border-radius:4px;font:700 var(--fs-16)/1.4 var(--f-app);text-align:center}
+.app-br-msgs{margin:8px 0 0}
+.app-hint.is-error{color:var(--sev-crit-ink);font-weight:700}
+
+/* ---------- Screen fixes. Colours from tokens.css only. ---------- */
+/* Scope switch: This client / All clients (a pair of pressed-state buttons). */
+/* The scope switch is the Ops segmented control (app.css .seg, the UTC / Local switch): square corners, a hairline
+   between options, the pressed one filled. */
+.app-seg{display:inline-flex;border:1px solid var(--line-input);border-radius:var(--radius-control);overflow:hidden;background:var(--surface-card)}
+.app-seg-b{all:unset;box-sizing:border-box;cursor:pointer;min-height:32px;padding:6px 12px;font:400 var(--fs-13)/1.4 var(--f-app);color:var(--text)}
+.app-seg-b+.app-seg-b{border-left:1px solid var(--line-input)}
+.app-seg-b:hover{background:var(--surface-sunken)}
+.app-seg-b[aria-pressed="true"]{background:var(--action-fill);color:var(--on-action-fill);font-weight:700}
+.app-seg-b:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:-2px}
+/* Drafts / history table: the title button opens the row; its hit area stretches over the whole row. */
+.app-dt-wrap{background:var(--surface-card);border:1px solid var(--line-frame);border-radius:var(--radius-card);overflow:visible}
+.app-dt{margin:0}
+.app-dt thead th{white-space:nowrap}
+.app-dt thead th:first-child{border-top-left-radius:var(--radius-card)}
+.app-dt thead th:last-child{border-top-right-radius:var(--radius-card)}
+.app-dt tbody tr:last-child>*{border-bottom:0}
+.app-dt-row{position:relative}
+.app-dt-row:hover{background:var(--surface-sunken)}
+.app-dt-t{font-weight:700;min-width:200px}
+.app-dt-open{all:unset;box-sizing:border-box;cursor:pointer;color:var(--text);font-weight:700}
+.app-dt-open::after{content:"";position:absolute;inset:0}
+.app-dt-row:hover .app-dt-open{color:var(--action);text-decoration:underline}
+.app-dt-open:focus-visible{outline:none}
+.app-dt-row:has(.app-dt-open:focus-visible){box-shadow:inset 0 0 0 var(--focus-w) var(--focus)}
+.app-dt-fw{max-width:260px}
+.app-dt td,.app-dt th{white-space:normal}
+.app-dt-act{width:44px;text-align:right}
+.app-more{position:relative;z-index:2;display:inline-block}
+.app-more-b{all:unset;box-sizing:border-box;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:var(--radius-control);border:1px solid transparent;color:var(--text);font:700 var(--fs-16)/1 var(--f-app)}
+.app-more-b:hover,.app-more-b[aria-expanded="true"]{border-color:var(--line-input);background:var(--surface-card)}
+.app-more-b:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:1px}
+.app-more-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:180px;padding:6px;background:var(--surface-card);border:1px solid var(--line-frame);border-radius:10px;box-shadow:var(--shadow-pop);text-align:left}
+.app-more-i{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:8px 10px;border-radius:6px;font:400 var(--fs-14)/1.4 var(--f-app);color:var(--text)}
+.app-more-i:hover{background:var(--surface-sunken)}
+.app-more-i:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:-2px}
+.app-more-i.is-danger{color:var(--sev-crit-ink)}
+.app-dt .app-tag{margin-left:0;white-space:nowrap}
+.app-dialog input[type=text]{width:100%;box-sizing:border-box}
+.app-tag--todo{background:var(--sev-warn-tint);color:var(--sev-warn-ink)}
+/* A quiet button: secondary actions in a busy toolbar (Delete draft…). */
+.app-btn--quiet{background:transparent;color:var(--text-muted);border-color:transparent}
+.app-btn--quiet:not(:disabled):hover{color:var(--sev-crit-ink);border-color:var(--sev-crit);background:var(--sev-crit-tint)}
+/* U10: a required section is one lock icon with a tooltip. */
+.app-bld-req{width:24px;height:24px;justify-content:center;cursor:help}
+.app-bld-req .app-ic{width:15px;height:15px}
+/* U5: the loading layer over the print preview until the frame has loaded. */
+.app-bld-paper{position:relative}
+.app-bld-pv-veil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--surface-sunken);color:var(--text-muted);font-weight:700}
+.app-bld-pv-veil[hidden]{display:none}
+.app-dt .app-num{font-family:var(--f-app)}
+.app-dt .app-tag{font-size:var(--fs-sm)}
+.app-more:has(.app-more-b[aria-expanded="true"]){z-index:30}
+/* Home: the hero, then the three remaining cards share the row (Settings moved to the nav, UI review Q2). */
+@container view (min-width:600px){.app-launcher{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Must-fix language-picker (lang-picker.js): one report-language row, shown on Profile, Frameworks, the builder header
+   and Issue and export. Colours from tokens.css only, so light and dark both work. */
+.app-lang{margin:12px 0;padding:10px 14px;border:1px solid var(--line-soft);border-radius:var(--radius-card);background:var(--surface-sunken);color:var(--text)}
+.app-lang-line{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 4px}
+.app-lang-k{font-weight:700}
+.app-lang-v{overflow-wrap:anywhere}
+.app-lang-change{min-height:24px;min-width:24px}
+.app-lang-hint{margin:4px 0 0}
+.app-lang-box{margin-top:8px}
+.app-lang-box .app-field{margin:4px 0}
+.app-lang-sel{max-width:100%}
+.app-lang-sec{margin:18px 0}
+.app-card .app-lang{margin:4px 0 0}
+
+/* Must-fix one-report-per-framework: the report layout choice (Frameworks step, Builder cover, Issue) and the preview's
+   framework switcher. Tokens only, so both themes work. */
+.app-layout{margin:12px 0;padding:10px 14px;border:1px solid var(--line-soft);border-radius:var(--radius-card);background:var(--surface-sunken);color:var(--text)}
+.app-layout legend{font-weight:700;padding:0 4px}
+.app-layout .app-opt{margin:4px 0}
+.app-bld-pv-fw{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+.app-bld-pv-fw[hidden]{display:none}
+.app-bld-pv-fw-b{min-height:32px;padding:4px 12px}
+.app-bld-pv-fw-b[aria-pressed="true"]{background:var(--action-fill);border-color:var(--action-fill);color:var(--on-action-fill)}
+/* Drift report (drift.js) */
+.app-drift-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}
+.app-drift-kpi{border:1px solid var(--line-frame);border-radius:var(--radius-card);padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-13);color:var(--text-muted)}
+.app-drift-n{font:800 var(--fs-26)/1 var(--f-app);color:var(--text)}
+.app-drift-kpi--bad .app-drift-n{color:var(--sev-crit-ink)}
+.app-drift-kpi--good .app-drift-n{color:var(--sev-ok-ink)}
+.app-drift-line{margin:0 0 4px}
+.app-drift-progress{width:100%}
+
+/* ---------- Getting started card and screen help (guide.js, 3 Dec 2026) ---------- */
+.app-gs{margin-top:20px}   /* a flat card like every other */
+.app-gs:not(.is-open) .app-gs-step:not(.is-next),.app-gs:not(.is-open) .app-gs-later{display:none}
+.app-gs:not(.is-open) .app-gs-step.is-next{border-top:0}
+.app-gs-foot{margin-top:10px}
+.app-gs-after{font-size:var(--fs-13);color:var(--text-muted);white-space:nowrap}
+.app-gs-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.app-gs-head h2{font:700 var(--fs-lead)/1.3 var(--f-app);margin:0 0 4px}
+.app-gs-bar{height:6px;border-radius:3px;background:var(--surface-sunken);border:1px solid var(--line-soft);margin:10px 0 14px;overflow:hidden}
+.app-gs-bar>span{display:block;height:100%;background:var(--action-fill)}
+.app-gs-steps{list-style:none;margin:0;padding:0}
+.app-gs-step{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line-soft)}
+.app-gs-step:first-child{border-top:0}
+.app-gs-mark{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 var(--fs-13)/1 var(--f-app);border:1.5px solid var(--line-input);color:var(--text-muted)}
+.app-gs-mark svg{width:15px;height:15px}
+.app-gs-step.is-done .app-gs-mark{background:var(--ok-tint);border-color:var(--ok);color:var(--ok-ink)}
+.app-gs-step.is-next .app-gs-mark{border-color:var(--action);color:var(--action);background:var(--action-tint)}
+.app-gs-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.app-gs-title{font-weight:700}
+.app-gs-step.is-done .app-gs-title{color:var(--text-muted)}
+.app-gs-why{color:var(--text-muted);font-size:var(--fs-13)}
+.app-gs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.app-gs-later{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft)}
+.app-gs-later h3{font:700 var(--fs-14)/1.3 var(--f-app);margin:0 0 6px}
+.app-gs-later ul{margin:0;padding-inline-start:18px}
+.app-gs-later li{margin:0 0 6px;color:var(--text)}
+.app-gs-small{padding:3px 10px;min-height:0;font-size:var(--fs-13)}
+.app-help-b{padding:0}
+.app-help-b p{margin:0 0 6px}
+.app-help-b ul{margin:0;padding-inline-start:18px}
+.app-help-b li{margin:0 0 4px;color:var(--text-muted)}
+
+/* ---------- Your input: controls outside Liongard's view (builder, 4 Dec 2026) ---------- */
+.app-bld-yi{display:inline-flex;align-items:center;gap:4px;font:700 var(--fs-12)/1.5 var(--f-app);color:var(--action);border:1px solid var(--action);background:var(--action-tint);border-radius:999px;padding:0 8px;white-space:nowrap}
+.app-bld-yi--done{color:var(--ok-ink);border-color:var(--ok);background:var(--ok-tint)}
+.app-bld-yi-panel{padding:14px 16px;margin:0 0 14px;border:1px solid var(--action);border-left:6px solid var(--action);border-radius:8px;background:var(--action-tint)}
+.app-bld-yi-panel.is-done{border-color:var(--ok);border-left-color:var(--ok);background:var(--ok-tint)}
+.app-bld-yi-panel .app-bld-box-t{font-size:var(--fs-16)}
+.app-bld-yi-ic{font-size:var(--fs-14)}
+.app-bld-yi-sub{margin:0 0 10px;color:var(--text-muted);font-size:var(--fs-13)}
+.app-bld-yi-panel .app-kv{margin:0 0 12px}
+.app-bld-yi-rec{margin:0 0 8px;padding:8px 12px;border-radius:6px;background:var(--surface-card);border:1px solid var(--line-soft);font-size:var(--fs-13)}
+.app-bld-yi-panel .app-muted{color:var(--text-muted);font-weight:400}
+.app-bld-yiprog{display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-13);color:var(--text-muted);padding:4px 12px;border:1px solid var(--line-frame);border-radius:999px;background:var(--surface-card);white-space:nowrap}
+.app-bld-yiprog b{color:var(--text)}
+.app-bld-yiprog-m{width:90px;height:6px;border-radius:3px;background:var(--surface-sunken);border:1px solid var(--line-soft);overflow:hidden}
+.app-bld-yiprog-m>span{display:block;height:100%;background:var(--action-fill)}
+.app-bld-yiprog.is-done .app-bld-yiprog-m>span{background:var(--ok)}
+
+/* ---------- About the app ----------
+   The hero is navy in both themes (like the top bar), so its text is white. */
+.app-ab-hero{display:flex;gap:24px;align-items:center;flex-wrap:wrap;padding:28px;border-radius:var(--radius-card);background:var(--chrome-bar);color:var(--chrome-ink);margin:0 0 16px;border:1px solid var(--chrome-menu-edge)}
+.app-ab-hero img{width:96px;height:96px;border-radius:22px;flex:none;box-shadow:var(--shadow-pop)}
+.app-ab-hero-b{flex:1 1 380px;min-width:0}
+.app-ab-eyebrow{font:700 var(--fs-12)/1 var(--f-app);letter-spacing:.1em;text-transform:uppercase;color:var(--chrome-menu-ink);margin:0 0 8px}
+.app-ab-hero h1{font:700 var(--fs-28)/1.2 var(--f-app);margin:0 0 8px;color:var(--chrome-ink)}
+.app-ab-hero :focus-visible{outline-color:var(--chrome-focus)}
+.app-ab-tag{font-size:var(--fs-16);line-height:1.45;margin:0;color:var(--chrome-ink-soft);max-width:56ch}
+.app-ab-h2{font:700 var(--fs-20)/1.3 var(--f-app);margin:0 0 6px}
+.app-ab-h3{font:700 var(--fs-16)/1.3 var(--f-app);margin:0 0 6px}
+.app-ab-sub{margin:0 0 14px;color:var(--text-muted);font-size:var(--fs-14)}
+.app-ab-last{margin-bottom:0}
+.app-ab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.app-ab-tile{padding:14px 16px;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface-sunken)}
+.app-ab-tile h3{font:700 var(--fs-16)/1.3 var(--f-app);margin:0 0 4px}
+.app-ab-tile p{margin:0;font-size:var(--fs-13);color:var(--text-muted)}
+.app-ab-ic svg{width:17px;height:17px}
+.app-ab-ic{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--action-tint);color:var(--action);font-weight:700;margin:0 0 8px}
+.app-ab-steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;counter-reset:abs}
+.app-ab-steps li{counter-increment:abs;position:relative;padding:38px 12px 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface-card);font-size:var(--fs-13);color:var(--text-muted)}
+.app-ab-steps li::before{content:counter(abs);position:absolute;top:10px;left:12px;width:22px;height:22px;border-radius:50%;background:var(--action-fill);color:var(--on-action-fill);font:700 var(--fs-12)/22px var(--f-app);text-align:center}
+.app-ab-steps b{display:block;color:var(--text);font-size:var(--fs-14);margin:0 0 2px}
+.app-ab-fw{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.app-ab-fw h3{font:700 var(--fs-12)/1 var(--f-app);letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);margin:0 0 8px}
+.app-ab-fw ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.app-ab-fw li{font-size:var(--fs-13);padding:3px 10px;border-radius:999px;border:1px solid var(--line-input);background:var(--surface-card)}
+.app-ab-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.app-ab-list{margin:0;padding:0;list-style:none}
+.app-ab-list li{padding:7px 0 7px 28px;position:relative;font-size:var(--fs-14);border-bottom:1px solid var(--line-soft)}
+.app-ab-list li:last-child{border-bottom:0}
+.app-ab-list li::before{position:absolute;left:2px;top:7px;font-weight:700}
+.app-ab-yes li::before{content:"✓";color:var(--ok-ink)}
+.app-ab-no li::before{content:"✕";color:var(--text-muted)}
+.app-ab-foot{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding:14px 18px;border:1px solid var(--line-frame);border-radius:var(--radius-card);background:var(--surface-card);font-size:var(--fs-13);color:var(--text-muted)}
+.app-ab-foot-acts{display:flex;flex-wrap:wrap;gap:8px}
+.app-ab-legal{font-size:var(--fs-13);color:var(--text-muted);margin:12px 4px 0}

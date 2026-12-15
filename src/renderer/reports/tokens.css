@@ -1,0 +1,6 @@
+/* Compliance reports: additions to the app-wide design tokens only.
+   reports/index.html loads ../tokens.css first, then this file. Never redefine a token from ../tokens.css here: that is how the
+   two copies drifted apart (dark menu #0D1B31 vs #132B4F, pale vs saturated primary buttons, a 58px vs 64px rail).
+   Add a token here only when nothing outside the Compliance reports section uses it. */
+:root{
+}
