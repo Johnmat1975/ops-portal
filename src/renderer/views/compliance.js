@@ -1,6 +1,11 @@
 // Compliance at a glance view: the client's profile and in-scope frameworks, a posture score with its trend, the checks
 // behind every score (with where the evidence came from and what the MSP marked), policy questions Liongard can't
-// answer, and two reports: the evidence pack per framework and a quarterly review for the client.
+// answer, and Record evidence: every control of one framework, where the MSP records its own evidence, an attestation
+// or an accepted risk (compliance:mark). This page builds no client report: Compliance reports is
+// the one place to build one, so the header's primary action and the Frameworks section link there. Export keeps the
+// page's own internal PDFs (executive summary, full technical report), the HTML page and the CSV per table.
+// Compliance reports, New report for the client this page is on (the client is the Ops Portal's pinned one).
+const CP_REPORT_HREF = 'reports/index.html?screen=client&purpose=new';
 window.VIEWS.compliance = {
   title: 'Compliance at a glance',
   kpiItems: {
@@ -11,10 +16,6 @@ window.VIEWS.compliance = {
     'Checks failing': m => m.checks.filter(x => x.status === 'fail').map(x => ({ t: x.name, d: `${x.evidence}${Object.keys(x.refs || {}).filter(k => (x.refs[k] || []).length).length ? ` · cited by ${Object.keys(x.refs).filter(k => (x.refs[k] || []).length).length} frameworks` : ''}`, page: x.page, q: '', sev: x.mark && x.mark.state === 'exception' ? 'warn' : 'bad' })),
   },
   intro: 'Technical-control evidence from Liongard, mapped to the frameworks that apply to this client. It covers the technical controls Liongard can see, over the assets that reported. Policies, people and process are answered on this page or by an assessor.',
-  exports: [
-    { label: 'PDF: evidence pack for the selected framework', mode: 'review', title: 'Compliance evidence pack', kicker: 'Control-by-control evidence' },
-    { label: 'PDF: quarterly security review for the client', run: async () => { document.body.classList.add('print-qbr'); try { await exportPdf('review', 'Quarterly security review', 'Security review'); } finally { document.body.classList.remove('print-qbr'); } } },
-  ],
   render(m) {
     const col = v => v == null ? 'var(--none)' : v >= 80 ? 'var(--ok)' : v >= 50 ? 'var(--warn)' : 'var(--crit)';
     const col10 = v => col(v == null ? null : v * 10);
@@ -24,6 +25,11 @@ window.VIEWS.compliance = {
     const shortOf = k => k === 'INS' ? 'Insurance' : (m.frameworks.find(f => f.key === k) || {}).short || k;
     const inScope = m.frameworks.filter(f => f.scope !== 'out'), outScope = m.frameworks.filter(f => f.scope === 'out');
     const opt = (list, v) => `<option value="">Choose…</option>` + list.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
+    // one client profile. With the Compliance reports store in use (m.profileStore 'reports'), the answers are edited on
+    // its Profile screen and this card only shows them; the target and the + / × framework changes stay on this page.
+    const viaReports = m.profileStore === 'reports', isSet = !!(m.profile && !m.profile.fromDefaults);
+    const editHref = 'reports/index.html?screen=profile&from=compliance';
+    const notOnPage = (m.profile && m.profile.notOnPage) || [];
     const profileLine = m.profile ? [p.industry, p.region, p.cards && 'takes card payments', p.insurance && 'has cyber insurance', p.iso && 'ISO 27001', p.fci && 'US federal contracts', p.soc2 && 'SOC 2', `target ${m.target}`].filter(Boolean).join(' · ') : 'Not set: every framework is shown';
     // Trend chart: posture over the saved snapshots (last 24).
     const H = m.history.filter(h => h.posture != null).slice(-24);
@@ -57,33 +63,37 @@ window.VIEWS.compliance = {
     // Area strip: each area across the saved snapshots (the last 12).
     const SH = m.history.filter(h => h.areas).slice(-12);
     const strip = SH.length < 2 ? '<p class="sub">This fills in as data pulls are saved: one column per pull.</p>'
-      : `<div class="tw"><div class="cp-strip" style="grid-template-columns:90px repeat(${SH.length}, minmax(38px,1fr))"><div></div>${SH.map(h => `<div class="sub" style="margin:0;text-align:center;font-size:11px">${esc(fmtDate(h.at))}</div>`).join('')}
+      : `<div class="tw"><div class="cp-strip" style="grid-template-columns:90px repeat(${SH.length}, minmax(38px,1fr))"><div></div>${SH.map(h => `<div class="sub" style="margin:0;text-align:center;font-size:var(--fs-12)">${esc(fmtDate(h.at))}</div>`).join('')}
         ${m.areas.map(a => `<button type="button" class="rl" data-area="${esc(a.name)}">${esc(a.name)} ›</button>` + SH.map(h => { const v = h.areas[a.name]; return v == null ? '<div class="c na">–</div>' : `<div class="c ${heatBand(v)}" title="${esc(a.name)}, ${esc(fmtDate(h.at, true))}: ${v}">${v.toFixed(1)}</div>`; }).join('')).join('')}</div></div>`;
     const qOf = fw => m.questions.filter(q => !fw || (q.refs[fw] || []).length);
     return `
+      ${statusBand(m, { fixes: (m.gains || []).slice(0, 4).map(g => ({ t: g.name, why: g.fix || '', tab: 'fix-once-improve-many', label: 'Show' })), noFixes: 'No failing check with evidence to fix.' })}
       <section class="card cp-profile no-print${m.profile && !m.profile.fromDefaults ? '' : ' unset'}" aria-labelledby="cpProfH">
         <div class="cp-phead"><span class="cp-plabel" id="cpProfH">Client profile</span><span class="cp-req">${m.profile && !m.profile.fromDefaults ? 'Used by every tab on this page' : 'Required: not set yet'}</span> <b>${esc(profileLine)}</b></div>
-        <p class="sub" style="margin:4px 0 0">The profile decides which frameworks apply to this client, and so what every other tab shows. Keep it up to date.</p>
-        ${m.profile && !m.profile.fromDefaults ? '' : `<p class="cp-ask"><b>Which of these apply to ${esc(m.environment.Name)}?</b> Until you answer, every framework is shown and the launcher asks for the profile instead of adding failures up across frameworks.</p>`}
-        <form id="cpForm" class="cp-form">
+        <p class="sub" style="margin:4px 0 0">The profile decides which frameworks apply to this client, and so what every other tab shows. Keep it up to date.${viaReports ? ' It is the same profile Compliance reports uses: one set of answers per client.' : ''}</p>
+        ${isSet ? '' : viaReports
+          ? `<p class="cp-ask"><b>Answer a few questions about ${esc(m.environment.Name)}</b> (countries, sector, card payments, certifications…). Until you do, no framework is treated as applying: every one is shown for reference and the launcher asks for the profile.</p>`
+          : `<p class="cp-ask"><b>Which of these apply to ${esc(m.environment.Name)}?</b> Until you answer, every framework is shown and the launcher asks for the profile instead of adding failures up across frameworks.</p>`}
+        ${viaReports ? `<div class="row-actions"><a class="btn${isSet ? ' ghost' : ''}" id="cpEditProfile" href="${editHref}">${isSet ? 'Edit client profile' : 'Set client profile'}</a></div>` : ''}
+        ${viaReports && notOnPage.length ? `<p class="sub" style="margin:6px 0 0">Also chosen for this client in Compliance reports: ${notOnPage.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. This page has no card for ${notOnPage.length === 1 ? 'it' : 'them'}; ${notOnPage.length === 1 ? 'its' : 'their'} report is built in Compliance reports.</p>` : ''}
+        <form id="cpForm" class="cp-form">${viaReports ? '' : `
           <label>Industry<select name="industry">${opt(m.options.industries, p.industry)}</select></label>
           <label>Region<select name="region">${opt(m.options.regions, p.region)}</select></label>
           <label class="ck"><input type="checkbox" name="cards"${p.cards ? ' checked' : ''}> Takes card payments</label>
           <label class="ck"><input type="checkbox" name="insurance"${p.insurance ? ' checked' : ''}> Has cyber insurance</label>
           <label class="ck"><input type="checkbox" name="iso"${p.iso ? ' checked' : ''}> Holds or wants ISO 27001</label>
           <label class="ck"><input type="checkbox" name="fci"${p.fci ? ' checked' : ''}> Holds US federal contracts (CMMC Level 1)</label>
-          <label class="ck"><input type="checkbox" name="soc2"${p.soc2 ? ' checked' : ''}> Customers ask for a SOC 2 report</label>
+          <label class="ck"><input type="checkbox" name="soc2"${p.soc2 ? ' checked' : ''}> Customers ask for a SOC 2 report</label>`}
           <label>Target score (out of 10)<input type="number" name="target" min="1" max="10" step="0.5" value="${m.target}" style="width:110px"></label>
-          ${m.profile ? '<div class="row-actions"><button class="btn ghost" type="button" id="cpClear">Clear profile</button></div>' : ''}
+          ${viaReports ? (m.profile && ((p.extra || []).length || (p.hidden || []).length) ? '<div class="row-actions"><button class="btn ghost" type="button" id="cpReset">Undo frameworks added or taken out here</button></div>' : '')
+            : m.profile ? '<div class="row-actions"><button class="btn ghost" type="button" id="cpClear">Clear profile</button></div>' : ''}
         </form>
         <p class="sub cp-scope" style="margin:6px 0 0" aria-live="polite">${m.profile && !m.profile.fromDefaults
           ? `<b>Frameworks in scope:</b> ${inScope.map(f => `${esc(f.short || f.name)} <span class="cp-why">(${esc(f.why || 'added by you')})</span>`).join(' · ') || 'none yet'}. Changes apply as soon as you make them.`
-          : 'Pick the options that apply: the frameworks in scope update as soon as you change them.'}</p>
-        <p class="sub cp-brand" style="margin:8px 0 0">Branding: <b id="cpBrandName">${esc(((typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.branding) || {}).name || 'Your MSP')}</b> (<a href="settings.html#msp">change in Settings</a>). One name and logo for every report.</p>
+          : viaReports ? 'Set the client profile to choose which frameworks apply.' : 'Pick the options that apply: the frameworks in scope update as soon as you change them.'}</p>
+        <p class="sub cp-brand" style="margin:8px 0 0">Branding: <b id="cpBrandName">${esc(((typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.branding) || {}).name || 'Your MSP')}</b> (<a href="reports/index.html?screen=brand">edit report branding</a>). One name and logo for every report.</p>
       </section>
 
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
 
 
       <h3>Security posture</h3>
@@ -117,11 +127,12 @@ window.VIEWS.compliance = {
       </div>
 
       <h3>Frameworks${m.profile ? ' in scope' : ''}</h3>
-      <p class="sub no-print">Pick a framework to see only its checks, references and questions, and to export its evidence pack.</p>
+      <p class="sub no-print">Pick a framework to see only its checks, references and questions, and to record your own evidence on its controls.</p>
+      <p class="sub no-print cp-report-link"><a class="btn ghost sm" href="${CP_REPORT_HREF}">Build a client report in Compliance reports</a> Client reports (framework reports with your commentary, an evidence annex and sign-off) are built there, from this client’s Liongard evidence.</p>
       <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))" id="fwCards">${inScope.map(f => `
         <div class="card fwcard" data-fw="${f.key}" role="button" tabindex="0" style="text-align:left;cursor:pointer">
           <div class="cp-fwh"><b>${esc(f.name)}</b>${m.profile ? `<button type="button" class="cp-x no-print" data-hide="${f.key}" title="Take ${esc(f.name)} out of scope" aria-label="Take ${esc(f.name)} out of scope">×</button>` : ''}</div>
-          <span><span class="sub" style="margin:0">Liongard tests part of</span> <span style="font:700 30px/1 var(--f-display)">${f.evidenced}</span> <span class="sub" style="margin:0">of ${f.total} ${esc(f.unit)}</span></span>${f.outside ? `<span class="sub" style="margin:0">${f.outside} not tested by Liongard (outside its view)</span>` : ''}
+          <span><span class="sub" style="margin:0">Liongard tests part of</span> <span style="font:700 var(--fs-28)/1 var(--f-display)">${f.evidenced}</span> <span class="sub" style="margin:0">of ${f.total} ${esc(f.unit)}</span></span>${f.outside ? `<span class="sub" style="margin:0">${f.outside} not tested by Liongard (outside its view)</span>` : ''}
           <div class="cp-stk" aria-hidden="true">${[['pass', f.pass, 'var(--ok)'], ['part', f.part, 'var(--warn)'], ['fail', f.fail, 'var(--crit)'], ['rec', f.attested + f.recorded, 'var(--blue)'], ['todo', f.awaiting + f.expired + f.na, 'var(--line)']].map(([k, n, c]) => n ? `<i style="width:${n / f.total * 100}%;background:${c}" title="${n}"></i>` : '').join('')}</div>
           <span class="sub" style="margin:0"><b style="color:var(--ok-ink)">${f.pass} pass</b> · <b style="color:var(--warn-ink)">${f.part} in part</b> · <b style="color:var(--crit)">${f.fail} fail</b>${f.risk ? ` (${f.risk} accepted risk)` : ''}</span>
           <span class="sub" style="margin:0">${f.attested + f.recorded} recorded by you · ${f.awaiting + f.expired + f.na} to answer${f.expired ? ` (<b class="cp-stale">${f.expired} expired</b>)` : ''}${f.provisional ? ` · <b>${f.unread} source${f.unread === 1 ? '' : 's'} couldn’t be read</b>` : ''}</span>
@@ -156,16 +167,14 @@ window.VIEWS.compliance = {
       <p class="sub" id="qSub"></p>
       <div class="tw"><table id="qTable"></table></div>
 
-      <h3 style="margin-top:22px" id="evTitle">Evidence pack</h3>
-      <p class="sub">Every control in the framework’s own numbering: what Liongard tested, what it can’t see, who and what is affected, and what you’ve recorded. Controls Liongard can’t assess are listed too, so you can record your own evidence or an attestation. Export it from <b>Export › PDF: evidence pack</b>.</p>
+      <h3 style="margin-top:22px" id="evTitle">Record evidence</h3>
+      <p class="sub">Every control of one framework: what Liongard tested, what it can’t see, who and what is affected, and what you’ve recorded. Controls Liongard can’t assess are listed too, so you can record your own evidence, an attestation or an accepted risk. To give the client a report, <a href="${CP_REPORT_HREF}">build one in Compliance reports</a>.</p>
       <div class="filters no-print cp-evbar">
-        <label class="fld-inline">Framework <select id="evFw" aria-label="Framework for the evidence pack"></select></label>
-        <span class="seg msp" id="evPeople" role="group" aria-label="How people are shown"><button type="button" data-v="counts" aria-pressed="true">Counts + restricted appendix</button><button type="button" data-v="names" aria-pressed="false">Names</button><button type="button" data-v="pseudo" aria-pressed="false">Pseudonyms</button></span>
+        <label class="fld-inline">Framework <select id="evFw" aria-label="Framework to record evidence for"></select></label>
         <span class="seg" id="evShow" role="group" aria-label="Which controls"><button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="ev" aria-pressed="false">Evidenced</button><button type="button" data-v="todo" aria-pressed="false">To answer</button><button type="button" data-v="mine" aria-pressed="false">Recorded by you</button></span>
         <button type="button" class="btn ghost sm" id="evOpen">Expand all</button>
       </div>
       <div id="evView"></div>
-      <div class="review-only" id="evPack"></div>
       <dialog id="ctlDlg" class="cp-dlg"><form method="dialog" id="ctlForm">
         <h3 id="ctlTitle"></h3><p class="sub" id="ctlSub"></p>
         <label id="ctlResL">Result<select name="result"><option value="met">Met</option><option value="partly">Partly met</option><option value="notmet">Not met</option><option value="na">Not applicable</option></select></label>
@@ -175,7 +184,6 @@ window.VIEWS.compliance = {
         <label><span id="ctlUntilL">Expires</span><input name="until" type="date" required></label>
         <div class="row-actions"><button class="btn" value="save">Save</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>
       </form></dialog>
-      <div class="review-only" id="qbrPack"></div>
       <dialog id="mkDlg" class="cp-dlg"><form method="dialog" id="mkForm">
         <h3 id="mkTitle"></h3><p class="sub" id="mkSub"></p>
         <label>Note<textarea name="note" rows="3" maxlength="300"></textarea></label>
@@ -185,6 +193,14 @@ window.VIEWS.compliance = {
       </form></dialog>`;
   },
   after(m, ctx) {
+    // The page's primary action: build the client's report in Compliance reports (this page builds none). Refresh all
+    // steps back to an outline button here, so the header has one filled button.
+    const acts = document.querySelector('.page-head .page-acts'), rb = document.getElementById('refreshBtn');
+    if (acts && rb && !document.getElementById('cpBuildReport')) {
+      const a = document.createElement('a');
+      a.id = 'cpBuildReport'; a.className = 'btn no-print'; a.href = CP_REPORT_HREF; a.textContent = 'Build a client report in Compliance reports';
+      rb.classList.add('ghost'); rb.after(a);
+    }
     const shortOf = k => k === 'INS' ? 'Insurance' : (m.frameworks.find(f => f.key === k) || {}).short || k;
     const st = { pass: '<i class="tick t-ok">✓</i>', partial: '<i class="tick t-warn">!</i>', fail: '<i class="tick t-bad">✕</i>', none: '<i class="tick t-none">–</i>' };
     const lab = { pass: 'Pass', partial: 'Partial', fail: 'Fail', none: 'No evidence' };
@@ -206,7 +222,7 @@ window.VIEWS.compliance = {
     const stateTag = c => c.state ? `<div><span class="cp-tag t-${STATE[c.state][0]}">${STATE[c.state][1]}</span></div><div class="sub" style="margin:2px 0 0">${esc(STATE_WHY[c.state](c))}${c.mark.note ? ` · “${esc(c.mark.note)}”` : ''}${c.mark.by ? ` · ${esc(c.mark.by)}` : ''}</div>` : '';
     const actions = c => c.unread ? '' : `<div class="cp-acts no-print">${
       c.mark ? `<button type="button" class="btn ghost sm" data-mk="clear" data-k="${c.key}">Clear mark</button>`
-      : c.status === 'none' ? '<span class="sub" style="margin:0">Record your own evidence on the controls in the evidence pack below</span>'
+      : c.status === 'none' ? '<span class="sub" style="margin:0">Record your own evidence on its controls under Record evidence below</span>'
       : c.status === 'pass' ? '' : `<button type="button" class="btn ghost sm" data-mk="done" data-k="${c.key}">Mark done</button><button type="button" class="btn ghost sm" data-mk="exception" data-k="${c.key}">Accept risk</button>`}</div>`;
     // With no framework picked, references are listed for the frameworks in scope only.
     const scoped = new Set(m.frameworks.filter(f => f.scope !== 'out').map(f => f.key));
@@ -220,7 +236,7 @@ window.VIEWS.compliance = {
         <td class="wrap" style="min-width:180px"><b>${esc(c.name)}</b>${c.page ? `<div class="sub" style="margin:0">${pageA(c.page, '', `${PAGE_NAME[c.page] || c.page} →`)}</div>` : ''}</td>
         <td data-csv="${lab[c.status]}${c.state ? ` (${STATE[c.state][1]})` : ''}" style="min-width:150px"><span style="white-space:nowrap">${st[c.status]} ${lab[c.status]}</span>${stateTag(c)}</td>
         <td class="wrap">${esc(c.evidence)}${(c.items || []).length ? ` <button type="button" class="linkish no-print" data-affected="${c.key}">See ${c.items.length} affected ›</button>` : ''}${whyText(c)}${srcText(c)}</td><td class="wrap">${esc(fixText(c))}${actions(c)}</td>
-        <td class="wrap mono" style="font-size:11.5px">${f ? esc((c.refs[fw] || []).join(', ')) : refList(c.refs)}</td></tr>`).join('') || '<tr><td colspan="5">No checks match.</td></tr>') + '</tbody>';
+        <td class="wrap mono" style="font-size:var(--fs-12)">${f ? esc((c.refs[fw] || []).join(', ')) : refList(c.refs)}</td></tr>`).join('') || '<tr><td colspan="5">No checks match.</td></tr>') + '</tbody>';
       document.querySelectorAll('.fwcard').forEach(b => b.classList.toggle('picked', b.dataset.fw === fw));
       // Policy questions for the chosen framework (or all of them).
       const qs = m.questions.filter(q => fw ? (q.refs[fw] || []).length : Object.entries(q.refs).some(([k, v]) => v.length && scoped.has(k)));
@@ -230,34 +246,25 @@ window.VIEWS.compliance = {
       $('qTable').innerHTML = `<thead><tr><th>Question</th><th>Answer</th><th>${f ? esc(f.key) : 'Frameworks'}</th></tr></thead><tbody>` + (qs.map(q => `<tr>
         <td class="wrap"><b>${esc(q.name)}</b>${q.answer && q.answer.note ? `<div class="sub" style="margin:0">“${esc(q.answer.note)}”${q.answer.by ? ` · ${esc(q.answer.by)}` : ''} · ${esc(fmtDate(q.answer.at, true))}</div>` : q.answer ? `<div class="sub" style="margin:0">${q.answer.by ? `${esc(q.answer.by)} · ` : ''}${esc(fmtDate(q.answer.at, true))}</div>` : ''}</td>
         <td data-csv="${q.answer ? ANS[q.answer.state][1] : 'Unanswered'}" style="white-space:nowrap"><span class="cp-ans no-print">${Object.entries(ANS).map(([k, [, l]]) => `<button type="button" data-q="${q.key}" data-a="${k}" aria-pressed="${q.answer && q.answer.state === k}">${l}</button>`).join('')}</span>${q.answer ? ` <button type="button" class="linkish no-print" data-q="${q.key}" data-a="clear">Clear</button>` : ''}</td>
-        <td class="wrap mono" style="font-size:11.5px">${f ? esc((q.refs[fw] || []).join(', ')) : refList(q.refs)}</td></tr>`).join('') || '<tr><td colspan="3">No policy questions for this framework.</td></tr>') + '</tbody>';
-      if (f && $('evFw').value !== f.key) { $('evFw').value = f.key; drawEv(); }   // picking a framework card also picks it for the evidence pack
+        <td class="wrap mono" style="font-size:var(--fs-12)">${f ? esc((q.refs[fw] || []).join(', ')) : refList(q.refs)}</td></tr>`).join('') || '<tr><td colspan="3">No policy questions for this framework.</td></tr>') + '</tbody>';
+      if (f && $('evFw').value !== f.key) { $('evFw').value = f.key; drawEv(); }   // picking a framework card also picks it under Record evidence
     };
-    // Quarterly review for the client: before and after, what improved, what's next. Printed from Export.
-    // ---------- Evidence pack: every control of one framework, as the specialist specified ----------
-    // On screen with buttons to record your own evidence; the same pack, fully open, goes into the PDF.
+    // ---------- Record evidence: every control of one framework, with buttons to record your own evidence ----------
     const PST = { pass: ['Pass', 'c-ok', 'var(--ok)'], partial: ['Partial', 'c-warn', 'var(--warn)'], inpart: ['Evidenced in part', 'c-warn', 'var(--warn)'], fail: ['Fail', 'c-crit', 'var(--crit)'],
       risk: ['Accepted risk', 'c-crit', 'var(--crit)'], attested: ['Attested', 'c-blue', 'var(--blue)'], recorded: ['Recorded by you', 'c-blue', 'var(--blue)'], awaiting: ['Awaiting attestation', 'c-none', 'var(--line)'],
       expired: ['Record expired', 'c-warn', 'var(--warn)'], na: ['Not tested by Liongard', 'c-none', 'var(--line)'], noev: ['No evidence', 'c-none', 'var(--line)'] };
     const RES = { met: 'Met', partly: 'Partly met', notmet: 'Not met', na: 'Not applicable' };
-    const PERSON = new Set(['User', 'Admin']);
-    const NAMED_HOST = /^[A-Za-z]{3,}-(LT|PC|DT|MBP|LAPTOP|DESKTOP)\d*$/i;   // a hostname built from a person's name
     const remBy = Object.fromEntries((m.remediation || []).map(r => [r.id, r]));
-    let evPeople = 'counts', evShow = 'all', evOpen = false;
+    let evShow = 'all', evOpen = false;
     const inScopeFw = m.frameworks.filter(x => x.scope !== 'out');
     $('evFw').innerHTML = (inScopeFw.length ? inScopeFw : m.frameworks).map(x => `<option value="${x.key}">${esc(x.name)} (${x.total})</option>`).join('');
-    function packHtml(fwKey, screen) {
+    function controlsHtml(fwKey) {
       const f = m.frameworks.find(x => x.key === fwKey); if (!f) return '';
-      const pseudo = new Map(), nick = (k, base) => { if (!pseudo.has(k)) pseudo.set(k, `${base} ${[...pseudo.values()].filter(v => v.startsWith(base)).length + 1}`); return pseudo.get(k); };
-      const who = (it, mode) => PERSON.has(it.kind) ? (mode === 'names' ? esc(it.t) : mode === 'pseudo' ? `${nick(it.t, 'User')}${it.kind === 'Admin' ? ' (admin account)' : ''}` : '<span class="sub" style="margin:0">Person: see the restricted appendix</span>')
-        : mode !== 'names' && NAMED_HOST.test(it.t) ? `${nick(it.t, 'Device')} <span class="sub" style="margin:0">(hostname names a person)</span>` : esc(it.t);
       const shown = f.controls.filter(c => evShow === 'all' || (evShow === 'ev' && ['pass', 'partial', 'inpart', 'fail', 'risk'].includes(c.status)) || (evShow === 'todo' && ['awaiting', 'na', 'expired'].includes(c.status)) || (evShow === 'mine' && c.mark));
-      const appendix = [];
       const block = c => {
         const [label, chip, colr] = PST[c.status === 'na' && !c.outside ? 'noev' : c.status], res = c.checks.map(k => m.checks.find(x => x.key === k)).filter(Boolean);
         const liongard = ['full', 'partial'].includes(c.rating) && res.length;
         const items = liongard ? res.flatMap(x => (x.items || []).map(it => ({ ...it, check: x.key }))) : [];
-        items.filter(it => PERSON.has(it.kind)).forEach(it => appendix.push({ ctl: c.id, it }));
         const mk = c.mark;
         const pop = liongard ? res.filter(x => x.pop).map(x => `<div><span class="sub" style="margin:0">${esc(x.name)} · ${esc(x.pop.unit)}</span><div class="cp-pop"><span>in scope <b>${x.pop.inScope}</b></span><span>evaluated <b>${x.pop.evaluated}</b></span><span>passing <b>${x.pop.passing}</b></span></div>${x.pop.evaluated < x.pop.inScope ? `<div class="sub" style="margin:0">${x.pop.inScope - x.pop.evaluated} not reporting: not counted as passing</div>` : ''}</div>`).join('') : '';
         // Every source behind each check, with its own read date and role (results read from it, or it only lists the population).
@@ -265,15 +272,15 @@ window.VIEWS.compliance = {
         const srcs = liongard ? res.filter(x => x.sources).map(x => (x.sources.items || []).length
           ? `<div><span class="sub" style="margin:0">${esc(x.name)}</span>${x.sources.items.map(i => `<div>${esc(i.inspector)} · ${ago(i.days)}${i.role === 'population' ? ' · lists the population only' : ''}${i.context ? ' · context only' : ''}${i.stale ? ' <b class="cp-stale">· stale, set aside</b>' : ''}</div>`).join('')}</div>`
           : `<div>${esc(x.sources.tools.join(', '))} · ${ago(x.sources.days)}</div>`).join('') : '';
-        const exRows = items.slice(0, 60).map(it => { const r = remBy[`${it.check}|${it.t}`.slice(0, 300)]; return `<tr><td>${who(it, evPeople)}</td><td>${esc(it.d || '')}</td><td>${r ? `${esc(r.owner || 'No owner')}${r.due ? ` · due ${esc(fmtDate(r.due, true))}` : ''} · ${esc((REM_STATE[r.state] || [r.state])[0])}` : '<span class="sub" style="margin:0">Not on the remediation list</span>'}</td></tr>`; }).join('');
+        const exRows = items.slice(0, 60).map(it => { const r = remBy[`${it.check}|${it.t}`.slice(0, 300)]; return `<tr><td>${esc(it.t)}</td><td>${esc(it.d || '')}</td><td>${r ? `${esc(r.owner || 'No owner')}${r.due ? ` · due ${esc(fmtDate(r.due, true))}` : ''} · ${esc((REM_STATE[r.state] || [r.state])[0])}` : '<span class="sub" style="margin:0">Not on the remediation list</span>'}</td></tr>`; }).join('');
         const recordBox = mk ? `<div class="cp-rec${mk.state === 'exception' ? ' risk' : ''}"><h4>${mk.state === 'exception' ? `Accepted risk${mk.until ? ` until ${esc(fmtDate(mk.until, true))}` : ''}` : mk.state === 'recorded' ? `Recorded by you: ${esc(RES[mk.result] || '')}` : 'Attestation'}</h4>
             <p>${mk.state === 'attested' ? '“' : ''}${esc(mk.note || '')}${mk.state === 'attested' ? '”' : ''}</p>
             <p class="sub" style="margin:2px 0 0">${esc(mk.by || '')} · ${esc(fmtDate(mk.at, true))}${mk.ref ? ` · ${mk.state === 'exception' ? 'compensating controls' : 'evidence'}: ${esc(mk.ref)}` : ''} · ${mk.expired ? `<b class="cp-stale">expired${mk.until && new Date(mk.until) < new Date() ? ` ${esc(fmtDate(mk.until, true))}` : ' (12 months after it was recorded)'}: renew it</b>` : mk.until ? `${mk.state === 'exception' ? 'until' : 'expires'} ${esc(fmtDate(mk.until, true))}` : ''}${mk.state !== 'exception' ? ' · not verified by Liongard' : ''}</p></div>` : '';
-        const btns = !screen ? '' : `<div class="cp-acts no-print">${mk ? `<button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="${mk.state}">${mk.expired ? 'Renew' : 'Edit'}</button><button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="clear">Clear</button>`
+        const btns = `<div class="cp-acts no-print">${mk ? `<button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="${mk.state}">${mk.expired ? 'Renew' : 'Edit'}</button><button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="clear">Clear</button>`
           : c.status === 'awaiting' ? `<button type="button" class="btn sm" data-ctl="${esc(c.key)}" data-act="attested">Attest</button>`
           : c.status === 'na' ? `<button type="button" class="btn sm" data-ctl="${esc(c.key)}" data-act="recorded">Record your evidence</button>`
           : ['fail', 'partial'].includes(c.status) ? `<button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="exception">Accept risk</button>` : ''}</div>`;
-        return `<details class="cp-ctl" style="--st:${colr}"${evOpen || !screen ? ' open' : ''}><summary><span class="cp-id">${esc(c.id)}${c.xref ? ` <span class="sub" style="margin:0">${esc(c.xref)}</span>` : ''}${c.ra ? ` <span class="sub" style="margin:0">(${c.ra === 'R' ? 'required' : 'addressable'})</span>` : ''}</span><span class="cp-nm">${esc(c.name)}<span class="sub">${esc(c.summary)}</span></span><span class="chip ${chip}">${label}${c.status === 'recorded' && mk ? `: ${esc(RES[mk.result] || '')}` : ''}${c.modifier && (liongard || c.band === 'stale') ? ` · ${c.modifier}` : ''}</span></summary>
+        return `<details class="cp-ctl" style="--st:${colr}"${evOpen ? ' open' : ''}><summary><span class="cp-id">${esc(c.id)}${c.xref ? ` <span class="sub" style="margin:0">${esc(c.xref)}</span>` : ''}${c.ra ? ` <span class="sub" style="margin:0">(${c.ra === 'R' ? 'required' : 'addressable'})</span>` : ''}</span><span class="cp-nm">${esc(c.name)}<span class="sub">${esc(c.summary)}</span></span><span class="chip ${chip}">${label}${c.status === 'recorded' && mk ? `: ${esc(RES[mk.result] || '')}` : ''}${c.modifier && (liongard || c.band === 'stale') ? ` · ${c.modifier}` : ''}</span></summary>
           <div class="cp-cb">
             <div><h4>What Liongard tested</h4><p>${esc(c.tested || 'Nothing: this control is outside what Liongard can see.')}</p>${c.strict ? '<p class="sub" style="margin:4px 0 0">This framework requires it on every account, so anything short of all of them fails.</p>' : ''}${c.why ? `<p class="sub" style="margin:4px 0 0">${esc(c.why)}</p>` : ''}${(c.reasons || []).length && ['partial', 'inpart', 'fail', 'risk'].includes(c.status) ? `<p class="sub" style="margin:4px 0 0">Why not a pass: ${esc(c.reasons.join('; '))}.</p>` : ''}${(c.caveats || []).map(t => `<p class="sub cp-caveat" style="margin:4px 0 0">Note: ${esc(t)}</p>`).join('')}</div>
             <div><h4>What isn’t covered</h4><p>${esc(c.gap || '—')}</p></div>
@@ -284,48 +291,28 @@ window.VIEWS.compliance = {
           </div></details>`;
       };
       const groups = [...new Set(shown.map(c => c.group || ''))];
-      const b = (SETTINGS && SETTINGS.branding) || {}, msp = b.name || 'the MSP', sc = m.scope || {};
-      const range = sc.from && sc.to ? `${fmtDate(sc.from, true)} and ${fmtDate(sc.to, true)}` : fmtDate(m.pulledOn, true);
-      const cnt = (n, w) => n == null ? '' : `${n} ${w}${n === 1 ? '' : 's'}`;
       const body = groups.map(g => { const list = shown.filter(c => (c.group || '') === g); return `<h3 class="cp-grp"><span>${esc(f.groups[g] || g || f.name)}</span><span class="sub" style="margin:0">${list.length} ${esc(f.unit)} · ${list.filter(c => c.status === 'pass').length} pass · ${list.filter(c => ['fail', 'risk'].includes(c.status)).length} fail</span></h3>${list.map(block).join('')}`; }).join('') || '<p class="sub">Nothing to show for this filter.</p>';
-      const people = [...new Map(appendix.map(a => [`${a.it.t}|${a.it.d}`, a])).values()];
-      const stk = [['Pass', f.pass, 'var(--ok)'], ['In part', f.part, 'var(--warn)'], ['Fail', f.fail, 'var(--crit)'], ['Recorded by you', f.attested + f.recorded, 'var(--blue)'], ['To answer', f.awaiting + f.expired, 'var(--line)'], ['No evidence', f.noEvidence, 'var(--surface-sunken)'], ['Not tested by Liongard', f.outside, 'var(--surface-sunken)']];
-      return `<div class="cp-cover"><div><div class="sub" style="margin:0;text-transform:uppercase;letter-spacing:.08em;font-weight:700">Evidence pack</div><h2 style="margin:2px 0 4px">${esc(m.environment.Name)} · ${esc(f.name)}</h2>
-          <div class="sub" style="margin:0">Prepared by ${esc(msp)} · data read between ${esc(range)} · generated ${esc(fmtDate(new Date().toISOString(), true))}</div>
-          <div class="sub" style="margin:0">Data controller: ${esc(m.environment.Name)} · processor: ${esc(msp)}</div></div>${b.logo ? `<img src="${esc(b.logo)}" alt="" class="qbr-logo">` : ''}</div>
-        <div class="cp-evcov">
-          <div class="card"><b>Coverage</b><div class="cp-big"><span class="sub" style="margin:0">Liongard tests part of</span> ${f.evidenced} <span class="sub" style="margin:0">of ${f.total} ${esc(f.unit)}</span></div>
-            <div class="cp-stk">${stk.map(([, n, c]) => n ? `<i style="width:${n / f.total * 100}%;background:${c}"></i>` : '').join('')}</div>
-            <div class="cp-hleg" style="margin:4px 0 0">${stk.map(([l, n, c]) => `<span><i style="background:${c};border:1px solid var(--line)"></i>${l} ${n}</span>`).join('')}</div></div>
-          <div class="card"><b>Of those tested</b><div class="cp-big" style="color:var(--ok-ink)">${f.pass} <span class="sub" style="margin:0">pass</span></div><div class="sub" style="margin:0">${f.part} in part · <b style="color:var(--crit)">${f.fail} fail</b>${f.risk ? ` (${f.risk} accepted risk)` : ''}</div></div>
-          <div class="card"><b>Recorded by you</b><div class="cp-big" style="color:var(--blue)">${f.attested + f.recorded}</div><div class="sub" style="margin:0">${f.attested} attested · ${f.recorded} your own evidence${f.expired ? ` · <b class="cp-stale">${f.expired} expired</b>` : ''}</div></div>
-          <div class="card"><b>Still to answer</b><div class="cp-big" style="color:var(--text-muted)">${f.awaiting + f.na}</div><div class="sub" style="margin:0">${f.awaiting} awaiting attestation · ${f.noEvidence} no evidence · ${f.outside} not tested by Liongard</div></div>
-        </div>
-        <div class="cp-scope"><p><b>Scope and limitations.</b> This evidence pack was produced by ${esc(msp)} from configuration data collected by Liongard for ${esc(m.environment.Name)} between ${esc(range)}. It covers technical controls that Liongard can observe, over the systems that reported to Liongard during that period: ${[cnt(sc.endpoints, 'endpoint'), cnt(sc.identity, 'identity system'), cnt(sc.network, 'network device'), cnt(sc.domains, 'domain'), cnt(sc.cloud, 'cloud service')].filter(Boolean).join(', ')}. Systems, devices and cloud services that are not connected to Liongard are not covered, and this pack cannot confirm that the list above is complete.</p>
-          <p>A control marked “Pass” means the conditions described under “What Liongard tested” were met on the date shown; it does not confirm that the control as a whole is in place. Policies, processes, physical security and personnel controls are shown as “Attested” or “Recorded by you” from the statements recorded, which ${esc(msp)} has not independently verified. Controls marked “Not tested by Liongard” are outside what Liongard can see, and “No evidence” means the tool behind the control didn’t report; neither was tested. This pack is not a certification, audit opinion or attestation of compliance with ${esc(f.name)}. It is evidence to support an assessment by the client’s ${esc(f.assessor)}.</p>
-          ${f.extra ? `<p>${esc(f.extra)}</p>` : ''}${f.lead ? `<p class="sub" style="margin:0">${esc(f.lead)}</p>` : ''}
-          <p class="sub" style="margin:6px 0 0">Status rule: a control fails if any check behind it fails; it is “Evidenced in part” when Liongard tests only part of it, “No evidence” when no check has data, and “Not tested by Liongard” when the control is outside what Liongard can see. Attestations and your own records are shown separately and never count as a technical pass.</p></div>
-        ${body}
-        ${evPeople !== 'names' && people.length ? `<div class="cp-restricted"><h3 style="margin-top:0">Restricted: contains personal data</h3><p class="sub">Named exceptions for the controls above: account identifiers and reasons only. Share with the client and their assessor; leave it out of copies for insurers.</p>
-          <table class="review"><thead><tr><th>Control</th><th>Account</th><th>Reason</th></tr></thead><tbody>${people.map(a => `<tr><td class="mono">${esc(a.ctl)}</td><td>${evPeople === 'pseudo' ? `${esc(pseudo.get(a.it.t) || '')} = ` : ''}${esc(a.it.t)}</td><td>${esc(a.it.d || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}
-        <div class="signoff"><div>Prepared by: ____________________________</div><div>Reviewed by (client): ____________________________</div><div>Date: ______________</div></div>`;
+      // The framework's own notes and the status rule, then the controls by group. No cover, scope statement or sign-off:
+      // this is the MSP's working list; the client's report (with its evidence annex) is built in Compliance reports.
+      return `${f.extra ? `<p class="sub" style="margin:0 0 6px">${esc(f.extra)}</p>` : ''}${f.lead ? `<p class="sub" style="margin:0 0 6px">${esc(f.lead)}</p>` : ''}
+        <p class="sub" style="margin:0 0 8px">Status rule: a control fails if any check behind it fails; it is “Evidenced in part” when Liongard tests only part of it, “No evidence” when no check has data, and “Not tested by Liongard” when the control is outside what Liongard can see. Attestations and your own records are shown separately and never count as a technical pass.</p>
+        ${body || '<p class="sub">No controls match this filter.</p>'}`;
     }
     function drawEv() {
       const k = $('evFw').value;
       const f = m.frameworks.find(x => x.key === k);
-      $('evTitle').textContent = f ? `Evidence pack: ${f.name}` : 'Evidence pack';
-      $('evView').innerHTML = packHtml(k, true);
-      $('evPack').innerHTML = packHtml(k, false);
+      if (!f) { $('evView').innerHTML = ''; return; }
+      $('evView').innerHTML = controlsHtml(k);
     }
     $('evFw').addEventListener('change', drawEv);
     const evSeg = (id, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); fn(b.dataset.v); drawEv(); });
-    evSeg('evPeople', v => { evPeople = v; }); evSeg('evShow', v => { evShow = v; });
+    evSeg('evShow', v => { evShow = v; });
     $('evOpen').addEventListener('click', e => { evOpen = !evOpen; e.target.textContent = evOpen ? 'Collapse all' : 'Expand all'; drawEv(); });
     // Recording your own details on a control: an attestation, your own evidence, or an accepted risk.
     const CTL_FORM = {
-      attested: ['Attest', 'Record who confirms this control and how. It’s shown in the pack as an attestation, apart from Liongard’s results, and never counts as a pass.', 'Statement', 'Who confirms it (name and role)', 'Evidence (document name and where it’s kept)', 'Expires'],
-      recorded: ['Record your evidence', 'Liongard can’t assess this control. Record what you found and how. It’s shown in the pack as recorded by you, apart from Liongard’s results.', 'What you checked and found', 'Who checked it (name and role)', 'Evidence (document name and where it’s kept)', 'Review by'],
-      exception: ['Accept risk', 'The control keeps its result. The pack shows the accepted risk beside it until the date you set.', 'Reason the risk is accepted', 'Approved by at the client (name and role)', 'Compensating controls', 'Accepted until'],
+      attested: ['Attest', 'Record who confirms this control and how. It’s shown as an attestation, apart from Liongard’s results, and never counts as a pass.', 'Statement', 'Who confirms it (name and role)', 'Evidence (document name and where it’s kept)', 'Expires'],
+      recorded: ['Record your evidence', 'Liongard can’t assess this control. Record what you found and how. It’s shown as recorded by you, apart from Liongard’s results.', 'What you checked and found', 'Who checked it (name and role)', 'Evidence (document name and where it’s kept)', 'Review by'],
+      exception: ['Accept risk', 'The control keeps its result. The accepted risk is shown beside it until the date you set.', 'Reason the risk is accepted', 'Approved by at the client (name and role)', 'Compensating controls', 'Accepted until'],
     };
     const ctlDlg = $('ctlDlg');
     const openCtl = (key, act) => {
@@ -354,26 +341,6 @@ window.VIEWS.compliance = {
       if (b.dataset.act === 'clear') { try { await window.portal.setComplianceMark({ key: b.dataset.ctl, state: 'clear' }); reload(); } catch (err) { $('statusLine').textContent = `Couldn’t save: ${cleanErr(err)}`; } return; }
       openCtl(b.dataset.ctl, b.dataset.act);
     });
-    const brand = () => ({ ...((SETTINGS && SETTINGS.branding) || {}) });   // Settings › Your MSP: one logo and name for every report
-    const drawQbr = () => {
-      const b = brand(), base = m.base, fwIn = m.frameworks.filter(x => x.scope !== 'out');
-      const ba = (label, then, now, unit = '') => `<div><span>${esc(label)}</span><b>${then == null ? '' : `${then}${unit} → `}${now == null ? '—' : `${now}${unit}`}</b></div>`;
-      const verified = m.checks.filter(c => c.state === 'verified').map(c => c.name);
-      const fixed = [...new Set([...m.improved, ...verified])];
-      const next = m.gains.length ? m.gains.slice(0, 4).map(g => `${g.name}${g.fix ? `: ${g.fix}` : ''}`) : m.checks.filter(c => c.status === 'fail').slice(0, 4).map(c => `${c.name}${c.fix ? `: ${c.fix}` : ''}`);
-      const li = a => a.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="sub">None recorded.</p>';
-      $('qbrPack').innerHTML = `<div class="qbr-hd"><div><h2 style="margin:0">${esc(m.environment.Name)}: security review</h2><p style="margin:4px 0 0">${base ? `${esc(fmtDate(base.at, true))} to ` : ''}${esc(fmtDate(m.pulledOn, true))}${b.name ? ` · prepared by ${esc(b.name)}` : ''}</p></div>${b.logo ? `<img src="${esc(b.logo)}" alt="" class="qbr-logo">` : ''}</div>
-        <div class="qbr-ba">${ba('Security posture (out of 10)', base ? base.posture : null, m.posture)}</div>
-        <h3>Frameworks</h3><table class="review"><thead><tr><th>Framework</th><th>Evidenced by Liongard</th><th>Pass</th><th>In part</th><th>Fail</th><th>Recorded by you</th></tr></thead><tbody>${fwIn.map(x => `<tr><td>${esc(x.name)}</td><td>${x.evidenced} of ${x.total} ${esc(x.unit)}</td><td>${x.pass}</td><td>${x.part}</td><td>${x.fail}</td><td>${x.attested + x.recorded}</td></tr>`).join('')}</tbody></table>
-        ${base ? '' : '<p class="sub">This is the first review with a saved score, so there is no earlier score to compare yet.</p>'}
-        <h3>What improved</h3>${li(fixed)}
-        ${m.worse.length ? `<h3>What got worse</h3>${li(m.worse)}` : ''}
-        <h3>Next priorities</h3>${li(next)}
-        ${m.checks.some(c => c.state === 'exception') ? `<h3>Accepted risks</h3>${li(m.checks.filter(c => c.state === 'exception').map(c => `${c.name}${c.mark.until ? ` (until ${fmtDate(c.mark.until, true)})` : ''}${c.mark.note ? `: ${c.mark.note}` : ''}`))}` : ''}
-        <h3>Security posture by area</h3><table class="review"><thead><tr><th>Area</th><th>Then</th><th>Now</th></tr></thead><tbody>${m.areas.map(a => `<tr><td>${esc(a.name)}</td><td>${base && base.areas && base.areas[a.name] != null ? base.areas[a.name] : '—'}</td><td>${a.score == null ? 'No evidence' : a.score}</td></tr>`).join('')}</tbody></table>
-        <p class="sub" style="margin-top:14px">Scores are built from live Liongard evidence over the systems that reported. Policy and process controls are answered separately and aren’t in the score.</p>`;
-    };
-    drawQbr();   // branding (name and logo) is set once, in Settings › Your MSP
     // Profile form.
     const prof = m.profile || {};
     const saveProfile = async p => { await window.portal.setComplianceProfile(p); reload(); };
@@ -382,6 +349,7 @@ window.VIEWS.compliance = {
     const OPT_FW = { cards: 'PCI', insurance: 'INS', iso: 'ISO', fci: 'CMMCL1', soc2: 'SOC2' };
     const applyProfile = changed => {
       const d = new FormData($('cpForm'));
+      if (m.profileStore === 'reports') { saveProfile({ ...prof, target: +d.get('target') || 8 }); return; }   // answers are edited in Compliance reports
       const next = { ...prof, industry: d.get('industry'), region: d.get('region'), cards: !!d.get('cards'), insurance: !!d.get('insurance'), iso: !!d.get('iso'), fci: !!d.get('fci'), soc2: !!d.get('soc2'), target: +d.get('target') || 8 };
       delete next.fromDefaults;
       const fw = OPT_FW[changed];
@@ -391,6 +359,7 @@ window.VIEWS.compliance = {
     $('cpForm').addEventListener('change', e => applyProfile(e.target.name));
     $('cpForm').addEventListener('submit', e => { e.preventDefault(); applyProfile(''); });
     if ($('cpClear')) $('cpClear').addEventListener('click', () => saveProfile(null));
+    if ($('cpReset')) $('cpReset').addEventListener('click', () => saveProfile({ ...prof, extra: [], hidden: [] }));
     // Framework cards: pick one to filter; × takes it out of scope; "+ name" adds one.
     $('fwCards').addEventListener('click', e => {
       const x = e.target.closest('[data-hide]');
@@ -412,7 +381,7 @@ window.VIEWS.compliance = {
     const openMark = (key, state, isQ) => {
       const c = isQ ? m.questions.find(q => q.key === key) : m.checks.find(x => x.key === key);
       $('mkTitle').textContent = isQ ? `${ANS[state][1]}: ${c.name}` : `${TITLES[state][0]}: ${c.name}`;
-      $('mkSub').textContent = isQ ? 'Add how you know (for example where the document is kept). The answer is shown in the evidence pack.' : TITLES[state][1];
+      $('mkSub').textContent = isQ ? 'Add how you know (for example where the document is kept). The answer is shown beside the question.' : TITLES[state][1];
       $('mkUntilL').hidden = state !== 'exception';
       $('mkForm').reset(); dlg.returnValue = '';
       dlg.onclose = async () => {
@@ -513,12 +482,12 @@ window.VIEWS.compliance = {
     $('panelBody').addEventListener('keydown', e => { const t = e.target.closest('.cp-radar [data-area]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openArea(t.dataset.area); } });
     $('cpRem').innerHTML = remTableHtml(m.remediation || [], ctx);
     wireRemTable($('cpRem'), () => reload());
-    draw(); drawEv(); paintBrand();
+    draw(); drawEv();
   },
   how: m => [
     'Built from the same data and rules as Stack coverage, Identity & access, Email & domain security, Network & firmware, Inspector health and Licence reconciliation, with the same coverage policy and shared Liongard metrics, so every page agrees.',
     'Framework references, the client profile rules, posture areas and scoring: src/main/panels/compliance.js',
-    'Kept on this computer: the client profile (settings.json), marks and answers (compliance-status.json) and a score snapshot per data pull (compliance-history.json).',
+    'Kept on this computer: the client profile (one per client, shared with Compliance reports and kept encrypted in its report data; the target and frameworks added or taken out here in settings.json), marks and answers (compliance-status.json) and a score snapshot per data pull (compliance-history.json).',
     `Snapshots saved for this client: ${m.history.length}.`,
   ].join('\n'),
 };

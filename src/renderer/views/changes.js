@@ -15,8 +15,7 @@ window.VIEWS.changes = {
   intro: 'Configuration changes Liongard detected in the last 90 days, by system, with the before and after values. Routine churn, such as a certificate that changes name every day, can be hidden.',
   render(m, ctx) {
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m)}
       <div class="card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><h3>Changes by system</h3>
         <label class="toggle"><input type="checkbox" id="hideRoutine" checked> Hide routine churn</label></div>
         <div class="filters no-print ch-range">

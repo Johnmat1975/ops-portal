@@ -17,8 +17,7 @@ window.VIEWS.coverage = {
     const pol = k => (m.policy[k] || []).map(c => (m.policyOptions.find(o => o.key === c) || {}).label).join(', ') || 'nothing';
     const deviceChip = h => { const r = m.rows.find(x => x.host === h); return `<span class="chip c-none mono">${r ? lgA(LG.device(ctx, r.id), esc(h), 'Open this device in Liongard') : esc(h)}</span>`; };
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m, { links: [[/policy/i, { tab: 'coverage-and-policy', label: 'Show' }], [/RMM|EDR|agent|endpoint|OS\b|out-of-support/i, { tab: 'devices', label: 'Show devices' }]] })}
       <h3>Coverage and policy</h3>
       <div class="two">
         <div class="card"><h3>Coverage by category</h3><p class="sub">Share of active endpoints with each kind of tool. Stale devices (not seen for ${m.staleDays}+ days) are left out.</p>
@@ -44,7 +43,7 @@ window.VIEWS.coverage = {
         <div class="search" style="flex:1;min-width:200px;margin:0"><input id="cvQ" placeholder="Search device, user, OS or product" autocomplete="off" aria-label="Search devices"></div>
       </div>
       <p class="sub" id="cvCount"></p>
-      <div class="tw tech"><table id="cvTable"></table></div>
+      <div class="tw tech"><table id="cvTable" class="t1" data-cols-off="6 7 8"></table></div>
       <div class="legend tech"><span><span class="chip c-ok">EDR</span> Protected by an EDR or third-party AV</span><span><span class="chip c-warn">AV only</span> Defender or basic AV only</span><span><span class="chip c-crit">Off</span> Protection off or none</span><span><span class="chip c-none">Unknown</span> No protection data</span><span>Agents: one icon per agent on the device; the ring is green when it checked in within 7 days, amber when late or the tool’s Liongard data is stale, red when it hasn’t checked in for 30+ days, and grey when Liongard doesn’t record a check-in time. Windows health (AV, firewall, BitLocker, updates) comes from the Liongard Windows agent.</span></div>`;
   },
   after(m, ctx) {
@@ -82,22 +81,22 @@ window.VIEWS.coverage = {
       $('cvCount').textContent = `${rows.length} device${rows.length === 1 ? '' : 's'}`;
       // Long lists show 50 at a time (Show more / Show all); CSV and PDFs still include every row.
       if (pageKey !== JSON.stringify([kind, gap, tool, q])) { pageKey = JSON.stringify([kind, gap, tool, q]); shown = 50; }
-      $('cvTable').innerHTML = `<thead><tr><th>Device</th><th>OS</th><th>Protection</th><th>RMM / MDM</th><th>Backup</th><th>Other tools</th><th title="Every agent on the device (Liongard agent, RMM, EDR, backup, app control); the ring shows whether it’s checking in">Agents</th><th title="Read by Liongard’s Windows agent: antivirus on, firewall on, no BitLocker alert, updates waiting">Windows health</th><th>Last seen</th><th>Notes</th></tr></thead><tbody>` +
+      $('cvTable').innerHTML = `<thead><tr><th style="width:22%">Device</th><th style="width:15%">OS</th><th style="width:16%">Protection</th><th style="width:11%">RMM / MDM</th><th style="width:9%">Backup</th><th style="width:12%">Other tools</th><th style="width:12%" title="Every agent on the device (Liongard agent, RMM, EDR, backup, app control); the ring shows whether it’s checking in">Agents</th><th style="width:14%" title="Read by Liongard’s Windows agent: antivirus on, firewall on, no BitLocker alert, updates waiting">Windows health</th><th class="r" style="width:8%">Last seen</th><th style="width:19%">Notes</th></tr></thead><tbody>` +
         (rows.map((r, i) => {
           const [pc, pl] = PROT[r.protection] || PROT.unknown;
           const agentable = r.kind === 'Server' || r.kind === 'Workstation';
           return `<tr class="${r.stale ? 'dim' : ''}${i >= shown ? ' paged' : ''}">
-          <td class="wrap" style="min-width:140px;max-width:220px" data-csv="${esc(r.host)}" title="${esc([r.hw, r.serial && `Serial ${r.serial}`].filter(Boolean).join(' · '))}"><b class="mono">${lgA(LG.device(ctx, r.id), esc(r.host), 'Open this device in Liongard')}</b> ${pageA('lookup', r.host, '↗', 'Everything about this device (Lookup)')}${r.reviewed ? '' : ' <span class="chip c-none" title="Still in Discovery in Liongard">Not reviewed</span>'}
-            <div class="sub" style="margin:0">${esc(r.kind)}${r.user ? ` · ${esc(r.user.replace(/^.*\\/, ''))}` : ''}</div></td>
-          <td class="wrap" style="min-width:110px" data-csv="${esc(r.osRaw)}${r.eos ? ` (out of support since ${esc(r.supDate)})` : ''}">${r.eos ? `<span class="chip c-crit" title="Out of support since ${esc(r.supDate)}">${esc(r.os || '—')}</span>` : esc(r.os || '—')}${r.supDate && !r.eos && r.supDays <= 365 ? `<div class="sub" style="margin:0">Support ends ${fmtDate(r.supDate, true)}</div>` : ''}</td>
-          <td class="wrap" style="min-width:150px" data-csv="${esc(pl)}: ${esc(r.products.map(p => p.name).join(', '))}">${agentable || r.products.length ? `<span class="chip ${pc}">${pl}</span>` : ''} ${r.products.map(p => `<span class="prod" title="Seen by: ${esc(p.via)}">${toolIcon(p.name)}${p.systemId ? lgA(LG.system(ctx, p.systemId, p.systemDetailId), esc(p.name), `Open ${p.via} in Liongard`) : esc(p.name)}</span>`).join(' ')}</td>
+          <td class="wrap" data-csv="${esc(r.host)}" title="${esc([r.hw, r.serial && `Serial ${r.serial}`].filter(Boolean).join(' · '))}"><b class="mono">${lgA(LG.device(ctx, r.id), esc(r.host), 'Open this device in Liongard')}</b> ${pageA('lookup', r.host, '↗', 'Everything about this device (Lookup)')}
+            <div class="sub" style="margin:0" title="${esc([r.kind, r.reviewed ? '' : 'Not reviewed: still in Discovery in Liongard', r.user].filter(Boolean).join(' · '))}">${esc(r.kind)}${r.reviewed ? '' : ' · not reviewed'}${r.user ? ` · ${esc(r.user.replace(/^.*\\/, ''))}` : ''}</div></td>
+          <td class="wrap" data-csv="${esc(r.osRaw)}${r.eos ? ` (out of support since ${esc(r.supDate)})` : ''}">${r.eos ? `<span class="chip c-crit" title="Out of support since ${esc(r.supDate)}">${esc(r.os || '—')}</span>` : esc(r.os || '—')}${r.supDate && !r.eos && r.supDays <= 365 ? `<div class="sub" style="margin:0">Support ends ${fmtDate(r.supDate, true)}</div>` : ''}</td>
+          <td class="wrap" data-csv="${esc(pl)}: ${esc(r.products.map(p => p.name).join(', '))}">${agentable || r.products.length ? `<span class="chip ${pc}">${pl}</span>` : ''} ${r.products.map(p => `<span class="prod" title="Seen by: ${esc(p.via)}">${toolIcon(p.name)}${p.systemId ? lgA(LG.system(ctx, p.systemId, p.systemDetailId), esc(p.name), `Open ${p.via} in Liongard`) : esc(p.name)}</span>`).join(' ')}</td>
           <td class="wrap" data-csv="${esc(r.rmm.map(x => x.name).join(', '))}">${names(r.rmm) || (r.tools.rmm === 'bad' ? '<span class="chip c-crit">Missing</span>' : r.tools.rmm === 'warn' ? '<span class="chip c-warn">Not seen</span>' : '')}</td>
           <td class="wrap" data-csv="${esc(r.backups.map(x => x.name).join(', '))}">${names(r.backups) || (r.tools.backup === 'bad' ? '<span class="chip c-crit">Missing</span>' : r.tools.backup === 'warn' ? '<span class="chip c-warn">Not seen</span>' : '')}</td>
           <td class="wrap" data-csv="${esc([...r.control, ...r.agent].map(x => x.name).join(', '))}">${names([...r.control, ...r.agent])}</td>
-          <td style="min-width:120px" data-csv="${esc((r.agents || []).map(a => `${a.name} (${AG_STATE[a.state]})`).join('; '))}">${agentsCell(r)}</td>
-          <td style="min-width:150px" data-csv="AV ${r.defender} / FW ${r.firewall} / BitLocker ${r.bitlocker} / updates ${esc(r.pending ?? 'n/a')}">${agentable && r.agent.length ? healthCell(r) : '<span class="sub">No Liongard agent</span>'}</td>
-          <td class="num" data-csv="${esc(r.lastSeen || '')}">${r.lastSeen ? `${r.stale ? `<span class="chip c-warn">${r.seenDays} days</span>` : `${fmtDate(r.lastSeen)}`}` : '—'}</td>
-          <td class="wrap notes" style="min-width:260px" data-csv="${esc(r.notes.join('. '))}">${r.notes.length ? `<span class="clamp" title="${esc(r.notes.join('. '))}">${esc(r.notes.join('. '))}</span>` : agentable ? '<span class="sub">Meets policy</span>' : ''}</td></tr>`; }).join('') || '<tr><td colspan="10">No devices match.</td></tr>') + (rows.length > shown ? `<tr class="more-row no-print"><td colspan="10" style="text-align:center">Showing ${shown} of ${rows.length} · <button type="button" class="linkbtn" data-more="50">Show 50 more</button> · <button type="button" class="linkbtn" data-more="all">Show all</button></td></tr>` : '') + '</tbody>';
+          <td data-csv="${esc((r.agents || []).map(a => `${a.name} (${AG_STATE[a.state]})`).join('; '))}">${agentsCell(r)}</td>
+          <td data-csv="AV ${r.defender} / FW ${r.firewall} / BitLocker ${r.bitlocker} / updates ${esc(r.pending ?? 'n/a')}">${agentable && r.agent.length ? healthCell(r) : '<span class="sub">No Liongard agent</span>'}</td>
+          <td class="num r" data-csv="${esc(r.lastSeen || '')}">${r.lastSeen ? `${r.stale ? `<span class="chip c-warn">${r.seenDays} days</span>` : `${fmtDate(r.lastSeen)}`}` : '—'}</td>
+          <td class="wrap notes" data-csv="${esc(r.notes.join('. '))}">${r.notes.length ? `<span class="clamp" title="${esc(r.notes.join('. '))}">${esc(r.notes.join('. '))}</span>` : agentable ? '<span class="sub">Meets policy</span>' : ''}</td></tr>`; }).join('') || '<tr><td colspan="10">No devices match.</td></tr>') + (rows.length > shown ? `<tr class="more-row no-print"><td colspan="10" style="text-align:center">Showing ${shown} of ${rows.length} · <button type="button" class="linkbtn" data-more="50">Show 50 more</button> · <button type="button" class="linkbtn" data-more="all">Show all</button></td></tr>` : '') + '</tbody>';
     };
     const pick = (id, attr, fn) => $(id).addEventListener('click', e => { const b = e.target.closest(`[${attr}]`); if (!b) return; [...$(id).children].forEach(x => x.setAttribute('aria-pressed', x === b)); fn(b.getAttribute(attr)); draw(); });
     pick('cvKind', 'data-k', v => { kind = v; });

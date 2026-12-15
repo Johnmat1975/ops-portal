@@ -18,14 +18,14 @@ window.VIEWS.email = {
     if (!m.domains.length) return unread + '<div class="card"><h3>No domains inspected</h3><p class="sub">This client has no Internet Domain/DNS launchpoints with data. Add the client’s domains in Liongard to see them here.</p></div>';
     const tool = t => `<span class="prod">${toolIcon(t.inspector || t.name)}${lgA(LG.system(ctx, t.systemId, t.systemDetailId), esc(t.name))}${t.health === 'Failing' || t.health === 'Stale' ? ' <span class="chip c-warn">not reporting</span>' : ''}</span>`;
     const tiles = m.mailTools.map(t => { const ok = t.tools.length || (t.seen || []).length; return `<div class="pt" style="--sev:${ok ? 'var(--ok)' : 'var(--line)'};--sev-text:${ok ? 'var(--sev-ok-ink)' : 'var(--sev-none-ink)'}"><div style="padding:10px 12px"><div class="pt-t">${esc(t.k)}</div>
-      <div style="font-size:13px">${t.tools.map(tool).join(', ') || ''}${(t.seen || []).filter(x => !t.tools.some(y => y.name === x)).length ? `${t.tools.length ? '<br>' : ''}<span class="sub" style="margin:0">From DNS: ${esc(t.seen.filter(x => !t.tools.some(y => y.name === x)).join(', '))}</span>` : ''}${!ok ? '<span class="sub" style="margin:0">Not monitored in Liongard</span>' : ''}</div></div></div>`; }).join('');
+      <div style="font-size:var(--fs-13)">${t.tools.map(tool).join(', ') || ''}${(t.seen || []).filter(x => !t.tools.some(y => y.name === x)).length ? `${t.tools.length ? '<br>' : ''}<span class="sub" style="margin:0">From DNS: ${esc(t.seen.filter(x => !t.tools.some(y => y.name === x)).join(', '))}</span>` : ''}${!ok ? '<span class="sub" style="margin:0">Not monitored in Liongard</span>' : ''}</div></div></div>`; }).join('');
     const fwd = m.fwd.length ? `<div class="card flag"><h3>External mail forwarding</h3><ul class="plain">${m.fwd.map(f => `<li><span><b>${esc(f.value)}</b> rule${+f.value === 1 ? '' : 's'} in ${lgA(LG.system(ctx, f.systemId, f.systemDetailId), esc(f.system))}${(f.list || []).length ? `<div class="sub" style="margin:2px 0 0">${(f.list || []).slice(0, 6).map(x => esc(typeof x === 'string' ? x : Array.isArray(x) ? x.join(' · ') : JSON.stringify(x))).join('<br>')}</div>` : ''}</span></li>`).join('')}</ul>
       <p class="sub">Mail forwarded outside the organisation is a common sign of a compromised mailbox. ${pageA('identity', '', 'Check the people on the Identity page →')}</p></div>` : '';
     const byHost = [...new Set(m.fixPack.map(r => r.dnsHost))];
     const pack = m.fixPack.length ? byHost.map(h => `<h4 class="mini" style="margin-top:10px">${esc(h)}</h4><div class="tw"><table><thead><tr><th>Domain</th><th>Name</th><th>Type</th><th>Value</th><th></th></tr></thead><tbody>${m.fixPack.filter(r => r.dnsHost === h).map(r => `<tr><td class="mono">${esc(r.domain)}</td><td class="mono wrap">${esc(r.host)}</td><td class="mono">${esc(r.type)}</td><td class="mono wrap">${esc(r.value)}</td><td class="no-print"><button type="button" class="linkbtn" data-copy="${esc(r.value)}">Copy</button></td></tr>`).join('')}</tbody></table></div>`).join('') : '<p class="sub">No DNS records to publish.</p>';
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ul></div>
-      ${unread}<div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m, { links: [[/spoof|DMARC|domain/i, { tab: 'domains', label: 'Show domains' }]] })}
+      ${unread}
       <h3>Mail protection</h3>
       <div class="ptgrid">${tiles}</div>
       ${fwd}
@@ -52,10 +52,10 @@ window.VIEWS.email = {
     if (!m.domains.length) return;
     const st = { pass: '<i class="tick t-ok" title="OK">✓</i>', warn: '<i class="tick t-warn" title="Review">!</i>', fail: '<i class="tick t-bad" title="Problem">✕</i>', none: '<i class="tick t-none" title="Not applicable">–</i>' };
     const gChip = g => g === 'A' ? 'c-ok' : g === 'B' ? 'c-warn' : 'c-crit';
-    const block = (title, s, code, extra) => `<div class="src"><h4>${title}</h4><div style="display:flex;gap:8px;align-items:center">${st[s[0]]}<span>${esc(s[2] || s[1])}</span></div>${code ? `<code class="mono" style="font-size:12px;overflow-wrap:anywhere">${esc(s[1])}</code>` : (s[2] ? `<span class="sub" style="margin:0">${esc(s[1])}</span>` : '')}${extra || ''}</div>`;
+    const block = (title, s, code, extra) => `<div class="src"><h4>${title}</h4><div style="display:flex;gap:8px;align-items:center">${st[s[0]]}<span>${esc(s[2] || s[1])}</span></div>${code ? `<code class="mono" style="font-size:var(--fs-12);overflow-wrap:anywhere">${esc(s[1])}</code>` : (s[2] ? `<span class="sub" style="margin:0">${esc(s[1])}</span>` : '')}${extra || ''}</div>`;
     const detail = d => `<div class="profile">${block('SPF', d.spf, true, d.spfIssues.length > 1 ? `<ul class="sub" style="margin:4px 0 0;padding-left:16px">${d.spfIssues.slice(1).map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '')}${block('DKIM', d.dkim)}${block('DMARC', d.dmarc, true, d.dmarcIssues.length > 1 ? `<ul class="sub" style="margin:4px 0 0;padding-left:16px">${d.dmarcIssues.slice(1).map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '')}${block('Certificate', d.cert)}</div>
       <p class="sub" style="margin:6px 0">MX: ${esc(d.nullMx ? 'null MX (accepts no mail)' : d.mx.join(', ') || 'none')}${d.mxVendors.length ? ` (${esc(d.mxVendors.map(v => v.name).join(', '))})` : ''} · DNS: ${esc(d.dnsHost || d.ns || '—')}${d.webHost ? ` · Website: ${esc(d.webHost)}` : ''} · Registrar: ${esc(d.registrar || '—')}${d.regExpires ? `, renews ${fmtDate(d.regExpires, true)}` : ''} · Transfer lock: ${d.locked === 'no' ? 'off' : d.locked ? 'on' : 'unknown'} · DNSSEC: ${d.dnssec === 'pass' ? 'on' : 'off'}${d.subs ? ` · ${d.subs} subdomains seen` : ''}</p>
-      ${d.fix.length ? `<h4 class="mini">What to fix</h4><ul style="margin:0;padding-left:18px;font-size:14px">${d.fix.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '<p class="sub">Nothing to fix.</p>'}`;
+      ${d.fix.length ? `<h4 class="mini">What to fix</h4><ul style="margin:0;padding-left:18px;font-size:var(--fs-14)">${d.fix.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '<p class="sub">Nothing to fix.</p>'}`;
     let f = 'all', q = '';
     const match = d => (f === 'all' || (f === 'spoof' && d.spoofable) || (f === 'send' && d.sends) || (f === 'idle' && !d.sends) || (f === 'due' && ((d.regDays != null && d.regDays <= 60) || d.locked === 'no' || d.cert[0] === 'fail' || /\(\d+ days\)/.test(d.cert[1]))) || (f === 'low' && /[CDF]/.test(d.grade)))
       && (!q || [d.name, d.mailVendor, d.registrar, d.dnsHost, d.ns].join(' ').toLowerCase().includes(q));
@@ -68,7 +68,7 @@ window.VIEWS.email = {
           <td class="c" data-csv="${esc(d.spf[2])}">${st[d.spf[0]]}${d.lookups != null && d.sends ? `<div class="sub mono" style="margin:0">${d.lookups}/10</div>` : ''}</td><td class="c" data-csv="${esc(d.dkim[2])}">${st[d.dkim[0]]}</td>
           <td class="c" data-csv="${esc(d.dmarc[2])}">${st[d.dmarc[0]]}${d.policy ? `<div class="sub mono" style="margin:0">${esc(d.policy)}${d.pct < 100 ? ` ${d.pct}%` : ''}</div>` : ''}</td><td class="c">${st[d.dnssec]}</td><td class="c">${st[d.lock]}</td><td class="c" data-csv="${esc(d.cert[1])}">${st[d.cert[0]]}</td>
           <td data-csv="${esc(d.regExpires || '')}">${d.regExpires ? `${fmtDate(d.regExpires, true)}${d.regDays != null && d.regDays <= 60 ? ` <span class="chip ${d.regDays < 0 ? 'c-crit' : 'c-warn'}">${d.regDays} days</span>` : ''}` : '—'}</td>
-          <td class="c"><span class="chip ${gChip(d.grade)}" style="font-size:13px">${d.grade}</span></td></tr>
+          <td class="c"><span class="chip ${gChip(d.grade)}" style="font-size:var(--fs-13)">${d.grade}</span></td></tr>
           <tr class="detail" id="emd${m.domains.indexOf(d)}" hidden><td colspan="10"></td></tr>`).join('') + '</tbody>';
     };
     $('emTable').addEventListener('click', e => {

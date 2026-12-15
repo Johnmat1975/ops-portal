@@ -7,8 +7,7 @@ window.VIEWS.lifecycle = {
   render(m) {
     const next = m.rows.filter(r => r.days >= -30 && r.days <= 365);
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m)}
       <div class="review-only"><p>Everything that renews or reaches end of support for ${esc(m.environment.Name)} in the next 12 months (and anything that lapsed in the last 30 days). Tick <b>Quote</b> for anything you’d like us to price.</p>
         <table class="review"><thead><tr><th>Date</th><th>Type</th><th>What</th><th>Asset</th><th>Quote</th></tr></thead><tbody>${next.map(r => `<tr><td>${fmtDate(r.date, true)}</td><td>${esc(r.type)}</td><td>${esc(r.what)}</td><td>${esc(r.asset)}</td><td class="box">☐</td></tr>`).join('') || '<tr><td colspan="5">Nothing renews in the next 12 months.</td></tr>'}</tbody></table>
         <div class="signoff"><div>Reviewed by: ____________________________</div><div>Date: ______________</div><div></div></div></div>

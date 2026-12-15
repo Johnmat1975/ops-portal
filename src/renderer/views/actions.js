@@ -27,8 +27,7 @@ window.VIEWS.actions = {
   render(m) {
     const cats = [...new Set(m.actions.map(a => a.cat))].sort(), owners = [...new Set(m.actions.map(a => a.owner))].sort();
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m, { links: [[/./, { tab: 'actions', label: 'Show' }]] })}
       <h3>Actions</h3>
       <div class="filters no-print">
         <div class="quick" id="acView">${[['all', 'All'], ['quick', 'Quick wins'], ['critical', 'Critical'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']].map(([k, l], i) => `<button type="button" data-v="${k}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div>
@@ -38,7 +37,7 @@ window.VIEWS.actions = {
         <label class="toggle"><input type="checkbox" id="acShowDone"> Show completed</label>
       </div>
       <p class="sub" id="acCount"></p>
-      <div class="tw"><table id="acTable"></table></div>
+      <div class="tw"><table id="acTable" data-cols-off="5"></table></div>
       <p class="sub">Risk combines how serious the problem is and how much it affects; items from data that may be out of date are marked and ranked lower. Framework references show which controls each item fails (technical evidence only).</p>
       <h3 style="margin-top:22px">Work done</h3>
       <p class="sub">Items marked done that Liongard no longer finds, confirmed by data pulled after they were marked. Pick the date of the last review to show what’s been fixed since.</p>
@@ -104,7 +103,7 @@ window.VIEWS.actions = {
       const b = e.target.closest('[data-ticket]'); if (!b) return;
       navigator.clipboard.writeText(ticket(m.actions[+b.dataset.ticket])).then(() => { b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy ticket text'), 1500); });
     });
-    // Work done since a date: confirmed by Liongard only; items awaiting the next pull are internal.
+    // Work done since a date (New 3): confirmed by Liongard only; items awaiting the next pull are internal.
     const drawFixed = () => {
       const since = $('acSince').value || acSince();
       const ok = (m.fixed || []).filter(f => f.confirmedAt && String(f.markedAt).slice(0, 10) >= since), wait = (m.fixed || []).filter(f => !f.confirmedAt);

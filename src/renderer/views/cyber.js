@@ -2,7 +2,7 @@
 window.VIEWS.cyber = {
   title: 'Cyber security',
   kpiItems: {
-    'Exposures now': m => m.posture.filter(p => p.count && (p.sev === 'bad' || p.sev === 'warn')).map(p => ({ t: `${p.title}: ${p.count}`, d: p.detail, sev: p.sev })),   // one row per exposure counted; open a tile below for its items
+    'Exposures now': m => m.posture.filter(p => p.count && !p.gap && (p.sev === 'bad' || p.sev === 'warn')).map(p => ({ t: `${p.title}: ${p.count}`, d: p.detail, sev: p.sev })),   // one row per exposure counted; open a tile below for its items
     'Changes to review, 7 days': (m, c) => (m.recent || []).map(x => ({ t: `${x.system}: ${x.name.replace(/^[^|:]+[|:]\s*/, '')}`, d: `${fmtWhen(x.at)} · ${x.conf}${x.tech.length ? ` · ${x.tech.join(', ')}` : ''}${x.note ? ` · ${x.note}` : ''}`, url: LG.system(c, x.systemId, x.systemDetailId, 'changes'), sev: x.conf === 'Strong' ? 'bad' : 'warn' })),
     'Highest in 90 days': (m, c) => m.clusters.map(w => ({ t: `${w.level}: ${w.title}`, d: `${fmtWhen(w.start)} · ${w.reason}`, sev: w.level === 'High' ? 'bad' : w.level === 'Elevated' ? 'warn' : 'ok' })),
     'Techniques Liongard can’t see': m => m.cover.filter(x => x.status === 'Blind').map(x => ({ t: `${x.t} ${x.name}`, d: `${x.status}: ${x.evidence}`, url: `https://attack.mitre.org/techniques/${x.t.replace('.', '/')}/`, sev: x.status === 'Blind' ? 'bad' : 'warn' })),
@@ -12,22 +12,29 @@ window.VIEWS.cyber = {
   render(m, ctx) {
     const SEV = { bad: 'var(--crit)', warn: 'var(--warn)', ok: 'var(--ok)', none: 'var(--none)' };
     const SEV_INK = { bad: 'var(--sev-crit-ink)', warn: 'var(--sev-warn-ink)', ok: 'var(--sev-ok-ink)', none: 'var(--sev-none-ink)' };   // numbers use the ink, edges the edge colour
-    const posture = m.posture.map(p => `
-      <details class="pt${p.unknown ? ' no-evidence' : ''}" style="--sev:${SEV[p.sev]};--sev-text:${SEV_INK[p.sev]}">
+    // Security problems first; monitoring gaps (tools not reporting, checks that couldn't be made, kinds of tool not
+    // connected) in their own group, so a gap never reads as a finding (MSP review, 17 Nov 2026).
+    const isGap = p => p.gap || p.unknown;
+    const tile = p => `
+      <details class="pt${p.unknown ? ' no-evidence' : ''}" data-hide-id="pt:${esc(p.key)}" data-hide-label="${esc(p.title)}" style="--sev:${SEV[p.sev]};--sev-text:${SEV_INK[p.sev]}">
         <summary title="${esc(p.title)}"><span class="pt-n">${p.unknown ? '—' : p.count || '0'}</span>${p.notCovered ? '<span class="chip c-nc" style="margin-left:6px">Not covered</span>' : ''}<span class="pt-t">${esc(p.title)}</span><span class="pt-d">${esc(p.detail)}</span></summary>
         <div class="pt-pop"><p class="pt-full">${esc(p.detail)}</p>
         ${p.items.length ? `<ul class="plain pt-list">${p.items.slice(0, 25).map(i => `<li><span><b>${lgA(lgFor(ctx, i), esc(i.t))}</b> <span class="sub" style="margin:0">${esc(i.sub || '')}</span>${i.list && i.list.length ? `<div class="sub" style="margin:2px 0 0">${i.list.slice(0, 8).map(x => esc(plain(x))).join(' · ')}${i.list.length > 8 ? ` and ${i.list.length - 8} more` : ''}</div>` : ''}</span></li>`).join('')}</ul>
           <div class="linkrow">${pageA(p.page, '', `Open the ${PAGE_NAMES[p.page] || p.page} page →`)}</div>` : ''}</div>
-      </details>`).join('');
+      </details>`;
+    const posture = m.posture.filter(p => !isGap(p)).map(tile).join('');
+    const gaps = m.posture.filter(isGap);
     const flips = m.flipPairs.length ? `<div class="card flag warn tech"><h3>Data issues: settings flipping back and forth</h3>
       <p class="sub">These settings change and then change back between inspections, ${m.flipPairs.reduce((s, f) => s + f.count, 0)} times in all. That usually means an inspector is reading two different tenants or a sync is failing, not an attack. Fix the inspector first, or real changes will be hidden in the noise.</p>
       <ul class="plain">${groupBy(m.flipPairs, f => f.system).map(([sys, list]) => `<li><span><b>${lgA(LG.system(ctx, list[0].systemId, list[0].systemDetailId, 'changes'), esc(sys))}</b>: ${list.length} setting${list.length > 1 ? 's' : ''} (${esc(list.slice(0, 4).map(f => short(f.name)).join(', '))}${list.length > 4 ? ` and ${list.length - 4} more` : ''})</span></li>`).join('')}</ul></div>` : '';
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m, { links: [[/change/i, { tab: 'what-changed', label: 'Show' }], [/exposure|MFA|EDR/i, { tab: 'exposure-right-now', label: 'Show' }]] })}
       <h3>Exposure right now</h3>
       <p class="sub">From every security, identity and device tool this client runs, read from Liongard.<span class="no-print"> Open a tile to see the accounts, devices or systems behind it.</span></p>
       <div class="ptgrid">${posture}</div>
+      ${gaps.length ? `<h3 style="margin-top:18px">Monitoring gaps</h3>
+      <p class="sub">Not security problems: checks Liongard couldn’t make for this client, because a tool isn’t reporting or isn’t connected. Fix these so the exposures above are complete.</p>
+      <div class="ptgrid">${gaps.map(tile).join('')}</div>` : ''}
       ${(m.older || []).length ? `<details class="card older"><summary><b>Older evidence, not counted above (${m.older.length})</b> <span class="sub">Findings more than two weeks old, or from inspectors that stopped reporting. Check the inspector before acting on them.</span></summary>
         <ul class="plain">${m.older.map(o => `<li><span>${lgA(lgFor(ctx, o), esc(o.t))}: ${esc(o.sub)} <span class="sub">· ${o.age != null ? `${esc(o.age)} days old` : 'age unknown'}${o.health && o.health !== 'Fresh' ? ` · inspector ${esc(o.health.toLowerCase())}` : ''}</span></span></li>`).join('')}</ul>
         <p class="sub">${pageA('inspectors', '', 'Inspector health →')}</p></details>` : ''}
@@ -93,7 +100,7 @@ window.VIEWS.cyber = {
         <div class="tw"><table>${head}<tbody>${c.key.map(row).join('')}</tbody></table></div>
         ${c.other.length ? `<details class="tech"><summary class="sub">Show ${c.other.length} other change${c.other.length > 1 ? 's' : ''} in this window (no strong or partial match)</summary><div class="tw"><table>${head}<tbody>${c.other.map(row).join('')}</tbody></table></div></details>` : ''}
         ${chain(c)}
-        <div class="two"><div><h4 class="mini">Why it matters</h4><p style="margin:0;font-size:14px">${esc(c.why)}</p></div><div><h4 class="mini">Check this</h4><ul style="margin:0;padding-left:18px;font-size:14px">${c.check.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
+        <div class="two"><div><h4 class="mini">Why it matters</h4><p style="margin:0;font-size:var(--fs-14)">${esc(c.why)}</p></div><div><h4 class="mini">Check this</h4><ul style="margin:0;padding-left:18px;font-size:var(--fs-14)">${c.check.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
       </div>`; }).join('') || `<p class="sub">No correlated windows match these filters${m.clusters.length ? ` (${m.clusters.length} in ${m.windowDays} days)` : ''}.</p>`;
       document.querySelectorAll('[data-tri]').forEach(s => s.addEventListener('change', () => { const c = m.clusters.find(x => x.wid === s.dataset.tri); setT(c, { ...getT(c), s: s.value }); drawWindows(); }));
       document.querySelectorAll('[data-note]').forEach(i => i.addEventListener('change', () => { const c = m.clusters.find(x => x.wid === i.dataset.note); setT(c, { ...getT(c), n: i.value }); drawWindows(); }));
@@ -131,7 +138,7 @@ window.VIEWS.cyber = {
     const hay = r => [r.t, r.name, r.status, r.evidence, r.finding, (r.by || []).join(' '), r.tactics.map(tacName).join(' '), r.mit.map(x => `${x.id} ${x.name}`).join(' ')].join(' ').toLowerCase();
     const counts = list => ['Visible', 'Partial', 'Blind'].map(s => [s, list.filter(r => r.status === s).length]);
     const cell = r => `<tr><td class="wrap" data-csv="${esc(`${r.t} ${r.name}`)}"><a class="chip c-gold mono" style="text-decoration:none" href="${tUrl(r.t)}" target="_blank" rel="noopener" title="Open ${esc(r.t)} on attack.mitre.org">${r.t}</a><div style="margin-top:4px">${esc(r.name)}</div></td>
-      <td class="wrap" style="font-size:12.5px" data-csv="${esc(r.tactics.map(tacName).join('; '))}">${r.tactics.map(tacName).map(esc).join(', ')}</td>
+      <td class="wrap" style="font-size:var(--fs-12)" data-csv="${esc(r.tactics.map(tacName).join('; '))}">${r.tactics.map(tacName).map(esc).join(', ')}</td>
       <td data-csv="${r.status}"><span class="chip ${stChip[r.status]}">${r.status}</span>${r.changes ? `<div style="margin-top:4px"><span class="chip c-warn" title="Changes in the last ${m.windowDays} days classified as this technique (strong or partial match)">${r.changes} change${r.changes > 1 ? 's' : ''}</span></div>` : r.detects && r.status !== 'Blind' ? '<div class="sub" style="margin:4px 0 0">Changes watched</div>' : ''}</td>
       <td class="wrap" data-csv="${esc(r.evidence)}">${esc(r.evidence)}</td><td class="wrap">${esc(r.finding)}</td>
       <td class="wrap" data-csv="${esc(r.mit.map(x => `${x.id} ${x.name}`).join('; '))}">${r.mit.map(x => `<a class="chip c-none mono" style="text-decoration:none" href="https://attack.mitre.org/mitigations/${x.id}/" target="_blank" rel="noopener" title="${esc(x.name)}">${x.id}</a>`).join(' ')}</td></tr>`;

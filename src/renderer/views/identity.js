@@ -48,7 +48,7 @@ function udWire(m, ctx) {
       html = `<thead><tr><th>Device</th><th>Likely user</th><th>Everyone recorded</th><th>Last seen</th></tr></thead><tbody>${rows.map(d => `<tr>
         <td class="mono" data-csv="${esc(d.host)}">${dev(d.host, d.deviceId)}${d.os ? `<div class="sub" style="margin:0">${esc(d.os)}</div>` : ''}</td>
         <td class="wrap" data-csv="${esc(d.likely ? `${d.likely.name} (${UD_STRENGTH[d.likely.strength][1]}, ${d.likely.source})` : '—')}">${d.likely ? `${who(d.likely.personId)} ${chip(d.likely.strength)}<div class="sub" style="margin:0">${toolIcon(d.likely.source)}${esc(d.likely.source)}</div>` : '<span class="sub">No person</span>'}${d.shared ? ' <span class="chip c-none">Shared</span>' : ''}${d.disagree ? ' <span class="chip c-warn" title="Tools name different people">Tools disagree</span>' : ''}</td>
-        <td class="wrap" style="font-size:12.5px" data-csv="${esc(d.links.map(l => `${l.user} (${l.source})`).join('; '))}">${d.links.map(l => `<div>${toolIcon(l.source)}${l.personId ? who(l.personId) : esc(l.user)} <span class="sub" style="margin:0">· ${esc(l.source)}${l.kind === 'builtin' ? ' · built-in account' : l.kind === 'account' ? ' · admin or service account' : l.kind === 'unknown' ? ' · not in identity data' : ''}</span></div>`).join('')}</td>
+        <td class="wrap" style="font-size:var(--fs-12)" data-csv="${esc(d.links.map(l => `${l.user} (${l.source})`).join('; '))}">${d.links.map(l => `<div>${toolIcon(l.source)}${l.personId ? who(l.personId) : esc(l.user)} <span class="sub" style="margin:0">· ${esc(l.source)}${l.kind === 'builtin' ? ' · built-in account' : l.kind === 'account' ? ' · admin or service account' : l.kind === 'unknown' ? ' · not in identity data' : ''}</span></div>`).join('')}</td>
         <td class="num">${seen(d.lastSeen)}</td></tr>`).join('') || '<tr><td colspan="4">No matches.</td></tr>'}</tbody>`;
     } else {
       const ex = u.exceptions;
@@ -95,8 +95,7 @@ window.VIEWS.identity = {
       <td class="wrap" data-csv="${esc(a.admins.map(x => `${x.label}${x.role ? ` (${x.role})` : ''}`).join(', '))}">${a.admins.map(x => `<span class="chip ${MFA[x.mfa] || 'c-none'}" title="${esc([x.role && `Role: ${x.role}`, x.mfa && `MFA: ${x.mfa}`, x.enabled === false && 'Disabled', x.msp && 'MSP account'].filter(Boolean).join(' · ') || 'Not matched to a person in Liongard')}">${x.personId ? lgA(LG.identity(ctx, x.personId), esc(x.label)) : esc(x.label)}${x.role ? ` <small>${esc(x.role)}</small>` : ''}${x.msp ? ' <small>MSP</small>' : ''}</span>`).join(' ')}</td><td class="c mono">${a.admins.length}</td></tr>`).join('');
     const review = m.rows.filter(r => r.enabled && ['Person', 'Admin account', 'Shared', 'Guest'].includes(r.kind)).sort((a, b) => (b.privileged - a.privileged) || a.name.localeCompare(b.name));
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m, { links: [[/./, { tab: 'needs-attention', label: 'Show' }]] })}
       <p class="sub xref">“Stale” here means no sign-in for ${esc(m.staleDays)}+ days. Unused licences (no Microsoft 365 sign-in for 30+ days) are counted on ${pageA('licences', '', 'Licence reconciliation →')}</p>
       <h3>Needs attention</h3>
       <div class="ags">${groups || '<p class="sub">Nothing needs attention.</p>'}</div>

@@ -12,7 +12,7 @@ window.VIEWS.wallboard = {
     const hcol = { Fresh: 'var(--ok)', Due: 'var(--none)', Stale: 'var(--warn)', Failing: 'var(--crit)' };
     const tot = Math.max(1, m.health.reduce((s, h) => s + h.n, 0));
     const spoof = m.domains.filter(d => d.spoofable);
-    // an empty column says "All clear" and names what checked, but only when that part was actually read;
+    // C3/S2: an empty column says "All clear" and names what checked, but only when that part was actually read;
     // a part that failed (tile shows —) says "Couldn’t read", never all-clear.
     const read = k => { const t = (m.kpis || []).find(x => x.k === k); return !!t && t.v !== '—'; };
     const clear = (ok, by, why) => ok ? `<li class="wb-clear"><div class="state st-ok"><span class="st-ic" aria-hidden="true">✓</span><div><b>All clear</b><p class="sub">${esc(by)}</p></div></div></li>`
@@ -52,7 +52,7 @@ window.VIEWS.wallboard = {
         const more = document.querySelector(`.wb-more[data-for="${ul.id}"]`); if (more) more.textContent = hidden ? `+${hidden} more` : '';
       });
     };
-    // after() runs again on every refresh, so window-level listeners are added once and always call the latest fit().
+    // after runs again on every refresh, so window-level listeners are added once and always call the latest fit.
     const W = window.VIEWS.wallboard; W._fit = fit; requestAnimationFrame(fit);
     if (!W._wired) {
       W._wired = true;

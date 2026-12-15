@@ -6,7 +6,7 @@ window.VIEWS.lookup = {
   intro: 'Search, or pick a person, device or domain from the list, to see every system that knows about it in one view.',
   render(m) {
     return `
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m, { tone: '' })}
       <div class="lk-controls">
         <div class="lk-field lk-search"><label for="lkQ">Search</label><div class="combo"><input id="lkQ" placeholder="Name, email, hostname or domain" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="lkSugg"><ul class="sugg" id="lkSugg" role="listbox" hidden></ul></div></div>
         ${['Person', 'Device', 'Domain'].map(k => `<div class="lk-field"><label for="lk${k}">${k === 'Person' ? 'People' : k + 's'}</label><select id="lk${k}" data-kind="${k}"><option value="">Choose…</option>${m.items.filter(i => i.kind === k).map(i => `<option value="${esc(i.key)}">${esc(i.label)}${i.risk ? ' ⚑' : ''}</option>`).join('')}</select></div>`).join('')}

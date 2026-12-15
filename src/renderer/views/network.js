@@ -18,8 +18,7 @@ window.VIEWS.network = {
     const fwChip = { Drift: 'c-warn', Consistent: 'c-ok', 'Single device': 'c-none' };
     const kinds = [...new Set(m.cards.map(c => /firewall/i.test(c.role) ? 'Firewalls' : /switch|wi-fi|wifi|routing/i.test(c.role) ? 'Switching & Wi-Fi' : 'Other'))];
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m, { links: [[/firmware/i, { tab: 'firmware-by-model', label: 'Show' }], [/admin/i, { tab: 'network-admin-accounts', label: 'Show' }], [/attention/i, { tab: 'network-devices', label: 'Show' }]] })}
       <h3>Network devices</h3>
       <div class="quick no-print" id="nwF">${['All', ...kinds, 'With issues'].map((k, i) => `<button type="button" data-k="${k}" aria-pressed="${i === 0}">${k}</button>`).join('')}</div>
       <div class="two" id="nwCards">${m.cards.map(c => `<div class="card nwcard" data-kind="${/firewall/i.test(c.role) ? 'Firewalls' : /switch|wi-fi|wifi|routing/i.test(c.role) ? 'Switching & Wi-Fi' : 'Other'}" data-flag="${c.unread ? 'unread' : c.flag}" style="border-left:4px solid var(--${c.unread ? 'none' : c.flag === 'crit' ? 'crit' : c.flag === 'warn' ? 'warn' : 'ok'})">

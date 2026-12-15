@@ -1,5 +1,8 @@
 // Licence reconciliation view: seats bought against seats used, who's missing a seat, stale seats, what it costs, and a
 // true-up list for the client to approve. Columns only appear for products this client actually has.
+// Status band helpers: where each fix is worked, and what the page couldn't read.
+const LIC_LINKS = [[/seat|subscription|licen/i, { tab: 'subscriptions', label: 'Show' }], [/managed|device/i, { page: 'coverage', label: 'Stack coverage' }]];
+const licNotes = m => (m.missing || []).length ? [{ t: `Not available for this client: ${m.missing.join(', ')}. Licence data from the client’s other tools is listed at the bottom of the page.` }] : [];
 window.VIEWS.licences = {
   title: 'Licence reconciliation',
   kpiItems: {
@@ -39,9 +42,8 @@ window.VIEWS.licences = {
     const spare = m.subs.filter(s => s.buy != null && s.buy - s.use > 0 && !/\bfree\b|trial/i.test(s.product));
     const pp = (m.perPerson && m.perPerson.people) || [];
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain" id="licSummary"></ul></div>
-      ${m.missing.length ? `<p class="sub">Not available for this client: ${esc(m.missing.join(', '))}. Licence data from the client’s other tools is listed at the bottom of the page.</p>` : ''}
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m, { lines: [], notes: licNotes(m), links: LIC_LINKS })}
+      ${m.missing.length ? `<p class="sub print-only">Not available for this client: ${esc(m.missing.join(', '))}. Licence data from the client’s other tools is listed at the bottom of the page.</p>` : ''}
       <h3>Subscriptions</h3>
       <p class="sub no-print msp">Every product this client's inspectors report, found automatically: a new tool appears here after its next refresh. Add what each seat costs per month to see what the client pays for seats in use and for spare ones. Prices are one list for every client, saved on this computer.</p>
       <div class="tw"><table id="subTable"><thead><tr><th style="min-width:190px">Product</th><th class="c">Purchased</th><th class="c">In use</th><th class="c">Spare</th><th class="c no-print msp" style="white-space:normal">Price / seat / month${mspCurrency() ? ` (${esc(mspCurrency())})` : ''}</th><th class="c" style="white-space:normal">Cost / month</th><th class="c" style="white-space:normal">Spare cost / month</th><th>Status</th><th>Why</th></tr></thead><tbody>
@@ -68,7 +70,7 @@ window.VIEWS.licences = {
       <div class="kpis">${kpiStrip(m.dormKpis)}</div>
       <p class="sub xref">“Dormant” here means no Microsoft 365 sign-in for 30+ days. Accounts with no sign-in at all for 90+ days are on ${pageA('identity', '', 'Identity & access →')}</p>
       <div class="tw tech"><table><thead><tr><th>Person</th><th>Licensed for</th>${ACOLS.map(([, l]) => `<th class="c">${l}</th>`).join('')}<th>Verdict</th></tr></thead><tbody>
-        ${m.dormant.map(r => `<tr><td class="wrap" data-csv="${esc(r.name)}">${who(r)}</td><td class="wrap" style="min-width:160px;font-size:12.5px">${esc(r.licences.join(' · '))}</td>${ACOLS.map(([k]) => k === 'anthKeys' ? keys(r.anthKeys) : k === 'm365' ? (r.m365 ? act(r.m365) : '<td class="c"><span class="sub">No account</span></td>') : k === 'kb4' ? act(r.kb4, r.kb4 && !r.kb4.archived ? (r.kb4.pastDue && !r.kb4.d ? 'training past due' : r.kb4.viaTraining ? 'training' : r.kb4.d ? '' : 'no training done') : '') : act(r[k])).join('')}
+        ${m.dormant.map(r => `<tr><td class="wrap" data-csv="${esc(r.name)}">${who(r)}</td><td class="wrap" style="min-width:160px;font-size:var(--fs-12)">${esc(r.licences.join(' · '))}</td>${ACOLS.map(([k]) => k === 'anthKeys' ? keys(r.anthKeys) : k === 'm365' ? (r.m365 ? act(r.m365) : '<td class="c"><span class="sub">No account</span></td>') : k === 'kb4' ? act(r.kb4, r.kb4 && !r.kb4.archived ? (r.kb4.pastDue && !r.kb4.d ? 'training past due' : r.kb4.viaTraining ? 'training' : r.kb4.d ? '' : 'no training done') : '') : act(r[k])).join('')}
           <td class="wrap" data-csv="${r.verdict === 'ok' ? 'Active' : r.verdict === 'warn' ? 'Review' : 'Stale seat'}: ${esc(r.reason)}"><span class="chip ${r.verdict === 'ok' ? 'c-ok' : r.verdict === 'warn' ? 'c-warn' : 'c-crit'}">${r.verdict === 'ok' ? 'Active' : r.verdict === 'warn' ? 'Review' : 'Stale seat'}</span><div class="sub" style="margin-top:4px">${esc(r.reason)}</div></td></tr>`).join('')}
       </tbody></table></div>` : ''}
       ${DCOLS.length ? `<h3>Devices against per-device products</h3>
@@ -107,13 +109,16 @@ window.VIEWS.licences = {
       const lines = [
         // Same number as the "Spare paid M365 seats" tile; other tools' spare seats are listed separately.
         (() => { const t = (m.kpis.find(k => k.k === 'Spare paid M365 seats') || {}).v || 0; const other = spare.filter(s => s.source !== 'Microsoft 365'); const on = other.reduce((n, s) => n + s.buy - s.use, 0);
-          return `${m.subs.length} subscription${m.subs.length === 1 ? '' : 's'} checked: ${t ? `${t} spare paid Microsoft 365 seat${t === 1 ? '' : 's'}` : 'no spare paid Microsoft 365 seats'}${on ? `, plus ${on} spare in ${[...new Set(other.map(s => s.source))].join(', ')}` : ''}.`; })(),
+          const freeN = m.subs.filter(s => s.sev === 'none' && /^Free\b/.test(s.note || '')).length, paidN = m.subs.length - freeN;
+          return `${paidN} paid subscription${paidN === 1 ? '' : 's'} checked${freeN ? ` (${freeN} free Microsoft subscription${freeN === 1 ? '' : 's'} left out)` : ''}: ${t ? `${t} spare paid Microsoft 365 seat${t === 1 ? '' : 's'}` : 'no spare paid Microsoft 365 seats'}${on ? `, plus ${on} spare in ${[...new Set(other.map(s => s.source))].join(', ')}` : ''}.`; })(),
         staleSeats.length ? `${staleSeats.length} licensed ${staleSeats.length === 1 ? 'person hasn’t' : 'people haven’t'} used their licence in ${m.thresholds.DORMANT_DAYS}+ days: ${staleSeats.slice(0, 4).map(r => r.name).join(', ')}${staleSeats.length > 4 ? ' and more' : ''}.` : 'Every licensed person is active.',
         m.actions.length ? `${m.actions.length} change${m.actions.length === 1 ? '' : 's'} to make, ${m.actions.filter(a => a.sev === 'bad').length} urgent.` : '',
-        priced ? `Seats in use cost about ${money(useCost)} a month (${money(useCost * 12)} a year) across the ${priced} priced product${priced === 1 ? '' : 's'}; spare seats cost about ${money(spareCost)} a month (${money(spareCost * 12)} a year).` : 'Add seat prices below to see what the client’s seats cost.',
+        priced ? `Seats in use cost about ${money(useCost)} a month (${money(useCost * 12)} a year) across the ${priced} priced product${priced === 1 ? '' : 's'}; spare seats cost about ${money(spareCost)} a month (${money(spareCost * 12)} a year).` : MSP_HINT + 'Add seat prices below to see what the client’s seats cost.',
       ].filter(Boolean);
       // The currency hint is for the MSP only, never printed for the client.
-      $('licSummary').innerHTML = lines.map(l => `<li><span>${esc(l)}${priced && !cur && /^Seats in use cost/.test(l) ? ' <span class="msp no-print">(set your currency in Settings › Defaults)</span>' : ''}</span></li>`).join('');
+      // The band's verdict and Do first come from these lines once seats are priced.
+      paintBand($('panelBody').querySelector('[data-band]'), m, { lines, notes: licNotes(m), links: LIC_LINKS,
+        decorate: f => priced && !cur && /^Seats in use cost/.test(f.t) ? ' <span class="msp no-print">(set your currency in Settings › Defaults)</span>' : '' });
     };
     // ---------- Licences per person ----------
     // A seat's monthly cost: free SKUs and usage-billed products cost nothing per seat; unpriced seats are left out of totals.
@@ -132,7 +137,7 @@ window.VIEWS.licences = {
     const renderPerson = () => {
       const out = $('ppOut'); if (!out) return;
       const sel = $('ppSel').value, p = pp.find(x => x.key === sel);
-      // One short announcement when the person changes, not the whole card on every keystroke.
+      // One short announcement when the person changes, not the whole card on every keystroke (a11y).
       $('ppStatus').textContent = p ? `Showing ${p.name}: ${p.seats.length} user seat${p.seats.length === 1 ? '' : 's'}, ${p.devices.length} device${p.devices.length === 1 ? '' : 's'}.` : 'Showing everyone.';
       if (!p) {
         out.innerHTML = `<div class="tw"><table id="ppAll"><caption class="sub" style="text-align:left;caption-side:top">Monthly cost per person at the prices entered. Pick a name to see the breakdown.</caption><thead><tr><th>Person</th><th class="c">User seats</th><th class="c">Devices</th><th class="c">Cost / month</th><th class="c">Cost / year</th><th>Not priced yet</th></tr></thead><tbody></tbody></table></div>`;

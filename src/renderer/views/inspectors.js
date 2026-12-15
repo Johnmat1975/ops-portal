@@ -26,10 +26,9 @@ window.VIEWS.inspectors = {
     const chip = { Fresh: 'c-ok', Due: 'c-warn', Stale: 'c-warn', Failing: 'c-crit', Inactive: 'c-none' };
     this._m = m;
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m)}
       <div class="two">
-        <div class="card flag"><h3>Needs attention</h3><ul class="plain">${m.attention.map(a => `<li><i class="tick t-${a.sev === 'bad' ? 'bad' : 'warn'}" style="flex:none;width:22px;height:22px;font-size:11px">${a.sev === 'bad' ? '✕' : '!'}</i><span><b>${esc(a.t)}</b> ${esc(a.d)}</span></li>`).join('') || '<li>Nothing needs attention.</li>'}</ul></div>
+        <div class="card flag"><h3>Needs attention</h3><ul class="plain">${m.attention.map(a => `<li><i class="tick t-${a.sev === 'bad' ? 'bad' : 'warn'}" style="flex:none;width:22px;height:22px;font-size:var(--fs-12)">${a.sev === 'bad' ? '✕' : '!'}</i><span><b>${esc(a.t)}</b> ${esc(a.d)}</span></li>`).join('') || '<li>Nothing needs attention.</li>'}</ul></div>
         <div class="card"><h3>Freshness by category</h3><div class="bars">${m.cats.map(c => `<div class="bar"><span>${esc(c.c)}</span><div class="track" style="display:flex"><div style="width:${c.fresh / c.n * 100}%;background:var(--ok)"></div><div style="width:${c.due / c.n * 100}%;background:var(--warn)"></div><div style="width:${c.fail / c.n * 100}%;background:var(--crit)"></div></div><span class="mono">${c.fresh}/${c.n} fresh</span></div>`).join('')}</div>
           <div class="legend"><span><i class="tick t-ok" style="width:12px;height:12px"></i>Fresh</span><span><i class="tick t-warn" style="width:12px;height:12px"></i>Due or stale</span><span><i class="tick t-bad" style="width:12px;height:12px"></i>Failing</span></div></div>
       </div>

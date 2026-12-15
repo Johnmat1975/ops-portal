@@ -18,13 +18,12 @@ window.VIEWS.ai = {
     m.cost.forEach((c, i) => { const h = (H - t - b) * c.usd / max, x = l + i * bw + bw * .18; spark += `<rect x="${x}" y="${H - b - h}" width="${bw * .64}" height="${Math.max(h, .5)}" rx="2" fill="var(--gold)"><title>${esc(c.d)}: US$${c.usd.toFixed(2)}</title></rect><text x="${x + bw * .32}" y="${H - 8}" font-size="10.5" fill="var(--muted)" text-anchor="middle" font-family="IBM Plex Sans, Arial">${c.d.slice(8)}</text>`; });
     const plat = m.platforms.map(p => p.key);
     return `
-      <div class="card summary"><h3>In short</h3><ul class="plain">${(m.summary || []).map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ul></div>
-      <div class="kpis">${kpiStrip(m.kpis)}</div>
+      ${statusBand(m)}
       ${m.platforms.filter(p => p.note).map(p => `<div class="card missing"><h3>${esc(p.label)}</h3><p class="sub" style="margin:0">${esc(p.note)}.</p></div>`).join('')}
       <div class="two">
         <div class="card"><h3>Claude spend by day</h3>${m.cost.length ? `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Claude spend">${spark}</svg><p class="sub" style="margin:0">Total ${esc(fmtMoney(m.total, 'USD'))} across the days the inspector reports. Anthropic’s cost report covers a rolling window, so this isn’t a monthly bill.${m.usage && m.usage.length ? ` Tokens over the same days: ${(m.usage.reduce((t, u) => t + u.inTok, 0) / 1e6).toFixed(2)}M in, ${(m.usage.reduce((t, u) => t + u.outTok, 0) / 1e6).toFixed(2)}M out.` : ''}</p>` : '<p class="sub">No cost data reported.</p>'}</div>
         <div class="card"><h3>API keys</h3><p class="sub" style="margin:0">${m.keys.length} active, ${m.oldKeys} older than 90 days with no expiry. Keys that never expire should be rotated on a schedule.</p>
-          <div class="tw"><table><thead><tr><th>Key</th><th>Owner</th><th>Workspace</th><th class="c">Age</th></tr></thead><tbody>${m.keys.map(k => `<tr><td class="mono" style="font-size:12.5px">${esc(k.name)}</td><td>${esc(k.owner)}</td><td>${esc(k.workspace)}</td><td class="c"><span class="chip ${k.age > 90 ? 'c-warn' : 'c-none'}">${k.age} d</span></td></tr>`).join('')}</tbody></table></div></div>
+          <div class="tw"><table><thead><tr><th>Key</th><th>Owner</th><th>Workspace</th><th class="c">Age</th></tr></thead><tbody>${m.keys.map(k => `<tr><td class="mono" style="font-size:var(--fs-12)">${esc(k.name)}</td><td>${esc(k.owner)}</td><td>${esc(k.workspace)}</td><td class="c"><span class="chip ${k.age > 90 ? 'c-warn' : 'c-none'}">${k.age} d</span></td></tr>`).join('')}</tbody></table></div></div>
       </div>
       ${(() => {   // only when Anthropic reports spend per person (Claude Code); otherwise there's nothing to rank
         const ranked = m.rows.filter(r => r.code && r.code.cost > 0).sort((a, b) => b.code.cost - a.code.cost);
