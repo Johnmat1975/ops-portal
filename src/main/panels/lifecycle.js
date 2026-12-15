@@ -122,12 +122,18 @@ function compute(input) {
   const c = b => shown.filter(r => r.bucket === b).length;
   const by = b => shown.filter(r => r.bucket === b);
   const types = arr => [...new Set(arr.map(r => r.type.replace(/^(?!OS\b)\w/, c => c.toLowerCase())))].join(', ');   // keep "OS" upper case
+  // MSP review (17 Nov 2026): name the expired and 90-day items (what, on which asset, when), not just how many,
+  // and say plainly how much of the hardware (servers, firewalls, switches, access points) has a support date in Liongard.
+  const item = r => `${r.what.split(':')[0].replace(/\s*\(.*\)$/, '')}${r.asset ? ` on ${list(String(r.asset).split(', '), 2)}` : ''} (${fmt(r.date)})`;
+  const HW = /server|firewall|switch|router|access point|wireless|^ap$|nas|storage|ups/i;
+  const hw = devices.filter(d => HW.test(`${d.type || ''} ${d.os || ''}`));
+  const hwDated = hw.filter(d => parseDate(d.warranty) || parseDate(d.eol));
   const summary = [
-    c('Expired') ? `${c('Expired')} item${c('Expired') > 1 ? 's have' : ' has'} already expired (${types(by('Expired'))}).` : 'Nothing has expired.',
-    c('Next 90 days') ? `${c('Next 90 days')} renew${c('Next 90 days') === 1 ? 's' : ''} in the next 90 days: ${list(by('Next 90 days').map(r => `${r.what.split(':')[0]} (${fmt(r.date)})`), 3)}.` : 'Nothing renews in the next 90 days.',
+    c('Expired') ? `${c('Expired')} item${c('Expired') > 1 ? 's have' : ' has'} expired: ${by('Expired').slice(0, 5).map(item).join('; ')}${c('Expired') > 5 ? `; and ${c('Expired') - 5} more` : ''}.` : 'Nothing has expired.',
+    c('Next 90 days') ? `${c('Next 90 days')} due in the next 90 days: ${by('Next 90 days').slice(0, 5).map(item).join('; ')}${c('Next 90 days') > 5 ? `; and ${c('Next 90 days') - 5} more` : ''}.` : 'Nothing renews in the next 90 days.',
     c('Next 12 months') ? `${c('Next 12 months')} more within 12 months, to quote and budget now.` : '',
+    hw.length ? `Hardware support: ${hwDated.length} of ${hw.length} servers and network devices have a warranty or end-of-life date in Liongard${hw.length - hwDated.length ? `; ${hw.length - hwDated.length} have none, so check those with the vendor` : ''}.` : '',
     extended ? `${extended} device warrant${extended === 1 ? 'y is' : 'ies are'} shown with the extension you set, not the vendor date.` : '',
-    `Dates come from device inventory, Microsoft\u2019s lifecycle dates, vendor dataprints and Liongard metrics for every other tool.`,
   ].filter(Boolean);
   return {
     environment: input.environment, pulledOn: input.pulledOn, source: input.source, summary,

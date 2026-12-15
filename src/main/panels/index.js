@@ -17,5 +17,6 @@ module.exports = Object.fromEntries([
   require('./register'),
   require('./actions'),
   require('./overview'),
+  require('./maintenance'),
   { id: 'stack', collect: require('../stack').collectEnv, compute: require('../stack').stackPage },
 ].map(p => [p.id, p]));

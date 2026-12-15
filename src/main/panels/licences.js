@@ -14,7 +14,7 @@ async function collect(api, env, have = {}) {
   const sys = await api.systems(env.ID);
   const systems = {}, data = {}, missing = [];
   // Seats in use (and purchased, where the data has it) for every other inspector this client runs (licences-seats.js).
-  // L16: the seat reads start now, alongside the licence-rule
+  // L16 (Compliance Reports local patch, see engine/PATCHES.md): the seat reads start now, alongside the licence-rule
   // reads below, and those run together instead of one after another. Same requests, same results, same failure rule
   // (a licence-rule read that fails still fails the part; seat reads are still caught per system).
   // `have.seats === false` (a caller that only needs the licence rules, e.g. Compliance Reports' training check) skips

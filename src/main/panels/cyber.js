@@ -3,6 +3,7 @@
 // what was actually added, removed or changed (so removing a forwarding rule isn't treated like creating one).
 // Counters, recurring timestamp churn and changes that flip back and forth are set aside as noise or data issues.
 // These are leads for a human to check, not proof of an attack.
+const { MSP_HINT } = require('../hints');
 const changes = require('./changes');
 const identity = require('./identity');
 const { SIGNALS, current } = require('../stack');
@@ -119,7 +120,7 @@ const RULES = [
   [/renamed|device (name|summary)|hostname|system name/i, ['T1036'], 'Contextual', 1, 'Renaming only fits masquerading if the hosts aren’t the expected ones'],
   [/firmware|software version|release/i, ['T1601'], 'Contextual', 1, ''],
   [/password (length|policy)|minimum password/i, [], 'Defensive', 0, 'Password policy change. Check the direction: stronger is mitigation M1027'],
-  // Added for ATT&CK v20.0. Each names a Liongard metric that produces detections.
+  // Added in the v20.0 review (docs/reviews/2026-10-29/attack-coverage-map.md). Each names a Liongard metric that produces detections.
   // Direction is checked in classify(): these only count as Partial when something was added.
   [/conditional access|security defaults/i, ['T1556.009'], 'Partial', 4, 'Conditional access changed. Check no policy was turned off, put in report-only, or given new exclusions'],
   [/api keys?|api tokens?|access keys?/i, ['T1098.001'], 'Partial', 3, 'A new API key or token is a credential that works without MFA'],
@@ -310,7 +311,8 @@ function compute(input) {
   const fwdRules = signal.filter(d => d.tech.includes('T1114.003'));
 
   // ---------- What Liongard can see, per ATT&CK technique ----------
-  // One row per technique Liongard data can speak to for *some* client. `by` is the client's own inspectors that give the evidence:
+  // One row per technique Liongard data can speak to for *some* client ( says
+  // why each is here, and which were rejected). `by` is the client's own inspectors that give the evidence:
   //   Visible = Liongard data shows the exposure, or the change, directly;
   //   Partial = part of it (settings and posture, no sign-in or event logs);
   //   Blind   = this client runs no inspector that can see it. A row with no `by` is always Blind.
@@ -427,7 +429,9 @@ function compute(input) {
   const ADMIN_MFA = /(?<!non-?\s?)admin.*(mfa|2fa)|(mfa|2fa).*(?<!non-?\s?)admin/i;
   // Fail closed: a tile whose source couldn't be read is "no evidence" (grey, —), never a green all-clear.
   const noMetrics = !st && 'No Liongard metric data for this client (couldn’t read it, or none collected yet)';
-  const NO = { threats: noMetrics, encrypt: noMetrics, patch: noMetrics, dark: noMetrics, fwd: noMetrics,
+  // Encryption and patching also read the device rows: unread only when neither the metrics nor the devices could be read.
+  const noEndpoint = !st && !cov && 'Couldn’t read device coverage or Liongard metric data for this client';
+  const NO = { threats: noMetrics, encrypt: noEndpoint, patch: noEndpoint, dark: noMetrics, fwd: noMetrics,
     privmfa: !id && 'Couldn’t read identity data from Liongard', mfa: !id && 'Couldn’t read identity data from Liongard',
     edr: !cov && 'Couldn’t read device coverage from Liongard', alerts: !Array.isArray(input.alerts) && 'Couldn’t read alerts from Liongard',
     blind: !st && !ih && 'Couldn’t read inspector health' };
@@ -459,19 +463,29 @@ function compute(input) {
   add('mfa', 'Users without MFA', 'warn', usersNoMfa.length, [names(usersNoMfa.map(r => r.name)), toolLine(false)].filter(Boolean).join('. '), usersNoMfa.map(r => ({ t: r.name, sub: r.mfaMissingIn.length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : r.email, identityId: r.id })).concat(toolRefs(false)), 'identity');
   add('fwd', 'External mail forwarding', 'bad', fwdNow.reduce((s, f) => s + (+f.value || 1), 0), names(fwdNow.map(f => `${f.value} rule${+f.value > 1 ? 's' : ''} in ${f.inspector}`)), fwdNow.map(ref), 'identity');
   add('edr', 'Endpoints without EDR', 'bad', noEdr.length, names(noEdr.map(r => r.host)), noEdr.map(r => ({ t: r.host, sub: r.os, deviceId: r.id })), 'coverage');
-  const patch = F(/failed patch|missing .*update|patches? failed/i);
-  const patchSys = [...new Set(patch.map(f => f.system))];
-  add('patch', 'Systems with failed or missing patches', 'warn', patchSys.length, names(patchSys), bySystem(patch), 'coverage');
-  const enc = F(SIGNALS.encrypt);
-  add('encrypt', 'Disk encryption off', 'warn', new Set(enc.map(f => f.system)).size, names([...new Set(enc.map(f => f.system))]), bySystem(enc), 'coverage');
+  // encryption and patching from the device rows plus the tools' findings, the same inputs as
+  // Compliance (coverage.endpointEvidence), so Cyber, Maintenance and the client report give one number.
+  const ev = coverage.endpointEvidence(cov, st);
+  const devItem = (r, sub) => ({ t: r.host, sub, deviceId: r.id });
+  // No evidence either way is never "0": couldn't read the devices, or nothing in Liongard reports it (not covered).
+  for (const k of ['patch', 'encrypt']) {
+    if (ev[k].judged) { NONE[k] = false; continue; }
+    if (!cov) NO[k] = NO[k] || 'Couldn’t read device coverage from Liongard';
+    else NONE[k] = NONE[k] || `Not covered: no device or tool in Liongard reports ${k === 'patch' ? 'patch status' : 'disk encryption'} for this client`;
+  }
+  add('patch', 'Systems with failed or missing patches', 'warn', ev.patch.behind.length, names(ev.patch.behind),
+    [...ev.patch.behindDevices.map(r => devItem(r, `${r.pending} update${r.pending === 1 ? '' : 's'} waiting`)), ...bySystem(ev.patch.findings.filter(f => ev.patch.findingSystems.includes(f.system)))], 'coverage');
+  const encDevHosts = new Set(ev.encrypt.offDevices.map(r => r.host));
+  add('encrypt', 'Disk encryption off', 'warn', ev.encrypt.off.length, names(ev.encrypt.off),
+    [...ev.encrypt.offDevices.map(r => devItem(r, 'BitLocker off or not confirmed')), ...bySystem(ev.encrypt.findings.filter(f => !encDevHosts.has(f.system)))], 'coverage');
   const openSec = alerts.filter(a => !/clos|resolv|complete|silenc/i.test(a.status || '') && SEC.test(`${a.name} ${a.inspector}`)).sort((a, b) => String(b.created).localeCompare(String(a.created)));
   add('alerts', 'Open security alerts', 'warn', openSec.length, names(openSec.map(a => short(a.name)), 2), openSec.slice(0, 25).map(a => ({ t: short(a.name), sub: `${a.priority || ''} · ${fmtD(a.created)}`, alertId: a.id })), 'wallboard');
   const dark = F(/breach|stealer|exposure/i).filter(f => /dark web/i.test(f.inspector));
   // Dark web tools report several overlapping counts (sources, users, breaches): take the largest per system, don't add them up.
   const darkN = [...new Set(dark.map(f => f.systemId))].reduce((s, sid) => s + Math.max(...dark.filter(f => f.systemId === sid).map(f => +f.value || 1)), 0);
   add('dark', 'Exposed credentials', 'bad', darkN, `Up to ${darkN} exposed record${darkN === 1 ? '' : 's'} found by ${[...new Set(dark.map(f => f.inspector))].join(', ')}`, dark.map(ref), 'identity');
-  const secBlind = live.filter(s => (s.caps || []).some(c => ['security', 'identity'].includes(c)) && (s.health === 'Failing' || s.health === 'Stale'));
-  add('blind', 'Security tools not reporting', 'warn', secBlind.length, names(secBlind.map(s => s.inspector)), secBlind.map(s => ({ t: s.name, sub: `${s.inspector} · ${s.health}${s.why ? `: ${s.why}` : ''}`, systemId: s.systemId, systemDetailId: s.systemDetailId, lpId: s.lpId, inspectorId: s.inspectorId })), 'inspectors');
+  const secBlind = live.filter(s => (s.caps || []).some(c => ['security', 'identity'].includes(c)) && inspectors.freshness.notReporting(s));   // shared definition
+  add('blind', 'Security tools not reporting', 'warn', secBlind.length, `A monitoring gap, not a security problem: Liongard can’t see these tools, so their checks above may be incomplete. ${names(secBlind.map(s => s.inspector))}`, secBlind.map(s => ({ t: s.name, sub: `${s.inspector} · ${s.health}${s.why ? `: ${s.why}` : ''}`, systemId: s.systemId, systemDetailId: s.systemDetailId, lpId: s.lpId, inspectorId: s.inspectorId })), 'inspectors');
 
   // Data issues: changes that flip back and forth usually mean an inspector sees two tenants or a sync problem.
   const flipPairs = [...new Set(flip.map(d => `${d.source}\u0000${d.name}`))].map(k => { const [system, name] = k.split('\u0000'); const g = flip.filter(d => d.source === system && d.name === name); return { system, name, count: g.length, systemId: g[0].systemId, systemDetailId: g[g.length - 1].systemDetailId }; });
@@ -480,15 +494,20 @@ function compute(input) {
   const order = { High: 0, Elevated: 1, Low: 2 };
   const top = [...clusters].sort((a, b) => order[a.level] - order[b.level] || b.score - a.score)[0];
   const n = l => clusters.filter(c => c.level === l).length;
-  const bad = posture.filter(p => p.sev === 'bad'), warn = posture.filter(p => p.sev === 'warn');
+  // Monitoring gaps (tools not reporting) are kept apart from security problems (MSP review, 17 Nov 2026).
+  for (const p of posture) if (p.key === 'blind') p.gap = true;
+  const bad = posture.filter(p => p.sev === 'bad' && !p.gap), warn = posture.filter(p => p.sev === 'warn' && !p.gap);
+  const gapN = posture.filter(p => p.gap && p.count).reduce((s, p) => s + p.count, 0);
+  const lcT = p => p.title.replace(/^./, c => c.toLowerCase()).replace(/\b(Mfa|Edr)\b/gi, w => w.toUpperCase());
   const blindT = cover.filter(c => c.status === 'Blind');
 
   const summary = [
     bad.length ? `${bad.length} exposure${bad.length > 1 ? 's' : ''} need action now: ${bad.map(p => `${p.title.replace(/^./, c => c.toLowerCase()).replace(/\b(Mfa|Edr)\b/gi, w => w.toUpperCase())} (${p.count})`).join(', ')}.` : posture.some(p => p.unknown) ? 'No urgent exposures found by the tools Liongard can read.' : 'No urgent exposures right now.',
     posture.some(p => p.notCovered) ? `Not covered, because no tool of that kind is connected: ${posture.filter(p => p.notCovered).map(p => p.title.replace(/^./, c => c.toLowerCase()).replace(/\b(Mfa|Edr)\b/gi, w => w.toUpperCase())).join(', ')}.` : '',
     top ? `${top.level === 'Low' ? 'Highest' : `${top.level}-risk`} change window ${fmtD(top.start)}: ${top.reason}.` : 'No correlated security changes in 90 days.',
-    `Liongard evidences ${coverSummary.evidenced} of ${cover.length} mapped attack techniques for this client (${coverSummary.Visible} visible, ${coverSummary.Partial} partly)${blindT.length ? ` and can’t see ${blindT.length}` : ''}. ATT&CK Enterprise v${ATTACK_VERSION} has ${ATTACK_TOTAL} techniques and sub-techniques in all; most need endpoint or log telemetry Liongard doesn’t collect.`,
-    flipPairs.length ? `${flipPairs.length} setting${flipPairs.length > 1 ? 's keep' : ' keeps'} flipping back and forth, which usually means an inspector problem.` : '',
+    MSP_HINT + `Liongard evidences ${coverSummary.evidenced} of ${cover.length} mapped attack techniques for this client (${coverSummary.Visible} visible, ${coverSummary.Partial} partly)${blindT.length ? ` and can’t see ${blindT.length}` : ''}. ATT&CK Enterprise v${ATTACK_VERSION} has ${ATTACK_TOTAL} techniques and sub-techniques in all; most need endpoint or log telemetry Liongard doesn’t collect.`,
+    gapN ? `Monitoring gap, not a security problem: ${gapN} security tool${gapN > 1 ? 's aren’t' : ' isn’t'} reporting to Liongard, so the checks above may be incomplete.` : '',
+    flipPairs.length ? MSP_HINT + `${flipPairs.length} setting${flipPairs.length > 1 ? 's keep' : ' keeps'} flipping back and forth, which usually means an inspector problem.` : '',
   ].filter(Boolean);
 
   // The exact changes behind the 7-day tile, so its drill-down lists the same ones.
@@ -499,11 +518,11 @@ function compute(input) {
     recent, older,
     environment: input.environment, pulledOn: P, source: input.source, windowDays: changes.WINDOW_DAYS, summary,
     kpis: [
-      { k: 'Exposures now', v: bad.length + warn.length, s: [bad.length ? `${bad.length} need action now` : warn.length ? 'To review' : 'None found', posture.some(p => p.unknown && !p.notCovered) ? `${posture.filter(p => p.unknown && !p.notCovered).length} couldn’t be checked` : '', posture.some(p => p.notCovered) ? `${posture.filter(p => p.notCovered).length} not covered` : ''].filter(Boolean).join(' · '), sev: bad.length ? 'bad' : warn.length ? 'warn' : 'ok' },
+      { k: 'Exposures now', v: bad.length + warn.length, s: [bad.length ? `Act now: ${bad.map(p => `${lcT(p)} (${p.count})`).join(', ')}` : '', warn.length ? `Review: ${warn.map(p => `${lcT(p)} (${p.count})`).join(', ')}` : '', !bad.length && !warn.length ? 'None found' : '', posture.some(p => p.unknown && !p.notCovered) ? `${posture.filter(p => p.unknown && !p.notCovered).length} couldn’t be checked` : '', posture.some(p => p.notCovered) ? `${posture.filter(p => p.notCovered).length} not covered` : ''].filter(Boolean).join(' · '), sev: bad.length ? 'bad' : warn.length ? 'warn' : 'ok' },
       { k: 'Changes to review, 7 days', v: last7.length, s: last7.length ? `${last7.filter(d => d.conf === 'Strong').length} strong match${last7.filter(d => d.conf === 'Strong').length === 1 ? '' : 'es'}` : 'Quiet week', sev: last7.some(d => d.conf === 'Strong') ? 'bad' : last7.length ? 'warn' : 'ok' },
-      { k: `Highest in ${changes.WINDOW_DAYS} days`, v: top ? top.level : 'None', s: top ? `${fmtD(top.start)} · ${n('High')} high, ${n('Elevated')} elevated` : 'No correlated windows', sev: top ? (top.level === 'High' ? 'bad' : top.level === 'Elevated' ? 'warn' : 'info') : 'ok' },
-      { k: 'Techniques Liongard can’t see', v: blindT.length, s: `of ${cover.length} mapped${cover.length - blindT.length - cover.filter(c => c.status === 'Visible').length ? `, ${cover.length - blindT.length - cover.filter(c => c.status === 'Visible').length} only partly visible` : ''}`, sev: blindT.length ? 'bad' : 'ok' },
-      { k: 'Noise set aside', v: flipPairs.length, s: `flip-flopping setting${flipPairs.length === 1 ? '' : 's'}; ${quiet.length} counter or recurring change${quiet.length === 1 ? '' : 's'} also set aside`, sev: 'info' },
+      { k: `Highest in ${changes.WINDOW_DAYS} days`, v: top ? top.level : 'None', s: top ? `Risky changes together on ${fmtD(top.start)}: ${top.reason}` : 'No correlated windows', sev: top ? (top.level === 'High' ? 'bad' : top.level === 'Elevated' ? 'warn' : 'info') : 'ok' },
+      { k: 'Techniques Liongard can’t see', print: false, v: blindT.length, s: `of ${cover.length} mapped${cover.length - blindT.length - cover.filter(c => c.status === 'Visible').length ? `, ${cover.length - blindT.length - cover.filter(c => c.status === 'Visible').length} only partly visible` : ''}`, sev: blindT.length ? 'bad' : 'ok' },
+      { k: 'Noise set aside', print: false, v: flipPairs.length, s: `flip-flopping setting${flipPairs.length === 1 ? '' : 's'}; ${quiet.length} counter or recurring change${quiet.length === 1 ? '' : 's'} also set aside`, sev: 'info' },
     ],
     posture, areas: AREAS, clusters, flipPairs,
     dots: signal.filter(d => d.conf !== 'None').map(d => ({ at: d.at, area: d.area, conf: d.conf, label: `${fmtD(d.at)} · ${d.source} · ${d.name}`, wid: (clusters.find(c => d.at >= c.start && d.at <= c.end) || {}).wid || null })),

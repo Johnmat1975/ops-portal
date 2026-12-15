@@ -101,4 +101,13 @@ function label(f) { const n = +f.interval || 1, t = String(f.type || 'days').rep
 function fmt(iso, time) { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}), timeZone: 'UTC' }) + (time ? ' UTC' : ''); }
 function cap(s) { s = String(s || ''); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 
-module.exports = { id: 'inspectors', collect, compute };
+// One definition of "stale" for every page: Inspector health's own health states. Monthly
+// maintenance, Compliance evidence-currency and Cyber security read rows through these, so their counts agree.
+const freshness = {
+  stale: r => r.health === 'Stale',                                        // no good data for over two scheduled runs
+  current: r => r.health === 'Fresh' || r.health === 'Due',               // evidence still within its schedule (Due = one run late)
+  unscheduled: r => !!r.unscheduled && r.health !== 'Inactive',           // only updates when someone runs it by hand
+  notReporting: r => r.health === 'Failing' || r.health === 'Stale',      // no current data from this tool
+};
+
+module.exports = { id: 'inspectors', collect, compute, freshness };

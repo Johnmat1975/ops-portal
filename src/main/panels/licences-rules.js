@@ -10,6 +10,20 @@ const toDate = s => { if (!s) return null; const d = new Date(String(s).replace(
 const latest = (...ds) => ds.filter(Boolean).sort((a, b) => b - a)[0] || null;
 const iso = d => d ? d.toISOString().slice(0, 10) : null;
 
+// Free Microsoft subscriptions (MSP review, 17 Nov 2026). Microsoft gives these placeholder seat totals (Fabric Free
+// is POWER_BI_STANDARD with 1,000,000 seats; the *_VIRAL sign-up SKUs have 10,000), so counted as paid they swamped the
+// spare-seat total ("2010063 spare paid seats"). Free = a known free or trial SKU, "free" or "trial" in the SKU or its
+// name, or a placeholder-sized total (10,000+ seats) that almost nobody uses.
+const FREE_SKUS = new Set(['POWER_BI_STANDARD', 'FLOW_FREE', 'POWERAPPS_VIRAL', 'POWERAPPS_DEV', 'POWERAPPS_INDIVIDUAL_USER', 'CCIBOTS_PRIVPREV_VIRAL',
+  'TEAMS_EXPLORATORY', 'MICROSOFT_TEAMS_EXPLORATORY_DEPT', 'TEAMS_FREE', 'STREAM', 'MICROSOFT_BUSINESS_CENTER', 'RIGHTSMANAGEMENT_ADHOC',
+  'WINDOWS_STORE', 'PROJECT_MADEIRA_PREVIEW_IAW_SKU', 'MICROSOFT_TEAMS_ROOMS_BASIC', 'DEVELOPERPACK_E5', 'FORMS_PRO', 'POWER_PAGES_VTRIAL_FOR_MAKERS']);
+function freeSku(l) {
+  const sku = String(l.sku || '').toUpperCase(), name = String(l.name || '');
+  if (FREE_SKUS.has(sku) || /FREE|VIRAL|TRIAL/.test(sku) || /\bfree\b|\btrial\b/i.test(name)) return true;
+  const total = +l.enabled || 0, used = +l.consumed || 0;
+  return total >= 10000 && used < total * 0.05;
+}
+
 function compute(input) {
   const D = { ...(input.data || {}) };
   if (D.threatlocker && !D.threatlocker.computers && !D.threatlocker.mobile) D.threatlocker = null;   // connected but no devices returned
@@ -26,7 +40,7 @@ function compute(input) {
   // ---------- Microsoft 365 ----------
   const m365 = D.m365 || { lic: [], users: [] };
   const skus = (m365.lic || []).map(l => ({ ...l, enabled: +l.enabled || 0, consumed: +l.consumed || 0 }));
-  const isFree = l => /FREE/i.test(l.sku);
+  const isFree = l => freeSku(l);
   const isTeams = s => /teams/i.test(s) && !/no.?teams/i.test(s);
   const isE5NoTeams = s => /E5/i.test(s) && /no.?teams/i.test(s);
   const friendly = l => /^Microsoft_Teams_Enterprise/i.test(l.name) ? 'Microsoft Teams Enterprise' : (!l.name || /^other$/i.test(l.name)) ? l.sku : l.name;
@@ -270,4 +284,4 @@ function shortOs(os) { if (!os) return ''; return os.replace(/^Microsoft /, '').
 function shortSku(l) { if (!l.name || /^other$/i.test(l.name)) return l.sku; return /Teams/i.test(l.name) && !/no.?Teams/i.test(l.name) ? 'Teams' : /^Microsoft 365 E5/i.test(l.name) ? 'E5' : /Defender Vulnerability/i.test(l.name) ? 'Defender VM add-on' : l.name; }
 function devRank(d) { return /server/i.test(d.os || '') ? 0 : d.cells.ninja.k === 'bad' && d.cells.cs.k === 'bad' ? 2 : 1; }
 
-module.exports = { compute };
+module.exports = { compute, freeSku };

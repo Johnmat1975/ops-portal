@@ -55,7 +55,7 @@ function rows(seatData = {}) {
     else bits.push('Fully used');
     if (g.systems.length > 1) bits.push(`Added up across ${g.systems.length} systems`);
     if (g.failed.length && use != null) bits.push(`${g.failed.join(', ')} couldn’t be read`);
-    if (def.caveat) bits.push(def.caveat);   // the short note for MSPs (the reviewer's research note stays in the catalogue)
+    if (def.caveat) bits.push(def.caveat);   // the short note for MSPs
     const sev = use == null ? 'warn' : buy == null ? 'none' : buy < use ? 'bad' : buy > use ? 'warn' : 'ok';
     return { product: def.product || inspector, source: inspector, buy, use: use ?? '–', unit, sev, note: bits.join('. '), auto: true,
       systemId: g.systems[0].systemId, how: def.used.metric || null };

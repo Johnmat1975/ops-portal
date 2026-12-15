@@ -52,14 +52,24 @@ function compute(input) {
   }).sort((a, b) => (a.days ?? 1e9) - (b.days ?? 1e9));
 
   const hasFilterTool = !!(input.stack && input.stack.systems.some(s => s.health !== 'Inactive' && /Email security/.test(s.role)));
+  // Which domains people's accounts use (Identity data, when the caller passes it). A domain with accounts on it receives
+  // mail, whatever its DNS says. Without Identity data we can't rule that out, so a null MX is never offered as a record.
+  const idRaw = input.id && !input.id.error ? input.id : null;
+  const accountDomains = idRaw ? new Map() : null;
+  if (idRaw) for (const i of idRaw.identities || []) for (const v of new Set([i.email, i.username, i.upn].map(lc))) {
+    const dom = (/@([a-z0-9.-]+)$/.exec(v.trim()) || [])[1]; if (dom) accountDomains.set(dom, (accountDomains.get(dom) || 0) + 1);
+  }
+  const accountsOn = name => accountDomains ? [...accountDomains].reduce((n, [dom, c]) => n + (dom === name || dom.endsWith('.' + name) ? c : 0), 0) : 0;
+  // The mail host (Microsoft 365, Google Workspace) isn't reporting: its mailboxes and domains can't be checked either.
+  const mailHostDown = !!(input.stack && input.stack.systems.some(s => /Productivity suite/.test(s.role) && /^(Failing|Stale)$/.test(s.health || '')));
   const domains = (input.dns || []).filter(d => !unreadRec(d) && (d.name || d._lpName)).map(d => {
     const name = lc(d.name || d._lpName);
     const eso = d.eso || {}, si = { ...(d.si || {}) }; si.mailVendor = vendor(si.mailVendor);
     const es = d.es || {}, spoof = d.spoof || {};
-    const mx = (Array.isArray(d.mx) ? d.mx : []).map(m => clean(m && m.host).replace(/\.$/, '')).filter(Boolean);
+    const mxRaw = (Array.isArray(d.mx) ? d.mx : []).map(m => clean(m && (m.host || m.Exchange || m.data)).trim()).filter(Boolean);
+    const mx = mxRaw.map(h => h.replace(/\.$/, '')).filter(Boolean);
     const mxVendors = [...new Map(mx.map(mxVendor).filter(Boolean).map(v => [v.name, v])).values()];
-    const nullMx = mx.length === 1 && /^\.?$/.test(mx[0]);
-    const sends = (yes(si.emailExists) || mx.length > 0) && !nullMx;
+    const nullMx = mxRaw.length === 1 && /^(\d+\s+)?\.?$/.test(mxRaw[0]);   // "0 ." (RFC 7505): the domain accepts no mail
     const spfRec = clean(d.spf) || clean(eso.SpfRecord) || clean(spoof.spfRecord);
     const dmarcRec = clean(d.dmarc) || clean(eso.DmarcRecord) || clean(spoof.dmarcRecord);
     const policy = (/\bp=(none|quarantine|reject)/i.exec(dmarcRec) || [])[1];
@@ -70,6 +80,15 @@ function compute(input) {
     const dkimFound = d.dkim === true || /^found/i.test(eso.DkimRecordResult || '');
     const dkimValid = /found: valid/i.test(eso.DkimRecordResult || '') || (dkimFound && passed(es.dkimKey) === true);
     const dkimNull = dkimFound && dkimRec.split('\n').filter(Boolean).every(l => /p=\s*$/i.test(l.trim()));
+    // "Doesn't send" needs every sign to agree: no MX, no mail host, no real DKIM key, no SPF that names a sender,
+    // and no accounts on the domain. Any one of them means the domain is in use for mail.
+    const spfSenders = /\b(include:|a\b|mx\b|ptr\b|ip4:|ip6:|exists:|redirect=)/i.test(spfRec.replace(/^v=spf1\s*/i, ''));
+    const accounts = accountsOn(name);
+    const inUse = { mx: mx.length > 0 && !nullMx, host: yes(si.emailExists) || !!si.mailVendor, dkim: dkimFound && !dkimNull, spf: spfSenders, accounts: accounts > 0 };
+    const sends = !nullMx && Object.values(inUse).some(Boolean);
+    // A null MX stops all inbound mail. Only offer it when we know nobody receives mail here: no sign of use (above),
+    // Identity data read with no accounts on the domain, and the mail host reporting.
+    const nullMxSafe = !sends && !mx.length && accountDomains != null && !mailHostDown;
     const dnssecOn = Array.isArray(d.dnssec) ? d.dnssec.length > 0 : yes(d.dnssec);
     const lookups = typeof es.lookups === 'number' ? es.lookups : null;
     const status = lc(si.status);
@@ -142,9 +161,10 @@ function compute(input) {
     if (!sends) {
       if (!/-all/.test(spfRec)) rec.push([`${name}`, 'TXT', 'v=spf1 -all']);
       if (policy !== 'reject') rec.push([`_dmarc.${name}`, 'TXT', 'v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s;']);
-      if (!mx.length) rec.push([`${name}`, 'MX', '0 .']);
+      if (nullMxSafe) rec.push([`${name}`, 'MX', '0 .']);
       if (!dkimFound) rec.push([`*._domainkey.${name}`, 'TXT', 'v=DKIM1; p=']);
       if (rec.length) fix.push('This domain doesn’t appear to send email, so lock it down so nobody can spoof it');
+      if (!mx.length && !nullMxSafe) fix.push('Only if this domain never receives email: a null MX (MX 0 .) stops anyone delivering to it. Check first that no mailboxes, aliases or forwarding use it');
     } else {
       if (!spfRec) fix.push(`Publish an SPF record that lists ${si.mailVendor ? `${titleCase(si.mailVendor)} (the mail host)` : 'every service that sends for this domain'}, ending in -all`);
       spfIssues.forEach(i => fix.push(`SPF: ${i.replace(/\s*\(.*\)$/, '')}${/lookups/.test(i) ? '. Remove unused includes or flatten the record' : ''}`));
@@ -163,7 +183,7 @@ function compute(input) {
     if (!dnssecOn) fix.push(`Consider turning on DNSSEC${si.dnsVendor ? ` with the DNS host (${titleCase(vendor(si.dnsVendor))})` : ''}`);
 
     const host = (mxVendors.find(v => v.kind === 'host') || {}).name;   // the MX names the service better than the hosting company does
-    return { name, sends, parked: yes(si.parked), mailVendor: host || (si.mailVendor ? titleCase(si.mailVendor) : ''), mx, mxVendors, nullMx,
+    return { name, sends, inUse, accounts, parked: yes(si.parked), mailVendor: host || (si.mailVendor ? titleCase(si.mailVendor) : ''), mx, mxVendors, nullMx,
       registrar: si.registrar ? titleCase(si.registrar) : '', regExpires: si.expires || null, regDays, locked,
       ns: clean(si.ns).toLowerCase(), dnsHost: si.dnsVendor ? titleCase(vendor(si.dnsVendor)) : '', webHost: si.webVendor ? titleCase(vendor(si.webVendor)) : '',
       lookups, spf, spfIssues, dkim, dmarc, dmarcIssues, policy: policy || '', pct, rua, dnssec: dnssecOn ? 'pass' : 'warn', lock, cert: certS, certs: certs.map(c => c.site),

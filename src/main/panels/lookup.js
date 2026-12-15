@@ -32,8 +32,8 @@ function compute(input) {
   const em = ok(input.mail) ? email.compute({ ...input.mail, ...extra }) : null;
   const aiM = ok(input.ai) ? ai.compute({ ...input.ai, pulledOn: P }) : null;
   const covBy = new Map(cov ? (cov.rows || [...cov.managed, ...cov.unmanaged]).map(r => [r.host, r]) : []);
-  // A device "needs attention" only when an open Critical or High action covers it.
-  // Same rules as the Action plan, plus Cyber security's "no EDR on a managed endpoint" (High).
+  // A device "needs attention" only when an open Critical or High action covers it (practitioner #7: 79 of 89 flagged
+  // carried no signal). Same rules as the Action plan, plus Cyber security's "no EDR on a managed endpoint" (High).
   const hotDevices = new Set();
   try {
     const plan = actions.compute({ environment: input.environment, pulledOn: P, source: input.source, id: input.id, cov: input.cov, mail: input.mail, stack: input.stack, msp: input.msp, coveragePolicy: input.coveragePolicy, thresholds: input.thresholds });
@@ -92,7 +92,7 @@ function compute(input) {
   items.sort((a, b) => a.label.localeCompare(b.label));
   return { environment: input.environment, pulledOn: P, source: input.source, items,
     // "Accounts", not "People": every account is searchable here (disabled, service, shared, guests), while "People" on
-    // Identity & access counts active people and admin accounts only.
+    // Identity & access counts active people and admin accounts only (practitioner #7: one "people" denominator).
     kpis: ['Person', 'Device', 'Domain'].map(k => ({ k: `${k === 'Person' ? 'Accounts' : k + 's'}`, v: items.filter(i => i.kind === k).length,
       s: k === 'Person' && id ? `${id.rows.filter(r => r.enabled && (r.kind === 'Person' || r.kind === 'Admin account')).length} active people (as on Identity) · ${items.filter(i => i.kind === k && i.risk).length} need attention`
         : k === 'Device' ? `${items.filter(i => i.kind === k && i.risk).length} with a critical or high action` : `${items.filter(i => i.kind === k && i.risk).length} need attention`, sev: 'info' })) };

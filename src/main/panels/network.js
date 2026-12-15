@@ -94,7 +94,7 @@ function compute(input) {
       const rows = [...new Map(metrics.map(mm => [shortName(mm.n).toLowerCase(), [shortName(mm.n), display(mm.v, mm.n)]])).values()].filter(([k]) => !found.some(f => f.label.toLowerCase() === k.toLowerCase())).slice(0, 10).map(([k, v]) => [k, v, 'none']);
       for (const f of found) rows.unshift([f.label, String(f.value), f.sev === 'bad' ? 'bad' : 'warn']);
       for (const e of st.expiries.filter(x => x.systemId === sys.systemId && x.days <= 90)) rows.unshift([e.label, e.days < 0 ? `Ended ${fmt(new Date(e.date))}` : `To ${fmt(new Date(e.date))}`, e.days < 0 ? 'bad' : 'warn']);
-      // L2: an inspector behind its schedule ("Stale") is a recency
+      // L2 (Compliance Reports local patch, see engine/PATCHES.md): an inspector behind its schedule ("Stale") is a recency
       // signal (the report bands it by age), not a firewall finding, so it no longer marks the card critical. A failing
       // inspector is an evidence problem: the card is unread (no evidence either way), never a FAIL.
       if (sys.health === 'Failing' || sys.health === 'Stale') rows.unshift(['Inspector', `${sys.health}: ${sys.why || ''}`.trim(), sys.health === 'Stale' ? 'warn' : 'none']);

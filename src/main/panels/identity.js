@@ -2,6 +2,7 @@
 // accounts, service accounts, shared mailboxes and guests. Adds what each system says about those people from Liongard's
 // metrics: who is an admin where, who has no MFA in which system, who is disabled in one place but still present in others,
 // stale accounts, guests, password hygiene, dark web exposure and overdue training. Plus Duo enrolment and bypass codes.
+const { MSP_HINT, names } = require('../hints');
 const DUO_Q = '{users: Users[].{u: username, e: email, enr: is_enrolled, last: last_login, status: status}, ' +
   'bypass: BypassCodes[].{u: user.username, e: user.email, exp: expiration, created: created, by: admin_email, reuse: reuse_count}, admins: Admins[].{n: name, e: email, role: role, last: last_login}}';
 const DEFAULT_STALE_DAYS = 90;   // accounts with no sign-in for this long are stale (changeable in Settings)
@@ -29,12 +30,12 @@ async function collect(api, env) {
 
 const lc = s => String(s || '').toLowerCase().trim();
 const yes = v => v === true || /^(true|yes)$/i.test(String(v));
-// L7: dataprint booleans are often strings ("False", "FALSE")
-// or missing. true / false / null, one rule for every dataprint boolean; null means unknown and never passes.
+// L7 (Compliance Reports local patch, see engine/PATCHES.md): dataprint booleans are often strings ("False", "FALSE")
+// or missing. true / false / null, the same rule as report/bool.js toBool; null means unknown and never passes.
 const tri = v => { if (typeof v === 'boolean') return v; if (v === 1 || v === 0) return v === 1; if (Array.isArray(v) && v.length === 1) return tri(v[0]);
   const t = typeof v === 'string' ? v.trim().replace(/^"(.*)"$/s, '$1').trim().toLowerCase() : null;
   return t == null ? null : /^(true|t|yes|y|1|on|enabled|enable|active|enforced)$/.test(t) ? true : /^(false|f|no|n|0|off|disabled|disable|inactive|not enforced)$/.test(t) ? false : null; };
-// L5: systems that never report an MFA attribute (on-prem directory, Liongard agents' local accounts).
+// L5 (local patch): systems that never report an MFA attribute (on-prem directory, Liongard agents' local accounts).
 const MFA_BLIND = /^(active directory|windows workstation|windows server|macos|linux)$/i;
 const SHARED = /^(info|office|reception|sales|accounts|billing|hr|support|helpdesk|help|noreply|no-reply|enquiries|contact|scanner|scans|marketing|jobs|careers|orders|invoices)@/i;
 const BUILTIN = /^(administrator|guest|defaultaccount|wdagutilityaccount|krbtgt)$/i;
@@ -305,19 +306,24 @@ function compute(input) {
   const KIND_WORD = { Person: ['person', 'people'], 'Admin account': ['admin account', 'admin accounts'], Service: ['service account', 'service accounts'], Shared: ['shared mailbox', 'shared mailboxes'], Guest: ['guest', 'guests'] };
   const kindsCount = ['Person', 'Admin account', 'Service', 'Shared', 'Guest'].map(k => ({ k, n: rows.filter(r => r.kind === k).length, w: KIND_WORD[k] })).filter(x => x.n);
   const kw = k => `${k.n} ${k.w[k.n === 1 ? 0 : 1]}`;
+  // MSP review (17 Nov 2026): say what's wrong and who, not how many accounts exist; keep "no MFA data" (a
+  // monitoring gap) apart from "no MFA" (a confirmed problem); setup prompts never reach a client report.
+  const noMfa = [...adminsNoMfa, ...usersNoMfa.filter(r => !adminsNoMfa.includes(r))];
+  const noData = enabledHumans.length - judged.length;
+  const tally = list => { const c = new Map(); for (const r of list) for (const t of r.otherAccess) c.set(t, (c.get(t) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, n]) => `${n} in ${t}`).join(', '); };
   const summary = [
-    `${humans.filter(r => r.enabled).length} active people and admin accounts${kindsCount.filter(k => !['Person', 'Admin account'].includes(k.k)).map(k => `, plus ${kw(k)}`).join('')}. ${judged.length ? `Of those ${enabledHumans.length}, ${everywhere.length} have MFA in every system, ${usersNoMfa.length + adminsNoMfa.length} don’t (${[...new Set([...adminsNoMfa, ...usersNoMfa].flatMap(r => r.mfaMissingIn))].slice(0, 3).join(', ') || 'no MFA at all'})${enabledHumans.length - judged.length ? ` and ${enabledHumans.length - judged.length} have no MFA data` : ''}` : 'No MFA data reported'}.`,
-    adminsNoMfa.length ? `${adminsNoMfa.length} account${adminsNoMfa.length > 1 ? 's with admin rights lack' : ' with admin rights lacks'} MFA somewhere: ${adminsNoMfa.slice(0, 4).map(r => r.name).join(', ')}${adminsNoMfa.length > 4 ? ' and more' : ''}.` : nAdmins ? 'Every admin has MFA.' : 'No accounts with admin rights were found, so admin MFA can’t be checked.',
-    admins.length ? `${new Set(admins.flatMap(a => a.admins.map(x => x.personId || x.label))).size} accounts can administer at least one of ${admins.length} systems.` : '',
-    leavers.length ? `${leavers.length} disabled account${leavers.length > 1 ? 's are' : ' is'} still present in other tools.` : '',
-    stale.length ? `${stale.length} enabled account${stale.length > 1 ? 's haven’t' : ' hasn’t'} signed in for ${STALE_DAYS}+ days or ${stale.length > 1 ? 'are' : 'is'} reported stale.` : '',
-    !(msp.domains || []).length && !(msp.names || []).length ? 'Tell the app your MSP’s domains to see which accounts belong to you.' : `${rows.filter(r => r.msp).length} MSP account${rows.filter(r => r.msp).length === 1 ? '' : 's'}${mspNoMfa.length ? `, ${mspNoMfa.length} without MFA` : ''}.`,
+    adminsNoMfa.length ? `${adminsNoMfa.length} account${adminsNoMfa.length > 1 ? 's with admin rights lack' : ' with admin rights lacks'} MFA somewhere: ${names(adminsNoMfa.map(r => r.name))}.` : nAdmins ? 'Every admin has MFA.' : 'No accounts with admin rights were found, so admin MFA can’t be checked.',
+    judged.length ? (usersNoMfa.length ? `${usersNoMfa.length} user${usersNoMfa.length > 1 ? 's don’t' : ' doesn’t'} have MFA in every system (missing in ${[...new Set(usersNoMfa.flatMap(r => r.mfaMissingIn))].slice(0, 3).join(', ') || 'every system'}): ${names(usersNoMfa.map(r => r.name))}.` : 'Every user Liongard can check has MFA.') : 'No MFA data reported, so MFA can’t be checked.',
+    leavers.length ? `${leavers.length} disabled account${leavers.length > 1 ? 's are' : ' is'} still active in other tools (${tally(leavers)}): ${names(leavers.map(r => r.name))}.` : '',
+    stale.length ? `${stale.length} enabled account${stale.length > 1 ? 's haven’t' : ' hasn’t'} signed in for ${STALE_DAYS}+ days or ${stale.length > 1 ? 'are' : 'is'} reported stale: ${names(stale.map(r => r.name))}.` : '',
+    noData ? `Not a confirmed problem: ${noData} ${noData === 1 ? 'person has' : 'people have'} no MFA data in Liongard, so ${noData === 1 ? 'their' : 'their'} MFA can’t be checked.` : '',
+    !(msp.domains || []).length && !(msp.names || []).length ? MSP_HINT + 'Tell the app your MSP’s domains to see which accounts belong to you.' : `${rows.filter(r => r.msp).length} MSP account${rows.filter(r => r.msp).length === 1 ? '' : 's'}${mspNoMfa.length ? `, ${mspNoMfa.length} without MFA` : ''}.`,
   ].filter(Boolean);
 
   return {
     environment: input.environment, pulledOn: input.pulledOn, source: input.source, duoSys: input.duoSys, staleDays: STALE_DAYS, summary, msp,
     kpis: [
-      { k: 'People', v: humans.filter(r => r.enabled).length, s: kindsCount.filter(k => k.k !== 'Person').map(kw).join(', ') || 'Active people', sev: 'info' },
+      { k: 'People', print: false, v: humans.filter(r => r.enabled).length, s: kindsCount.filter(k => k.k !== 'Person').map(kw).join(', ') || 'Active people', sev: 'info' },
       // One denominator for "people" on every tile: the active people and admin accounts on the People tile.
       { k: 'MFA everywhere', v: judged.length ? `${Math.round(everywhere.length / enabledHumans.length * 100)}%` : '—', s: `${everywhere.length} of ${enabledHumans.length} people have MFA in every system${enabledHumans.length - judged.length ? ` · ${enabledHumans.length - judged.length} with no MFA data` : ''}`, sev: judged.length && everywhere.length === enabledHumans.length ? 'ok' : 'warn' },
       // Nothing to judge is no evidence (—), never a green zero: 0 of 0 isn't "everyone has MFA".

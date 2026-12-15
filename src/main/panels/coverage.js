@@ -5,6 +5,7 @@
 const { pMap } = require('../api');
 const { osSupport } = require('../catalog');
 const { profileOf } = require('../stack-catalog');
+const { SIGNALS, current } = require('../stack');
 
 const WIN_Q = '{name: SystemInfo.CSName, caption: SystemInfo.Caption, build: SystemInfo.BuildNumber, ' +
   'av: DefenderInfo.Status.AntivirusEnabled, rtp: DefenderInfo.Status.RealTimeProtectionEnabled, sigOld: DefenderInfo.Status.DefenderSignaturesOutOfDate, mode: DefenderInfo.Status.AMRunningMode, ' +
@@ -40,8 +41,13 @@ function kindOf(d) {
   if (/idrac|\bilo\b|ipmi|\bbmc\b|appliance|esxi|vcenter|vmware|synology|qnap/i.test(`${d.host} ${d.model || ''} ${os}`)) return 'Appliance';
   if (/server/.test(t) || /server/i.test(os)) return 'Server';
   if (/smartphone|tablet|mobile|phone/.test(t) || /\b(ios|ipados|android)\b/i.test(os) || /mobile device/i.test(d.model || '')) return 'Mobile';
-  if (/access.?point|switch|router|firewall|gateway|camera|printer|iot|ups|nas|storage|network|voip/.test(t) || /^network$|iot/.test(d.category || '')) return 'Network & IoT';
-  if (/workstation|desktop|laptop|notebook/.test(t) || /windows|mac ?os|darwin|linux|ubuntu|^10\.0\./i.test(os)) return 'Workstation';
+  // M1 (review 14 Dec 2026): the device's own type, then a desktop OS, win over the generic category. Discovery tools
+  // (Auvik, Network Discovery) put PCs they see on the wire in category "network"; those are still workstations.
+  if (/access.?point|switch|router|firewall|gateway|camera|printer|iot|ups|nas|storage|network|voip/.test(t)) return 'Network & IoT';
+  if (/workstation|desktop|laptop|notebook/.test(t)) return 'Workstation';
+  if (/windows|mac ?os|darwin/i.test(os) || /^10\.0\.\d+$/.test(os.trim())) return 'Workstation';   // a bare Windows build number (10.0.19045)
+  if (/^network$|iot/.test(d.category || '')) return 'Network & IoT';
+  if (/linux|ubuntu/i.test(os)) return 'Workstation';   // after the category: switches and APs often report Linux
   return 'Unknown';
 }
 const AGENTABLE = new Set(['Server', 'Workstation']);
@@ -76,7 +82,7 @@ function compute(input) {
   const now = input.pulledOn ? new Date(input.pulledOn) : new Date();
   const days = iso => iso ? Math.floor((now - new Date(iso)) / 864e5) : null;
   // The Windows agent reports some flags as "True"/"False" strings and others as booleans; read them all as booleans.
-  // L7: true / false / null, one rule for every dataprint boolean.
+  // L7 (Compliance Reports local patch, see engine/PATCHES.md): true / false / null, the report/bool.js toBool rule.
   // A missing or unreadable flag is unknown (null), never "on" and never "not out of date" (sigOld used to read as false).
   const bool = v => { if (typeof v === 'boolean') return v; if (v === 1 || v === 0) return v === 1; if (Array.isArray(v) && v.length === 1) return bool(v[0]);
     const t = typeof v === 'string' ? v.trim().replace(/^"(.*)"$/s, '$1').trim().toLowerCase() : null;
@@ -205,7 +211,7 @@ function compute(input) {
       // Every agent on the device (Liongard agent, RMM, EDR, backup, app control) and whether it's checking in.
       agents: [...new Map(tools.filter(t => AGENT_CATS.includes(t.cat)).sort((a, b) => AGENT_CATS.indexOf(a.cat) - AGENT_CATS.indexOf(b.cat)).map(t => [t.alias, { name: t.alias, cat: t.cat, systemId: t.systemId, systemDetailId: t.systemDetailId, ...agentStatus(d.host, t.alias, t.systemId) }])).values()],
       seenBy: tools.filter(t => !t.cat).map(t => t.alias),
-      via: tools.map(t => ({ alias: t.alias, cat: t.cat, systemId: t.systemId ?? null })),   // L1: every tool that reported this device, for the check's evidence age
+      via: tools.map(t => ({ alias: t.alias, cat: t.cat, systemId: t.systemId ?? null })),   // L1 (local patch): every tool that reported this device, for the check's evidence age
       defender, firewall, updates: pending == null ? 'none' : pending ? 'warn' : 'ok', pending, bitlocker, notes,
     };
   });
@@ -248,6 +254,7 @@ function compute(input) {
   const managedLive = live.filter(r => r.managed);
   const srvNoBackup = live.filter(r => r.kind === 'Server' && r.missing.includes('backup'));
   const notReviewed = rows.filter(r => !r.reviewed).length;
+  const silentTools = [...new Set(cats.filter(c => toCheck.some(r => r.unconfirmed.includes(c.key))).flatMap(c => silent(c.key)))];
   const summary = [
     `${live.length} active endpoint${live.length === 1 ? '' : 's'} (${live.filter(r => r.kind === 'Server').length} servers, ${live.filter(r => r.kind === 'Workstation').length} workstations); ${full.length} meet this client’s coverage policy.`,
     ...cats.filter(c => toCheck.some(r => r.unconfirmed.includes(c.key))).map(c => { const h = toCheck.filter(r => r.unconfirmed.includes(c.key)).map(r => r.host); const t = silent(c.key);
@@ -266,8 +273,8 @@ function compute(input) {
     cats, catCoverage, policy: policyIn, noDeviceData: noDeviceData.map(c => ({ key: c.key, label: c.label, tools: c.tools })), policyOptions: CATS.map(c => ({ key: c.key, label: c.label, deployed: deployedBy(c.key).length > 0 })), clientEdr, customPolicy: !!own,
     kpis: [
       { k: 'Active endpoints', v: live.length, s: `${live.filter(r => r.kind === 'Server').length} servers, ${live.filter(r => r.kind === 'Workstation').length} workstations${endpoints.length - live.length ? `, plus ${endpoints.length - live.length} stale` : ''}`, sev: 'info' },
-      { k: 'Meet coverage policy', v: `${full.length} / ${live.length}`, s: toCheck.length ? `${toCheck.length} more to confirm in tools that don\u2019t report devices` : 'Required tools present and protection active', sev: full.length === live.length ? 'ok' : full.length >= live.length * 0.8 ? 'warn' : 'bad' },
-      // A zero with unmanaged machines beside it isn't an all-clear: they were never checked.
+      { k: 'Meet coverage policy', v: `${full.length} / ${live.length}`, s: toCheck.length ? `${live.length - full.length - toCheck.length ? `${live.length - full.length - toCheck.length} miss a required tool. ` : ''}${toCheck.length} can\u2019t be confirmed: ${silentTools.slice(0, 3).join(', ') || 'their tools'} ${silentTools.length === 1 ? 'doesn\u2019t' : 'don\u2019t'} report devices to Liongard` : live.length - full.length ? `${live.length - full.length} miss a required tool` : 'Required tools present and protection active', sev: full.length === live.length ? 'ok' : full.length >= live.length * 0.8 ? 'warn' : 'bad' },
+      // A zero with unmanaged machines beside it isn't an all-clear: they were never checked (practitioner #8).
       { k: 'No EDR / AV', v: noEdr.length + toCheck.filter(r => r.unconfirmed.includes('edr')).length, s: [`${noEdr.length} of ${managedLive.length} managed`, toCheck.filter(r => r.unconfirmed.includes('edr')).length ? `${toCheck.filter(r => r.unconfirmed.includes('edr')).length} to confirm` : '', unmanaged.length ? `${unmanaged.length} unmanaged not checked` : ''].filter(Boolean).join(' · '), sev: noEdr.length ? 'bad' : toCheck.some(r => r.unconfirmed.includes('edr')) || unmanaged.length ? 'warn' : 'ok' },
       { k: 'Not managed', v: unmanaged.length, s: 'Computers with no RMM, EDR or agent', sev: unmanaged.length ? 'bad' : 'ok' },
       { k: 'Out of support OS', v: eos.length, s: eos.length ? [...new Set(eos.map(r => r.os))].join(', ') : 'None', sev: eos.length ? 'bad' : 'ok' },
@@ -287,4 +294,25 @@ function defaultPolicy(cats, base) {
 
 function shortOs(os) { return String(os || '').replace(/^Microsoft /, '').replace(/Windows Server (\d+).*/, 'Server $1').replace(/Windows 11 Enterprise LTSC/, 'Win 11 LTSC').replace(/Windows (\d+) (Pro|Enterprise|Home)\b.*/, 'Win $1 $2'); }
 
-module.exports = { id: 'coverage', usesStack: true, collect, compute, alertTarget, vendor, kindOf, defaultPolicy };
+// Disk encryption and patching on endpoints, from one set of inputs for every page (review 14 Dec 2026, M6): the managed
+// device rows (BitLocker alerts, Windows Update) plus every tool's current metric findings. Cyber security, Monthly
+// maintenance (through Cyber) and Compliance all read these, so "encryption off on N" is the same N everywhere.
+// `judged` = how many endpoints or systems gave evidence; with none, the caller says "not covered", never 0.
+const PATCH_F = /failed patch|missing .*update|patches? failed/i;
+function endpointEvidence(cov, stack) {
+  const m = cov ? cov.managed || [] : [];
+  const encDev = m.filter(r => r.bitlocker && r.bitlocker !== 'none'), encOffDev = encDev.filter(r => r.bitlocker === 'bad');
+  const encF = current(stack, SIGNALS.encrypt);
+  const encOff = [...new Set([...encOffDev.map(r => r.host), ...encF.map(f => f.system)])];
+  const patchDev = m.filter(r => r.pending != null), behindDev = patchDev.filter(r => r.pending > 0);
+  const patchF = current(stack, PATCH_F);
+  const devHosts = new Set(behindDev.map(r => short(r.host)));
+  const patchFOnly = [...new Set(patchF.map(f => f.system))].filter(sys => !devHosts.has(short(sys)));
+  return {
+    encrypt: { devices: encDev, offDevices: encOffDev, findings: encF, off: encOff, judged: encDev.length + encF.length },
+    patch: { devices: patchDev, behindDevices: behindDev, findings: patchF, findingSystems: patchFOnly,
+      behind: [...behindDev.map(r => r.host), ...patchFOnly], judged: patchDev.length + patchFOnly.length },
+  };
+}
+
+module.exports = { id: 'coverage', usesStack: true, collect, compute, alertTarget, vendor, kindOf, defaultPolicy, endpointEvidence, PATCH_F };

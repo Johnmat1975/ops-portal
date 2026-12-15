@@ -1,6 +1,7 @@
 // Function register: every panel as a saved question to Liongard, with the API calls behind it. No API calls of its own.
 const LIST = [
   ['overview', 'Overview', 'Which areas of this client need attention right now, and where should I start?', 'Built from the Action plan and Cyber security, with the same data and rules', 'Daily check per client, account reviews, QBR opening slide'],
+  ['maintenance', 'Monthly maintenance', 'What do we check for this client every month, what did we find, and what needs doing?', 'Built from Identity, Cyber security, Stack coverage, Licences, Lifecycle and Inspector health, with the same data and rules', 'Monthly maintenance visit and client report'],
   ['actions', 'Action plan', 'What should we fix for this client, in what order, who owns it and how long will it take?', 'Built from the other pages with the same data and rules · v1 /tasks (Critical and High alerts)', 'Service desk and vCIO work queue · client remediation plan PDF'],
   ['stack', 'Customer stack', 'What does this client run, what does each tool do for them, and what do Liongard\u2019s metrics say is wrong, expiring or drifting?', 'v1 /launchpoints · v1 /timeline · v2 /metrics/evaluate/systems (any inspector)', 'Onboarding, QBR, account reviews'],
   ['cyber', 'Cyber security', 'Is this client exposed right now, which security-relevant changes landed together, and which attack techniques can Liongard see?', 'v1 /detections · v2 metrics (every inspector) · identity and device inventory · v1 /tasks', 'Threat hunting, incident triage, security reviews · PDF summary for the client'],
@@ -19,7 +20,7 @@ const LIST = [
 ];
 // Every page reads the client's other inspectors through v2 /metrics/evaluate/systems, links into Liongard, and exports
 // PDF (executive summary and full report), HTML and CSV; several add a client-facing PDF (access review, DNS change request,
-// licence true-up, renewal forecast, compliance evidence pack).
+// licence true-up, renewal forecast). Compliance client reports are built in Compliance reports, not on a page.
 async function collect(api, env) { return { environment: env }; }
 function compute(input) {
   return { environment: input.environment, pulledOn: input.pulledOn, source: input.source, rows: LIST.map(([id, name, q, calls, use]) => ({ id, name, q, calls, use })) };

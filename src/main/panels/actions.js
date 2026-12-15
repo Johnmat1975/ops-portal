@@ -23,6 +23,8 @@ const RISK = { critical: 100, high: 70, medium: 40, low: 15 };
 // Liongard alerts: open = not closed, resolved, completed or silenced (the Wallboard's rule); security = Cyber security's rule.
 const alertOpen = a => !/clos|resolv|complete|silenc/i.test(a.status || '');
 const alertSec = a => cyber.SEC.test(`${a.name} ${a.inspector}`);
+// Alert names in a title (MSP review): what the alert is, kept short.
+const clip = t => { t = String(t || '').trim(); return t.length > 70 ? `${t.slice(0, 67)}…` : t; };
 const priKey = a => String(a.priority || '').trim().toLowerCase();
 const OWNER = { desk: 'Service desk', sec: 'Security', am: 'Account manager', net: 'Network' };
 const EFFORT = { quick: 'Quick fix', medium: 'Some work', project: 'Project' };
@@ -56,8 +58,8 @@ function compute(input) {
     if ((p = P('dark'))) add({ key: 'dark', cat: 'Identity', risk: 'high', title: 'Reset passwords for credentials exposed on the dark web', why: 'Exposed passwords are used for credential stuffing.', count: p.count, affected: p.items.map(sysRef), fix: ['Reset the passwords of the people named in the dark web report.', 'Make sure MFA is on for them.'], owner: OWNER.sec, effort: 'quick', page: 'identity', check: 'mfa' });
     if ((p = P('mfa'))) add({ key: 'mfa', cat: 'Identity', risk: 'high', title: `Turn on MFA for ${p.count} user${p.count === 1 ? '' : 's'}`, why: 'Accounts without MFA in every system can be taken over with just a password.', count: p.count, affected: p.items.filter(i => i.identityId).map(sysRef), fix: ['Enrol these users in MFA in every system they use.', 'Consider requiring MFA for all users with a Conditional Access policy.'], owner: OWNER.desk, effort: 'quick', page: 'identity', check: 'mfa' });
     if ((p = P('edr'))) add({ key: 'edr', cat: 'Endpoints', risk: 'high', title: `Install EDR on ${p.count} managed device${p.count === 1 ? '' : 's'}`, why: 'Devices without EDR or active antivirus can be compromised without anyone noticing.', count: p.count, affected: p.items.map(sysRef), fix: ['Deploy the client’s EDR to these devices from the RMM.', 'Confirm each one checks in to the EDR console.'], owner: OWNER.sec, effort: 'medium', page: 'coverage', check: 'edrAll' });
-    // Security alerts Liongard rates Critical or High are on the "Liongard priority" items below (one alert truth);
-    // this item keeps the rest, and its risk is never lower than the highest priority inside it.
+    // Security alerts Liongard rates Critical or High are on the "Liongard priority" items below (one alert truth,
+    // practitioner #3); this item keeps the rest, and its risk is never lower than the highest priority inside it.
     if ((p = P('alerts'))) {
       const allOpen = Array.isArray(input.cy && input.cy.alerts) ? input.cy.alerts.filter(a => alertOpen(a) && alertSec(a)) : null;
       const rest = allOpen ? allOpen.filter(a => !['critical', 'high'].includes(priKey(a))) : null;
@@ -71,14 +73,14 @@ function compute(input) {
 
   // ---------- Liongard alerts rated Critical or High ----------
   // Every open alert Liongard rates Critical or High, security or not, so the plan's count equals the Wallboard's
-  //. Security alerts are counted here, not under "Triage".
+  // Security alerts are counted here, not under "Triage".
   if (ok(input.cy) && Array.isArray(input.cy.alerts)) {
     const open = input.cy.alerts.filter(alertOpen);
     const name = a => String(a.name || '').replace(/^[^|]+\|\s*/, '') || a.name;
     for (const [pri, risk] of [['Critical', 'critical'], ['High', 'high']]) {
       const list = open.filter(a => priKey(a) === risk).sort((a, b) => String(b.created).localeCompare(String(a.created)));
       const sec = list.filter(alertSec).length;
-      if (list.length) add({ key: `alerts-${risk}`, cat: 'Alerts', risk, title: `Resolve ${list.length} open alert${list.length === 1 ? '' : 's'} (Liongard priority: ${pri})`, why: `Liongard rates ${list.length === 1 ? 'this alert' : 'these alerts'} ${pri}${sec ? ` (${sec} security, ${list.length - sec} other)` : ''}, and ${list.length === 1 ? 'it is' : 'they are'} still open.`, count: list.length, liongardPriority: pri,
+      if (list.length) add({ key: `alerts-${risk}`, cat: 'Alerts', risk, title: `Resolve ${list.length} open alert${list.length === 1 ? '' : 's'} (Liongard priority: ${pri}): ${[...new Set(list.map(a => clip(name(a))))].slice(0, 2).join('; ')}${new Set(list.map(a => clip(name(a)))).size > 2 ? ` and ${new Set(list.map(a => clip(name(a)))).size - 2} more` : ''}`, why: `Liongard rates ${list.length === 1 ? 'this alert' : 'these alerts'} ${pri}${sec ? ` (${sec} security, ${list.length - sec} other)` : ''}, and ${list.length === 1 ? 'it is' : 'they are'} still open.`, count: list.length, liongardPriority: pri,
         affected: list.slice(0, 200).map(a => ({ t: name(a), d: `Liongard priority: ${pri}${a.inspector ? ` · ${a.inspector}` : ''}${a.created ? ` · raised ${String(a.created).slice(0, 10)}` : ''}`, link: { alertId: a.id } })),
         fix: ['Open each alert in Liongard and fix the cause, or record why it is expected and close it.', 'If an alert keeps coming back, adjust the alert rule rather than ignoring it.'], owner: OWNER.desk, effort: 'quick', page: 'wallboard', check: null });
     }
@@ -153,6 +155,10 @@ function compute(input) {
   if (ih) {
     const failing = ih.rows.filter(r => r.health === 'Failing');
     if (failing.length) add({ key: 'failing', cat: 'Monitoring', risk: 'medium', title: `Fix ${failing.length} Liongard inspector${failing.length === 1 ? '' : 's'} that ${failing.length === 1 ? 'is' : 'are'} failing`, why: 'While an inspector fails, problems in that tool can’t be seen: this list may be missing items.', count: failing.length, affected: failing.map(r => ({ t: r.name, d: r.why, link: { systemId: r.systemId, systemDetailId: r.systemDetailId } })), fix: ['Open each launchpoint in Liongard and fix the credentials or agent it reports.'], owner: OWNER.desk, effort: 'quick', page: 'inspectors', check: 'evidence' });
+    // stale and unscheduled launchpoints, by Inspector health's own definition (inspectors.freshness).
+    const F = inspectors.freshness, staleSched = ih.rows.filter(r => F.stale(r) && !r.unscheduled), unsched = ih.rows.filter(F.unscheduled);
+    if (staleSched.length) add({ key: 'stale-insp', cat: 'Monitoring', risk: 'medium', title: `Get ${staleSched.length} Liongard inspector${staleSched.length === 1 ? '' : 's'} reporting on schedule again`, why: 'Their data is older than two scheduled runs, so problems in those tools may be missing from this list.', count: staleSched.length, affected: staleSched.map(r => ({ t: r.name, d: r.why, link: { systemId: r.systemId, systemDetailId: r.systemDetailId } })), fix: ['Run each launchpoint in Liongard and fix whatever stopped it (agent offline, credentials, schedule).'], owner: OWNER.desk, effort: 'quick', page: 'inspectors', check: 'evidence' });
+    if (unsched.length) add({ key: 'unscheduled', cat: 'Monitoring', risk: 'low', title: `Put ${unsched.length} Liongard launchpoint${unsched.length === 1 ? '' : 's'} on a schedule`, why: 'They only update when someone runs them by hand, so their data goes stale without any alert.', count: unsched.length, affected: unsched.map(r => ({ t: r.name, d: r.why, link: { systemId: r.systemId, systemDetailId: r.systemDetailId } })), fix: ['Set each launchpoint to run daily in Liongard.'], owner: OWNER.desk, effort: 'quick', page: 'inspectors', check: 'evidence' });
   }
 
   // ---------- Rank ----------
@@ -172,7 +178,7 @@ function compute(input) {
   });
   const isOpen = a => a.status === 'open' || a.status === 'progress' || a.status === 'ticketed';   // ticketed = open, worked in the PSA
   const all = actions, open = all.filter(isOpen);
-  // Work done: items marked done that Liongard no longer finds. Confirmed only by data pulled after the mark;
+  // Work done (New 3): items marked done that Liongard no longer finds. Confirmed only by data pulled after the mark;
   // marked after this pull, they wait for the next one. Nothing here is inferred for items nobody marked.
   const live = new Set(actions.map(a => a.key));
   const fixed = Object.entries(saved).filter(([k, st]) => st && st.status === 'done' && !live.has(k))
