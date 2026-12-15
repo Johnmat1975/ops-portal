@@ -34,6 +34,7 @@ const FEEDS = {
   register: { caps: [], none: true },
   actions: { caps: ALL, none: true },
   overview: { caps: ALL, none: true },
+  maintenance: { caps: ALL, none: true },
 };
 
 // ---------- Instance discovery (runs when the app connects) ----------
@@ -188,7 +189,12 @@ function computeEnv(raw) {
     const f = findings.filter(x => x.caps.includes(c.id));
     const failing = insp.filter(s => s.health === 'Failing' || s.health === 'Stale');
     const state = !insp.length ? (CORE.includes(c.id) ? 'gap' : 'unused') : failing.length === insp.length ? 'blind' : f.some(x => x.sev === 'bad') ? 'bad' : f.length || failing.length ? 'warn' : 'ok';
-    return { id: c.id, label: c.label, q: c.q, state, tools: [...new Set(insp.map(s => s.inspector))], systems: insp.length, failing: failing.length, bad: f.filter(x => x.sev === 'bad').length, warn: f.filter(x => x.sev === 'warn').length };
+    // What the problems are, in words (MSP review, 17 Nov 2026): the worst current findings, then any tool that stopped
+    // reporting, so a tile says what needs attention instead of only how many things do.
+    const val = v => { const t = String(v ?? '').trim(); return t && t.length <= 40 && !/^(true|false|yes|no)$/i.test(t) ? `: ${t}` : ''; };
+    const top = f.filter(x => !x.old).sort((a, b) => sevOrder[a.sev] - sevOrder[b.sev]).slice(0, 3).map(x => ({ t: `${x.label}${val(x.value)}`, where: x.system, sev: x.sev }));
+    if (failing.length && top.length < 3) top.push({ t: `${[...new Set(failing.map(s => s.inspector))].join(', ')} not returning fresh data`, where: '', sev: 'blind' });
+    return { id: c.id, label: c.label, q: c.q, state, tools: [...new Set(insp.map(s => s.inspector))], systems: insp.length, failing: failing.length, bad: f.filter(x => x.sev === 'bad').length, warn: f.filter(x => x.sev === 'warn').length, top };
   }).filter(c => c.id !== 'other' || c.systems);
 
   // Devices each tool knows about, from metrics that list them by name (for tools that don't link devices into inventory).
@@ -250,7 +256,7 @@ function stackPage(raw) {
       // Current evidence only, like Cyber security; findings from old evidence are counted separately.
       { k: 'Problems', v: env.findings.filter(f => f.sev === 'bad' && !f.old).length, s: [`${env.findings.filter(f => f.sev === 'warn' && !f.old).length} more to review`, env.findings.some(f => f.old) ? `${env.findings.filter(f => f.old).length} from older evidence` : ''].filter(Boolean).join(', '), sev: env.findings.some(f => f.sev === 'bad' && !f.old) ? 'bad' : 'ok' },
       { k: 'Expired or due in 90 days', v: soon.length, s: soon.filter(e => e.days < 0).length ? `${soon.filter(e => e.days < 0).length} already expired` : 'Licences, warranties, subscriptions, certificates', sev: soon.some(e => e.days < 0) ? 'bad' : soon.length ? 'warn' : 'ok' },
-      { k: 'Liongard metrics read', v: env.metricCount, s: 'Across every inspector in use', sev: 'info' },
+      { k: 'Liongard metrics read', print: false, v: env.metricCount, s: 'Across every inspector in use', sev: 'info' },
     ],
     caps: env.caps, findings: env.findings.map(({ key, caps, ...x }) => x), expiries: env.expiries.filter(e => e.days <= 400).map(({ caps, ...x }) => x), drift: env.drift.map(({ caps, ...x }) => x), inspectors, unmapped,
   };

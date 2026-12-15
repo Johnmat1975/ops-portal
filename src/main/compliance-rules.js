@@ -33,7 +33,7 @@ const GATES = Object.freeze({ recency: true, strictPopulation: true, zeroPopulat
 const LIMITS = Object.freeze({ currentDays: 30, staleDays: 90 });
 const FACT_DAYS = Object.freeze({ backup: 2 });
 const ATTEST_MONTHS = 12;
-// The same English sentences as Liongard Compliance Reports.
+// The same English sentences as Compliance Reports (src/main/report/i18n/en.json, src.rollup.* and src.recency.*).
 const WHY = Object.freeze({
   noData: 'No data: the tool behind this control isn’t connected to Liongard or couldn’t be read',
   stale: 'No evidence: the data behind this control is over 90 days old, or the inspector has never produced data',
@@ -51,10 +51,10 @@ const WHY = Object.freeze({
 // R6: device checks whose population is managed endpoints only, and the one that counts every endpoint seen.
 const DEVICE_MANAGED = Object.freeze(['malware', 'edrAll', 'patch', 'hostFw', 'encrypt']);
 const DEVICE_ALL = Object.freeze(['os']);
-// D4a: capabilities that give other checks context but are not their evidence.
+// capabilities that give other checks context but are not their evidence.
 const CONTEXT_CAPS = Object.freeze(['awareness']);
 const OWN_CONTEXT = Object.freeze({ training: 'awareness' });
-// Systems that list accounts but hold no MFA attribute, and the endpoint tools whose data is the protection result.
+// systems that list accounts but hold no MFA attribute, and the endpoint tools whose data is the protection result.
 const MFA_BLIND = /^(active directory|windows workstation|windows server|macos|linux)$/i;
 const PROTECTION_ROLE = /EDR|MDR|Antivirus|Backup & protection/;
 const AGENT_ROLE = 'Liongard agent';
@@ -69,7 +69,7 @@ function band(days, l = LIMITS) {
 const modifierOf = b => (b === 'aging' ? 'AGING' : b === 'stale' ? 'STALE' : null);
 const isContext = (src, key) => (src.caps || []).some(c => CONTEXT_CAPS.includes(c) && OWN_CONTEXT[key] !== c);
 
-// Is this source where the result was read from, or does it only list the population?
+// is this source where the result was read from, or does it only list the population?
 function roleOf(key, inspector, role = '') {
   if (key === 'mfa' || key === 'privMfa') return MFA_BLIND.test(String(inspector || '')) ? 'population' : 'evidence';
   if (key === 'malware') return PROTECTION_ROLE.test(role) || role === AGENT_ROLE ? 'evidence' : 'population';
@@ -102,7 +102,7 @@ function unmanagedOf(checks) {
   if (!Number.isFinite(seen) || !Number.isFinite(managed) || seen <= 0) return null;
   return { seen, managed, unmanaged: Math.max(0, seen - managed) };
 }
-// D4b: the age in whole days of the oldest date (null when there are none or one can't be read).
+// the age in whole days of the oldest date (null when there are none or one can't be read).
 function factAge(dates, pulledOn) {
   const list = (dates || []).map(d => (d && typeof d === 'object' ? d.at : d));
   const at = Date.parse(pulledOn);
@@ -119,7 +119,7 @@ const lower = (c, to, reason, extra = {}) => {
   Object.assign(c, extra);
 };
 
-// applyChecks(checks, { pulledOn, gates, limits }): the rules above, in place, on compute()'s checks. Each check gains
+// applyChecks(checks, { pulledOn, gates, limits }): the rules above, in place, on compute's checks. Each check gains
 // `reasons` (why a rule changed or qualified it), `band`/`modifier` (evidence age), `was` (its status before a rule
 // changed it) and, where the rules say, `unreadItems`, `estate`, `staleSource`, `zeroPop`.
 function applyChecks(checks, { pulledOn = null, gates = GATES, limits = LIMITS } = {}) {

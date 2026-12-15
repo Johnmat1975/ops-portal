@@ -15,7 +15,7 @@ async function pMap(items, limit, fn) {
 const order = (path, dir = 'desc') => 'orderBy[]=' + encodeURIComponent(JSON.stringify({ path, order: dir }));
 
 // Liongard may throttle above ~100 requests a minute per user: stay under 80, across every client object in this app.
-// L16: the limit lives in PACE (exported, so tests can shorten
+// L16 (Compliance Reports local patch, see engine/PATCHES.md): the limit lives in PACE (exported, so tests can shorten
 // the window; the app never raises the rate), and a client that must wait says so: `api.onPace({ waitMs, calls })` is
 // called before each wait, and `api.stats` counts the waits. Behaviour is otherwise unchanged.
 const PACE = { rate: 80, windowMs: 60000, sent: [] };
@@ -60,9 +60,22 @@ async function sameHostFetch(url, init) {
   }
 }
 
+// The instance is the MSP's own Liongard name: "acme" in acme.app.liongard.com. People paste the address bar, so
+// "https://acme.app.liongard.com/environment/1" (or "acme.app.liongard.com") becomes "acme" (first-run review F3,
+// 14 Dec 2026). Only a host ending in .app.liongard.com is cut down; anything else is returned as typed (trimmed) and
+// still has to pass the strict single-label check, so "acme.evil.com" or "evil.com/" are refused as before.
+const INSTANCE_MSG = 'Instance should look like "yourcompany": the part before .app.liongard.com in your Liongard sign-in address.';
+function normaliseInstance(v) {
+  if (typeof v !== 'string') return v;
+  const t = v.trim();
+  const m = /^(?:https?:\/\/)?([^/?#\s]+?)\.app\.liongard\.com\.?(?::443)?(?:[/?#].*)?$/i.exec(t);
+  return (m ? m[1] : t).toLowerCase();
+}
+
 class LiongardApi {
   constructor({ instance, accessKey, accessSecret }) {
-    if (typeof instance !== 'string' || !/^[a-z0-9-]{1,63}$/i.test(instance)) throw new Error('Instance should look like "us1" or "eu1" (the part before .app.liongard.com).');
+    instance = normaliseInstance(instance);
+    if (typeof instance !== 'string' || !/^[a-z0-9-]{1,63}$/i.test(instance)) throw new Error(INSTANCE_MSG);
     this.instance = instance;
     this.base = `https://${instance}.app.liongard.com/api`;
     this.auth = Buffer.from(`${accessKey}:${accessSecret}`).toString('base64');
@@ -161,7 +174,7 @@ class LiongardApi {
     const rows = await pMap(lps, 6, async l => {
       const run = runs.get(l.ID);
       let good = run && run.systemDetailId ? { systemDetailId: run.systemDetailId, at: run.at, systemId: run.systemId } : null;
-      // L16: only look back when the launchpoint could have produced data. One whose record carries a
+      // L16 (local patch): only look back when the launchpoint could have produced data. One whose record carries a
       // System field that is empty, and whose latest run names no system, has never produced a dataprint (a dataprint
       // always belongs to a system); one only found by discovery was never activated. The extra timeline call per
       // launchpoint can't find anything for them. A record with no System field at all is still looked up (unknown).
@@ -297,4 +310,4 @@ class LiongardApi {
   }
 }
 
-module.exports = { LiongardApi, pMap, PACE };
+module.exports = { LiongardApi, pMap, PACE, normaliseInstance, INSTANCE_MSG };

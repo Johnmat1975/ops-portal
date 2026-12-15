@@ -1,14 +1,19 @@
 // Electron main process: owns the API key, talks to Liongard, runs the reconciliation rules.
 // The renderer only ever receives the computed page model.
 const VALIDATE = require('./validate');
-const { app, BrowserWindow, ipcMain, safeStorage, shell, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, shell, dialog, session, Menu } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { LiongardApi } = require('./api');
+const { LiongardApi, normaliseInstance } = require('./api');
 const PANELS = require('./panels');
 const LIFECYCLE = require('./panels/lifecycle');
 const STACK = require('./stack');
 const ICONS = require('./icons');
+// Compliance Reports, built into this app (0.11.0): its own screens and report data, sharing this key, instance and client.
+const REPORTS = require('./reports/boot');
+const OPS_PROFILE = require('./reports/ops-profile');   // one client profile (the Compliance reports one)
+let reports = null;   // its ctx, once started (app ready)
+let mainWin = null;
 
 // Dev runs (npm start) keep their original settings folder; installed copies use "Liongard Ops Portal".
 if (!app.isPackaged) app.setName('liongard-ops-portal');
@@ -48,7 +53,7 @@ function writeStore(f, v) {
 // The app's own pages: only they may call the main process, and only they may load in the window.
 const OWN = require('node:url').pathToFileURL(path.join(__dirname, '../renderer')).href + '/';
 const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
-  if (!e.senderFrame || !e.senderFrame.url.startsWith(OWN)) throw new Error('Blocked: request did not come from the portal.');
+  if (!e.senderFrame || e.senderFrame.parent || !e.senderFrame.url.startsWith(OWN)) throw new Error('Blocked: request did not come from the portal.');
   return fn(e, ...args);
 });
 // QA hooks (PORTAL_SNAPSHOT, PORTAL_EVAL, PORTAL_PDF…) only work in development, never in an installed copy.
@@ -103,21 +108,32 @@ handle('settings:get', () => ({ ...settings, hasKey: !!credentials(), ready: !!c
 
 // A key, secret and instance as typed: plain strings of a sane length, no control characters (checked before anything is sent).
 const KEY_RE = /^[\x21-\x7e]{1,512}$/;
-handle('settings:saveKey', async (_e, { instance, accessKey, accessSecret } = {}) => {
+// Shared with Compliance Reports (reports/boot.js host.saveKey): one key, one instance, one place that stores it.
+async function saveKey({ instance, accessKey, accessSecret } = {}) {
+  instance = normaliseInstance(instance);   // a pasted sign-in address ("https://acme.app.liongard.com/") is stored as "acme"
   if (!KEY_RE.test(typeof accessKey === 'string' ? accessKey : '') || !KEY_RE.test(typeof accessSecret === 'string' ? accessSecret : '')) throw new Error('Enter the access key and secret exactly as Liongard shows them.');
-  if (inFlight) throw new Error('A pull from Liongard is still running. Wait for it to finish, then save the key.');
+  if (inFlight || (reports && (reports.jobs.running() || reports.jobs.isHalted()))) throw new Error('A pull from Liongard is still running. Wait for it to finish, then save the key.');
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure key storage (macOS Keychain or Windows DPAPI) is not available, so the key was not saved.');
   const test = new LiongardApi({ instance, accessKey, accessSecret });
-  const envs = await test.environments();            // proves the key works before storing it
+  let envs;
+  try { envs = await test.environments(); }           // proves the key works before storing it
+  catch (err) {   // an error body can echo what was sent: never hand the key or secret back to the page
+    let m = String((err && err.message) || err);
+    for (const x of [Buffer.from(`${accessKey}:${accessSecret}`).toString('base64'), accessSecret, accessKey]) if (x && x.length >= 4) m = m.split(x).join('[redacted]');
+    throw new Error(m);
+  }
   const old = credentials();
+  const instanceChanged = instance !== settings.instance, keyChanged = !old || old.accessKey !== accessKey;
   writeFileSafe('credentials.bin', safeStorage.encryptString(JSON.stringify({ accessKey, accessSecret })));
   if (instance !== settings.instance) { clearCaches(); settings = { ...settings, env: null }; }   // a different instance: forget the old client and its data
   else if (!old || old.accessKey !== accessKey) clearCaches();   // a different key may see different clients: pull again with it
   settings = { ...settings, instance, lastTest: { at: new Date().toISOString(), environments: envs.length } };
   writeStore('settings.json', settings);
   try { fs.unlinkSync(userFile('instance-profile.json')); } catch {}   // a new key may see a different instance
+  if (reports && (instanceChanged || keyChanged)) { try { await REPORTS.onKeyChanged(reports, { instanceChanged }); } catch {} }
   return { environments: envs.length };
-});
+}
+handle('settings:saveKey', (_e, c) => saveKey(c));
 
 // Clearing the key or the caches first stops every pull (Fetch all clients, Refresh all, a page loading) and waits for
 // the call in progress to land, so nothing is written back to disk after the purge.
@@ -127,16 +143,27 @@ async function haltPulls() {
   if (fetchAll) fetchAll.stop = true;
   for (let i = 0; inFlight && i < 1200; i++) await new Promise(r => setTimeout(r, 50));   // at most a minute: one API call's worth
 }
-handle('settings:clearKey', async () => {
+// Client logos copied from the Brand screen (sealed there) go when that client's report data is deleted, or all of them.
+function dropClientLogos(envId) {
+  const b = settings.branding; if (!b || !b.clientLogos) return;
+  const next = envId == null ? {} : Object.fromEntries(Object.entries(b.clientLogos).filter(([k]) => k !== String(envId)));
+  settings = { ...settings, branding: { ...b, clientLogos: next } };
+  writeStore('settings.json', settings);
+}
+// Shared with Compliance Reports (host.clearKey): its report data is purged and its data key deleted first.
+async function clearKey() {
   await haltPulls();
   try {
+  if (reports) await REPORTS.onClearKey(reports);
+  dropClientLogos(null);   // client logos are client data: they go with the report data
   try { fs.unlinkSync(userFile('credentials.bin')); } catch {}
   try { fs.unlinkSync(userFile('instance-profile.json')); } catch {}
   clearCaches();
   settings = { ...settings, env: null };
   writeStore('settings.json', settings);
   } finally { pullsHalted = false; }
-});
+}
+handle('settings:clearKey', () => clearKey());
 
 // Settings › Clear cached client data: every page pulled from Liongard is deleted (the key and the MSP's own work stay).
 handle('cache:clear', async () => { await haltPulls(); try { return { removed: clearCaches() }; } finally { pullsHalted = false; } });
@@ -144,7 +171,9 @@ handle('cache:clear', async () => { await haltPulls(); try { return { removed: c
 
 handle('envs:list', async () => api().environments());
 
-handle('env:select', (_e, env) => { settings = { ...settings, env: VALIDATE.envChoice(env) }; writeStore('settings.json', settings); return settings.env; });
+// One client for the whole app: the Ops Portal pages and Compliance Reports (host.setEnv) both pick it here.
+function setEnv(env) { settings = { ...settings, env: env == null ? null : VALIDATE.envChoice(env) }; writeStore('settings.json', settings); return settings.env; }
+handle('env:select', (_e, env) => setEnv(env));
 
 // Which inspectors this MSP uses, discovered from the instance when the app connects and refreshed daily.
 const discovering = new Map();   // per instance, so a key saved for another instance never gets this one's profile
@@ -191,6 +220,7 @@ const PARTS = {
   licences: { cov: 'coverage', id: 'identity' },
   actions: { cy: 'cyber', id: 'identity', cov: 'coverage', mail: 'email', net: 'network', insp: 'inspectors', lic: 'licences', life: 'lifecycle' },
   overview: { cy: 'cyber', id: 'identity', cov: 'coverage', mail: 'email', net: 'network', insp: 'inspectors', lic: 'licences', life: 'lifecycle' },
+  maintenance: { cy: 'cyber', id: 'identity', cov: 'coverage', mail: 'email', net: 'network', insp: 'inspectors', lic: 'licences', life: 'lifecycle' },
 };
 
 // Load one page: from cache, or from Liongard when refreshing. `batch` (Refresh all) shares one API client and one
@@ -263,16 +293,19 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
       cache(part, partRaw); if (batch) batch.raws[part] = partRaw;
     }
   } else {
-    // ...and reads their latest data, so a refresh on Identity shows on Cyber security straight away.
+    // ..and reads their latest data, so a refresh on Identity shows on Cyber security straight away.
     for (const [k, part] of Object.entries(parts)) { const c = cached(part); if (c && !(c.pulledOn < raw.pulledOn)) raw = { ...raw, [k]: c }; }   // never swap in older data
   }
   // Stack coverage shows when each agent last checked in: those times come from the tools' device lists that Identity reads.
-  if (id === 'actions' || id === 'overview') raw = { ...raw, statuses: readStore('action-status.json')[key] || {}, remediation: readStore('remediation.json')[key] || {} };
+  if (id === 'actions' || id === 'overview' || id === 'maintenance') raw = { ...raw, statuses: readStore('action-status.json')[key] || {}, remediation: readStore('remediation.json')[key] || {} };
   // Compliance: the client's profile (which frameworks apply), the MSP's marks and answers, and the saved score history.
-  if (id === 'compliance') raw = { ...raw, profile: (settings.complianceProfile || {})[env.ID] || null, marks: readStore('compliance-status.json')[key] || {}, history: readStore('compliance-history.json')[key] || [], remediation: readStore('remediation.json')[key] || {} };
+  // one client profile. The Compliance reports profile is the source; the page's own record only adds its view settings
+  // (target, frameworks added or taken out). A legacy record with answers is migrated on this first read (reports/ops-profile.js).
+  const cprof = id === 'compliance' ? complianceProfileFor(instance, env) : null;
+  if (id === 'compliance') raw = { ...raw, profile: cprof.profile, marks: readStore('compliance-status.json')[key] || {}, history: readStore('compliance-history.json')[key] || [], remediation: readStore('remediation.json')[key] || {} };
   // Warranty extensions the MSP set: this client's and the MSP-wide default, for the Lifecycle page and the pages built on it.
   if (id === 'lifecycle') raw = { ...raw, warrantyExt: warrantyExtFor(instance, env.ID) };
-  if ((id === 'actions' || id === 'overview') && raw.life && !raw.life.error) raw = { ...raw, life: { ...raw.life, warrantyExt: warrantyExtFor(instance, env.ID) } };
+  if ((id === 'actions' || id === 'overview' || id === 'maintenance') && raw.life && !raw.life.error) raw = { ...raw, life: { ...raw.life, warrantyExt: warrantyExtFor(instance, env.ID) } };
   if (id === 'coverage') { const idc = cached('identity'); if (idc && Array.isArray(idc.links)) raw = { ...raw, checkins: idc.links.map(l => ({ host: l.host, source: l.source, seen: l.seen })) }; }
   // The client's coverage policy (what workstations and servers must have), set on the Stack coverage page.
   if (settings.msp) raw = { ...raw, msp: settings.msp };   // the MSP's own domains and account names, set on the Identity page
@@ -290,6 +323,7 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
   if (panel.usesStack || (feed && !feed.none)) { try { stackEnv = STACK.computeEnv(await getStack()); } catch (err) { stackErr = String(err.message || err); } }
   const model = { ...panel.compute(panel.usesStack && stackEnv ? { ...raw, stack: stackEnv } : raw), instance, envId: env.ID,
     truncated: [...new Set([...(raw.truncated || []), ...cutNow()])], warnings: storeWarnings.slice() };
+  if (cprof) model.profileStore = cprof.store;   // 'reports': the page edits the profile on the Compliance reports Profile screen
   // Save this pull's scores for the trend: one snapshot per data pull (recomputing the same pull replaces it), 120 at most.
   if (!cachedOnly && id === 'compliance' && model.snapshot && model.snapshot.at) {
     const all = readStore('compliance-history.json');
@@ -530,7 +564,7 @@ handle('actions:setStatus', (_e, { key, status, count, title, ticket } = {}) => 
 // Compliance marks (done, attested, exception) and answers to the policy questions, per instance and client.
 // Keys: a check ("mfa"), a policy question ("q:riskAssess"), or a framework control ("c:CE:A7.R4", "c:HIPAA:164.308(a)(1)(ii)(A)").
 // Controls take an attestation, the MSP's own evidence ("recorded", with a result) or an accepted risk; each with who,
-// the evidence reference and an expiry, shown in the evidence pack apart from Liongard's results.
+// the evidence reference and an expiry, shown under Record evidence on Compliance at a glance, apart from Liongard's results.
 const MARK_STATES = ['done', 'attested', 'recorded', 'exception', 'yes', 'partly', 'no', 'clear'];
 const RECORD_RESULTS = ['met', 'partly', 'notmet', 'na'];
 handle('compliance:mark', (_e, { key, state, note, by, until, ref, result } = {}) => {
@@ -582,10 +616,26 @@ function cleanProfile(p, name) {
   const keys = a => [...new Set((Array.isArray(a) ? a : []).map(String).filter(k => /^[A-Z0-9]{2,6}$/.test(k)))];
   return { industry: String(p.industry || '').slice(0, 40), region: String(p.region || '').slice(0, 40), cards: !!p.cards, insurance: !!p.insurance, iso: !!p.iso, fci: !!p.fci, soc2: !!p.soc2, extra: keys(p.extra), hidden: keys(p.hidden), target: Math.min(10, Math.max(1, Math.round((+p.target || 8) * 2) / 2)), name: String(name ?? '').slice(0, 200) };
 }
+// the client profile Compliance at a glance uses, from the Compliance reports profile when that store is usable
+// (store 'reports'), else this app's own record as before (store 'local'). A migration's view settings are saved here.
+function complianceProfileFor(instance, env) {
+  const legacy = (settings.complianceProfile || {})[env.ID] || null;
+  let r;
+  try { r = OPS_PROFILE.resolve(reports, { instance, envId: env.ID }, legacy); } catch { r = { store: 'local', profile: legacy }; }
+  if (r.overlay) {
+    const all = { ...(settings.complianceProfile || {}) };
+    all[env.ID] = cleanProfile(r.overlay, (legacy && legacy.name) || env.Name);
+    settings = { ...settings, complianceProfile: all };
+    writeStore('settings.json', settings);
+  }
+  return r;
+}
 handle('compliance:profile', (_e, p) => {
   if (!settings.env) return null;
   const all = { ...(settings.complianceProfile || {}) };
-  if (p) all[settings.env.ID] = cleanProfile(p, settings.env.Name);
+  // With the reports store in use, only the page's view settings are kept here: the answers live in the reports profile.
+  const viaReports = OPS_PROFILE.ready(reports) && OPS_PROFILE.resolve(reports, { instance: settings.instance, envId: settings.env.ID }, null).store === 'reports';
+  if (p) all[settings.env.ID] = cleanProfile(viaReports ? OPS_PROFILE.overlayOf(p) : p, settings.env.Name);
   else delete all[settings.env.ID];
   settings = { ...settings, complianceProfile: all };
   writeStore('settings.json', settings);
@@ -594,7 +644,7 @@ handle('compliance:profile', (_e, p) => {
 
 // Refresh all: every page for this client in one pass, one timestamp, one API client (repeat calls are memoised),
 // parts pulled once. Pages are done in an order that lets composite pages reuse what's already been pulled.
-const REFRESH_ORDER = ['identity', 'coverage', 'email', 'network', 'inspectors', 'changes', 'licences', 'lifecycle', 'ai', 'cyber', 'compliance', 'actions', 'overview', 'wallboard', 'lookup', 'stack', 'register'];
+const REFRESH_ORDER = ['identity', 'coverage', 'email', 'network', 'inspectors', 'changes', 'licences', 'lifecycle', 'ai', 'cyber', 'compliance', 'actions', 'overview', 'maintenance', 'wallboard', 'lookup', 'stack', 'register'];
 let refreshing = null, fetchAll = null;
 // One client's Refresh all, pinned to `ctx` (so switching client mid-pull can't file one client's data under another).
 function refreshClient(ctx, onPage) {
@@ -701,9 +751,12 @@ handle('export:pdf', async (e, { name, landscape } = {}) => {
   const filePath = qa('PORTAL_PDF') || (await dialog.showSaveDialog(win, { defaultPath: `${safeName(name, 'ops-portal')}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] })).filePath;   // PORTAL_PDF: QA only
   if (!filePath) return null;
   win.setBackgroundColor('#ffffff');   // the window's dark backdrop otherwise shows in the page margins
-  const pdf = await e.sender.printToPDF({ printBackground: true, pageSize: 'A4', landscape: !!landscape, margins: { top: 0.5, bottom: 0.6, left: 0.45, right: 0.45 },
+  const br = settings.branding || {};
+  const escF = t => String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const by = br.name ? `${escF(br.name)} &middot; ` : '';
+  const pdf = await e.sender.printToPDF({ printBackground: true, pageSize: br.pageSize === 'Letter' ? 'Letter' : 'A4', landscape: !!landscape, margins: { top: 0.5, bottom: 0.6, left: 0.45, right: 0.45 },
     displayHeaderFooter: true, headerTemplate: '<span></span>',
-    footerTemplate: '<div style="font:9px Arial;color:#667;width:100%;padding:0 36px;display:flex;justify-content:space-between"><span class="title"></span><span>Powered by Liongard&rsquo;s Data Lake</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>' });
+    footerTemplate: `<div style="font:9px Arial;color:#667;width:100%;padding:0 36px;display:flex;justify-content:space-between"><span class="title"></span><span>${by}Powered by Liongard&rsquo;s Data Lake</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>` });
   win.setBackgroundColor('#0c1722');
   fs.writeFileSync(filePath, pdf);
   return filePath;
@@ -778,7 +831,21 @@ const SETTERS = {
     if (!b) return undefined;
     const logo = typeof b.logo === 'string' && /^data:image\/(png|jpeg|svg\+xml|webp);base64,[A-Za-z0-9+/=]+$/.test(b.logo) && b.logo.length <= 500000 ? b.logo : null;
     if (b.logo && !logo) throw new Error('The logo must be a PNG, JPEG, SVG or WebP image under about 350 KB.');
-    return { name: clean(b.name, 60), logo };
+    // Report branding, as in Compliance Reports: brand colour, who prepared it, a disclaimer, page size, and a logo per client.
+    const color = typeof b.color === 'string' && /^#[0-9a-f]{6}$/i.test(b.color.trim()) ? b.color.trim().toLowerCase() : null;
+    if (b.color && !color) throw new Error('The brand colour must be a hex colour such as #1f4e79.');
+    const pb = b.preparedBy && typeof b.preparedBy === 'object' ? b.preparedBy : {};
+    const disclaimer = String(b.disclaimer ?? '').replace(/\r\n?/g, '\n').trim();
+    if (disclaimer.length > 2000) throw new Error('The disclaimer is too long (at most 2,000 characters).');   // same limit as the Brand screen
+    const IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+    const clientLogos = {};
+    for (const [id, v] of Object.entries(b.clientLogos && typeof b.clientLogos === 'object' ? b.clientLogos : {}).slice(0, 500)) {
+      if (!/^\d{1,10}$/.test(id) || v == null) continue;
+      if (typeof v !== 'string' || !IMG_RE.test(v) || v.length > 300000) throw new Error('A client logo must be a PNG, JPEG or WebP image under about 200 KB.');
+      clientLogos[id] = v;
+    }
+    return { name: clean(b.name, 120), logo, color, preparedBy: { name: clean(pb.name, 120), role: clean(pb.role, 120) }, disclaimer,
+      pageSize: b.pageSize === 'Letter' ? 'Letter' : 'A4', clientLogos };
   },
   prices: p => VALIDATE.priceList(p),   // decimal commas read correctly; bad entries rejected, never silently dropped
   cacheDays: d => { if (!CACHE_CHOICES.includes(+d)) throw new Error('Choose 7, 30 or 90 days.'); return +d; },
@@ -802,6 +869,7 @@ handle('settings:update', (_e, patch = {}) => {
   settings = next;
   writeStore('settings.json', settings);
   if ('cacheDays' in patch) tidyCaches();   // a shorter period applies straight away
+  if ('branding' in patch && reports && settings.branding) { try { REPORTS.mirrorFromHost(reports, settings.branding); } catch {} }   // one brand for the whole app
   return { ok: true };
 });
 // Test connection: the saved key against the instance, without changing anything.
@@ -908,20 +976,30 @@ handle('data:importApply', () => {
 function createWindow() {
   const win = new BrowserWindow({
     width: 1320, height: 900, minWidth: 420, backgroundColor: '#0c1722', title: 'Liongard Ops Portal',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, navigateOnDragDrop: false, spellcheck: false },
   });
-  // Only local pages inside the app; Liongard links open in the default browser.
-  win.webContents.on('will-navigate', (ev, url) => { if (!url.startsWith(OWN)) { ev.preventDefault(); openExternal(url); } });
-  win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
+  // Only local pages inside the app; Liongard links open in the default browser (app 'web-contents-created' below).
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
   return win;
 }
 // Only Liongard, its docs and MITRE ATT&CK open outside the app.
-function openExternal(url) { if (/^https:\/\/([a-z0-9-]+\.app\.liongard\.com|docs\.liongard\.com|attack\.mitre\.org)\//i.test(url)) shell.openExternal(url); }
+const REPORT_LINKS = require('./reports/ipc/validate');
+function openExternal(url) { if (REPORT_LINKS.externalUrl(url)) return shell.openExternal(url); if (/^https:\/\/([a-z0-9-]+\.app\.liongard\.com|docs\.liongard\.com|attack\.mitre\.org)\//i.test(url)) shell.openExternal(url); }
 
 // One copy at a time, so an old window never keeps running stale code. QA snapshots run separately.
 if (!qa('PORTAL_SNAPSHOT') && !app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+
+// Every web contents (the window and Compliance Reports' print windows): no pop-ups, no navigation off the app's own
+// pages, no webviews (from Compliance Reports' main.js).
+app.enableSandbox();
+app.on('web-contents-created', (_e, wc) => {
+  wc.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
+  const stay = (ev, url) => { if (!String(url).startsWith(OWN)) { ev.preventDefault(); openExternal(url); } };
+  wc.on('will-navigate', stay);
+  wc.on('will-redirect', stay);
+  wc.on('will-attach-webview', ev => ev.preventDefault());
+});
 
 app.whenReady().then(() => {
   try { settings = { ...settings, ...readStore('settings.json') }; } catch (err) { storeWarnings.push(err.message); }
@@ -931,10 +1009,57 @@ app.whenReady().then(() => {
   const allow = p => p === 'clipboard-sanitized-write';
   session.defaultSession.setPermissionRequestHandler((_wc, p, cb) => cb(allow(p)));
   session.defaultSession.setPermissionCheckHandler((_wc, p) => allow(p));
+  if (session.defaultSession.setDevicePermissionHandler) session.defaultSession.setDevicePermissionHandler(() => false);
+  // Main fetches from Liongard with Node; the pages never touch the network themselves (from Compliance Reports).
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, cb) => cb({ cancel: true }));
+  try {
+    reports = REPORTS.start({
+      app, ipcMain, safeStorage, qa,
+      getWin: () => mainWin,
+      hostSettings: () => settings,
+      setEnv,
+      credentials,
+      saveKey,
+      clearKey,
+      clientDataDeleted: envId => dropClientLogos(envId),
+      // The Brand screen saved: Ops Portal report branding takes the same name, colour, sign-off, disclaimer, page size
+      // and logos (the MSP logo, and this client's logo), so every report from the app carries one brand.
+      brandChanged: b => {
+        if (!b) return;
+        const cur = settings.branding || {};
+        const next = { ...cur, name: b.name || '', color: b.color ? b.color.toLowerCase() : null, disclaimer: b.disclaimer || '',
+          preparedBy: b.preparedBy ? { name: b.preparedBy.name || '', role: b.preparedBy.role || '' } : { name: '', role: '' },
+          pageSize: b.pageSize || cur.pageSize || 'A4', clientLogos: { ...(cur.clientLogos || {}) } };
+        if (b.logo && b.logo.src) next.logo = b.logo.src; else if (b.logo === null) next.logo = null;
+        const id = settings.env && settings.env.ID;
+        if (id) { if (b.clientLogo && b.clientLogo.src) next.clientLogos[String(id)] = b.clientLogo.src; else delete next.clientLogos[String(id)]; }
+        let clean;
+        try { clean = SETTERS.branding(next); }
+        catch {   // a logo the Ops Portal's rules refuse: keep its old logos, still take the name, colour and the rest
+          clean = SETTERS.branding({ ...next, logo: cur.logo || null, clientLogos: cur.clientLogos || {} });
+        }
+        if (!b.pageSize) clean.pageAuto = true; else delete clean.pageAuto;   // Brand screen "automatic": don't push A4 back
+        settings = { ...settings, branding: clean };
+        writeStore('settings.json', settings);
+      },
+    });
+    // App menu with About (from Compliance Reports): it opens the About screen, which covers the whole app.
+    const ABOUT = require('./reports/ipc/about');
+    Menu.setApplicationMenu(Menu.buildFromTemplate(ABOUT.menuTemplate({
+      isMac: process.platform === 'darwin', packaged: app.isPackaged,
+      showAbout: () => { const w = mainWin; if (!w || w.isDestroyed()) return; if (w.isMinimized()) w.restore(); w.focus();
+        w.loadFile(path.join(__dirname, '../renderer/about.html')); },   // one About page for the whole app (about.html)
+      openReleaseNotes: () => shell.openExternal(ABOUT.viewOf(reports).releaseNotes),
+    })));
+    // First start of the unified app: an MSP that set its report branding in the Ops Portal gets the same on its
+    // compliance reports, unless the Brand screen already has one.
+    try { if (settings.branding && !fs.existsSync(path.join(reports.dir, 'branding.json'))) REPORTS.mirrorFromHost(reports, settings.branding); } catch {}
+  } catch (err) { storeWarnings.push(`Compliance Reports could not start: ${err.message}`); }
   const win = createWindow();
+  mainWin = win;
   // Headless screenshot for QA: PORTAL_SNAPSHOT=/path/out.png PORTAL_PAGE=licences.html npx electron .
   if (qa('PORTAL_SNAPSHOT')) {
-    if (process.env.PORTAL_SIZE) { const [w, h] = process.env.PORTAL_SIZE.split('x').map(Number); win.setContentSize(w, h); }   // e.g. 1920x1080
+    if (process.env.PORTAL_SIZE) { const [w, h] = process.env.PORTAL_SIZE.split('x').map(Number); win.setContentSize(w, h); }   // QA: e.g. 1920x1080
     if (process.env.PORTAL_PAGE) { const [f, qs] = process.env.PORTAL_PAGE.split('?'); win.loadFile(path.join(__dirname, '../renderer', f), qs ? { search: qs } : {}); }
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
       for (let i = 0; i < 120; i++) {   // wait up to 60 s for a live pull to finish

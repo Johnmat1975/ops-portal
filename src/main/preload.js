@@ -47,3 +47,88 @@ contextBridge.exposeInMainWorld('portal', {
   onFetchAllProgress: fn => { const h = (_e, p) => fn(p); ipcRenderer.on('portfolio:fetch', h); return () => ipcRenderer.removeListener('portfolio:fetch', h); },
   onPortfolioProgress: fn => { const h = (_e, p) => fn(p); ipcRenderer.on('portfolio:progress', h); return () => ipcRenderer.removeListener('portfolio:progress', h); },
 });
+
+// Compliance Reports (built in since 0.11.0): window.lgcr has one named function per Compliance Reports IPC channel.
+// Its channels are registered in main as cr:<channel> (reports/ipc/handle.js PREFIX), because the Ops Portal already
+// uses some of the same names. Keep in step with src/main/reports/ipc/handle.js CHANNELS.
+const CR = 'cr:';
+const clean = err => {
+  const msg = String((err && err.message) || err).replace(/^Error invoking remote method '[^']*': (?:[A-Za-z]*Error: )?/, '');
+  return Promise.reject(new Error(msg));
+};
+const call = channel => payload => ipcRenderer.invoke(CR + channel, payload).catch(clean);
+const none = channel => () => ipcRenderer.invoke(CR + channel).catch(clean);
+// Subscribe to a main → renderer event; returns an unsubscribe function. The event object never reaches the page.
+const on = channel => fn => { const h = (_e, p) => fn(p); ipcRenderer.on(CR + channel, h); return () => ipcRenderer.removeListener(CR + channel, h); };
+
+contextBridge.exposeInMainWorld('lgcr', {
+  conn: {
+    settings: none('settings:get'),          // → { instance, env, hasKey, ready, encryption, synth, lastTest, warnings, version, packaged }
+    saveKey: call('conn:saveKey'),           // { instance, accessKey, accessSecret } → { environments }
+    test: none('conn:test'),                 // → { at, environments }
+    clearKey: none('conn:clearKey'),         // → { ok }
+  },
+  env: {
+    list: none('envs:list'),                 // → { items: [{ ID, Name }], truncated }
+    select: call('env:select'),              // { ID, Name } → { ID, Name }
+  },
+  profile: {
+    get: call('profile:get'),
+    save: call('profile:save'),
+    recommend: call('profile:recommend'),
+    coverage: call('profile:coverage'),
+  },
+  run: {
+    start: call('run:start'),
+    cancel: call('run:cancel'),
+    status: call('run:status'),
+    onProgress: on('run:progress'),
+  },
+  report: {
+    list: call('report:list'),
+    create: call('report:create'),
+    open: call('report:open'),
+    save: call('report:save'),
+    preview: call('report:preview'),
+    preflight: call('report:preflight'),
+    issue: call('report:issue'),
+    correct: call('report:correct'),         // { reportId, reason } → draft v n+1 superseding the issued one (WP10)
+    runAgain: call('report:runAgain'),
+    diff: call('report:diff'),
+    delete: call('report:delete'),
+  },
+  brand: {
+    get: call('brand:get'),                  // { color? } → BrandView (with color: live ratios for it, nothing saved) (WP13)
+    save: call('brand:save'),                // partial brand → BrandView
+    pickLogo: call('brand:pickLogo'),        // { target: 'msp'|'client' } → BrandView + { canceled }; main opens the dialog
+  },
+  export: {
+    pdf: call('export:pdf'),
+    html: call('export:html'),
+    csv: call('export:csv'),
+  },
+  data: {
+    info: none('data:info'),
+    retention: call('data:retention'),
+    deleteClient: call('data:deleteClient'),
+    deleteAll: call('data:deleteAll'),
+  },
+  exclusions: {
+    get: none('exclusions:get'),             // → ExclusionsView (L22)
+    save: call('exclusions:save'),           // { items: [{ name, reason, note? }] } → ExclusionsView
+  },
+  annex: {
+    status: call('annex:status'),            // { reportId, version? } → { available, reason, message, frameworks, rows, names } (ipc/annex.js)
+    export: call('annex:export'),            // { reportId, version?, format, pageSize?, confirmNames } → Saved | null
+  },
+  drift: {
+    get: call('drift:get'),                  // { baseline? } → DriftView (ipc/drift.js)
+    export: call('drift:export'),            // { baseline?, format, edition, pageSize?, language?, confirmNames? } → { file } | null
+  },
+  app: {
+    about: none('app:about'),                // → AboutView (ipc/about.js): version, system, engine, packs, instance host
+    copyDetails: none('app:copyDetails'),    // → { ok, text }: support details on the clipboard (no key, no client data)
+    open: call('app:open'),                  // { target: 'releaseNotes'|'licences' } → { ok, message? }
+    onShow: on('app:show'),                  // fn({ screen: 'about' }) when the app menu's About item is chosen
+  },
+});

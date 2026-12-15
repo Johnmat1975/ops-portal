@@ -4,7 +4,7 @@
 //   - Doesn't add up: the same person or device seen by two or more systems that disagree (Identity and Stack coverage);
 //   - Our standard: the MSP's baseline, each rule checked from the page that already measures it.
 // Pure functions, no Electron, no Liongard calls. What crosses to the board has no person, email or device names: counts,
-// inspector names and change types only. The names are read per client, on demand, by detail() (the client's own pages
+// inspector names and change types only. The names are read per client, on demand, by detail (the client's own pages
 // show the same names).
 const changes = require('./panels/changes');
 const { delta, classify, markHistory } = require('./panels/cyber');
@@ -211,7 +211,7 @@ function rollHistory(hist, envId, day, score) {
 }
 
 // The board: every loaded client's drift, mismatches and standard, plus the portfolio totals. `clients` are
-// clientSummary()s carrying `insight` ({drift, mismatch, standard}); `acks` is {envId: [change ids marked expected]}.
+// clientSummarys carrying `insight` ({drift, mismatch, standard}); `acks` is {envId: [change ids marked expected]}.
 // `seen` is {envId: [change ids]} from the last visit's snapshot: a change is new when its ID wasn't there. A client
 // with no record of what was seen (new to the board, or an older snapshot) falls back to the change's own date.
 function board({ clients, since, seen = {}, acks = {}, history = {}, rules, now = Date.now() }) {
