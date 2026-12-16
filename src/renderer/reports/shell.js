@@ -440,7 +440,7 @@
   function newReport() { resetWizard(); return go('client', { purpose: 'new' }); }
 
   // ---------- Chrome: the Ops Portal's top bar and side menu, drawn by ../shell.js ----------
-  // Compliance reports is a page of the Ops Portal. The
+  //Compliance reports is a page of the Ops Portal. The
   // shared shell draws the bar (client chip, search, theme) and the full Ops side menu with "Compliance reports" lit
   // under QBR & commercial; this file fills the chip, wires the chip and the search to this section, and draws the
   // section tabs (or the wizard's steps) as the panel's tab row. Focus is never moved into the menu on navigation:
@@ -704,6 +704,9 @@
       S.hooks.search = q => { if ((settings || {}).hasKey) openJump(q); };
       S.hooks.pickClient = () => pickClient();
       S.mount({ current: 'reports', ready: !!(s.hasKey && s.env), env: s.env ? s.env.Name : null, base: '../' });
+      // The same Act now dots as on every other page (from cached pages; never a Liongard call).
+      const tones = s.hasKey && s.env && window.portal && window.portal.pageTones ? window.portal.pageTones() : null;
+      if (tones && tones.then) tones.then(v => { for (const [id, t] of Object.entries(v || {})) { const a = t === 'act' && id !== 'actions' && doc.querySelector(`#sideNav a[data-id="${id}"]`); if (!a || a.querySelector('.nv-dot')) continue; const dot = doc.createElement('span'), sr = doc.createElement('span'); dot.className = 'nv-dot act'; dot.setAttribute('aria-hidden', 'true'); dot.title = 'Act now: see the page'; sr.className = 'sr-only nv-sr'; sr.textContent = ': Act now'; a.append(dot, sr); } }).catch(() => {});
     }
     // Present to client is an Ops page mode (it needs the Ops page state); report screens are internal, so no button.
     const pres = $('presentBtn'); if (pres) pres.remove();

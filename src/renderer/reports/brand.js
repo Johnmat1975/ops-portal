@@ -84,7 +84,7 @@
     const logoNote = h('div', { class: 'app-br-note' });
     const altBox = h('div', { class: 'app-br-alt' },
       h('div', { class: 'app-field' }, h('label', { for: 'brAlt', text: 'Alt text (what the logo says or shows)' }), altIn,
-        h('p', { class: 'app-hint', id: 'brAltHint', text: 'Read aloud by screen readers in the HTML report and the tagged PDF, e.g. “Contoso IT logo”.' })),
+        h('p', { class: 'app-hint', id: 'brAltHint', text: 'Read aloud by screen readers in the HTML report and the tagged PDF, e.g. “Acme IT logo”.' })),
       h('p', { class: 'app-check' }, decoIn, h('label', { for: 'brDeco', text: 'Decorative: my company name is printed beside it, so it needs no description' })),
       h('p', { class: 'app-hint', id: 'brDecoHint', text: 'A report can’t be issued while the logo has neither alt text nor this tick.' }));
     let logo = B.logo;
