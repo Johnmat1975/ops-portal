@@ -96,7 +96,7 @@ window.VIEWS.compliance = {
 
 
 
-      <h3>Security posture</h3>
+      <h3 data-tab="Posture">Security posture</h3>
       <div class="cp-two">
         <div class="card cp-score">
           <div class="cp-ring" style="--p:${(m.posture || 0) * 10};--c:${col10(m.posture)}"><div><b>${m.posture == null ? '—' : m.posture.toFixed(1)}</b><small>out of 10</small>${base ? delta(m.posture, base.posture) : ''}</div></div>
@@ -110,7 +110,7 @@ window.VIEWS.compliance = {
           <p class="sub" style="margin:0">${under.length ? `Below target: ${under.map(a => `<b>${esc(a.name)}</b> ${a.score.toFixed(1)} (−${(m.target - a.score).toFixed(1)})`).join(' · ')}` : `Every area with data meets the target of ${m.target}.`} Click an area to see what’s behind it.</p></div>
       </div>
 
-      <h3>Where the gaps are</h3>
+      <h3 data-with>Where the gaps are</h3>
       <p class="sub">Each framework’s score in each area, out of 10, from the same checks. A dashed outline is below the client’s target (${m.target}). Click a cell to see the checks, then the people, devices and network gear behind them.</p>
       <div class="card"><div class="tw"><div class="cp-heat" id="cpHeat" style="grid-template-columns:minmax(150px,1.4fr) repeat(${m.areas.length}, minmax(64px,1fr))">
         <div></div>${m.areas.map(a => `<div class="ch">${esc(a.name)}</div>`).join('')}
@@ -120,7 +120,7 @@ window.VIEWS.compliance = {
       </div></div>
       <div class="cp-hleg">Score: ${[['h0', '0–2'], ['h1', '2–4'], ['h2', '4–6'], ['h3', '6–7'], ['h4', '7–8.5'], ['h5', '8.5–10']].map(([c, l]) => `<i class="cp-cell ${c}"></i>${l}`).join(' ')} <i class="cp-cell na"></i>no checks with data</div></div>
 
-      <h3>Over time</h3>
+      <h3 data-with>Over time</h3>
       <div class="cp-two">
         <div class="card"><b>Posture score</b>${trend}</div>
         <div class="card"><b>Each area at every data pull</b>${strip}</div>
@@ -140,7 +140,7 @@ window.VIEWS.compliance = {
           <span class="sub" style="margin:0">${esc(f.why || f.note)}</span>
         </div>`).join('')}</div>
       ${outScope.length ? `<div class="cp-out no-print"><span class="sub" style="margin:0">Not in scope for this profile:</span> ${outScope.map(f => `<button type="button" class="chip-btn" data-add="${f.key}" title="Add ${esc(f.name)} to this client’s scope">+ ${esc(f.name)}</button>`).join('')}</div>` : ''}
-      <h3 style="margin-top:22px">Fix once, improve many</h3>
+      <h3 data-tab="What to fix" style="margin-top:22px">Fix once, improve many</h3>
       <p class="sub">Every check against every framework in scope. A row with red across many columns is the most valuable fix; “If fixed” is the framework points it would add. Click a row to see what’s affected.</p>
       <div class="card"><div class="tw"><div class="cp-mx" style="grid-template-columns:minmax(230px,2fr) repeat(${inScope.length}, minmax(58px,1fr)) 86px">
         <div></div>${inScope.map(f => `<div class="ch">${esc(shortOf(f.key))}</div>`).join('')}<div class="ch">If fixed</div>
@@ -150,7 +150,7 @@ window.VIEWS.compliance = {
       </div></div>
       <div class="cp-hleg"><span class="sq s-pass">✓</span>Pass <span class="sq s-partial">!</span>Partial <span class="sq s-fail">✕</span>Fail <span class="sq s-none">–</span>No evidence <span class="sq s-blank"></span>Not in this framework</div></div>
 
-      <h3 style="margin-top:22px">Remediation list</h3>
+      <h3 data-with style="margin-top:22px">Remediation list</h3>
       <p class="sub">People, devices, domains and network gear added from the drill-downs on this page. It’s also on the Action plan. An item is <b>verified fixed</b> only when Liongard’s data no longer finds it.</p>
       <div class="card cp-prog">${m.progress.map(g => `<button type="button" class="pr" data-sev="${g.sev}"${g.total ? '' : ' disabled'}><b>${g.sev}</b>
         <span class="stk" title="${g.verified} verified, ${g.done} marked done, ${g.progress} in progress, ${g.open} open">${g.total ? [['pv', g.verified], ['pd', g.done], ['pp', g.progress], ['po', g.open]].map(([k, n]) => n ? `<i class="${k}" style="width:${n / g.total * 100}%"></i>` : '').join('') : ''}</span>
@@ -158,16 +158,16 @@ window.VIEWS.compliance = {
         <div class="cp-hleg" style="margin:0"><i class="pv"></i>Verified fixed <i class="pd"></i>Marked done <i class="pp"></i>In progress <i class="po"></i>Open</div></div>
       <div id="cpRem"></div>
 
-      <h3 style="margin-top:22px" id="ckTitle">Checks and evidence</h3>
+      <h3 data-tab="Checks" style="margin-top:22px" id="ckTitle">Checks and evidence</h3>
       <div class="quick no-print" id="ckF">${[['all', 'All'], ['fail', 'Failing'], ['partial', 'Partial'], ['none', 'No evidence'], ['pass', 'Passing'], ['marked', 'Marked']].map(([k, l], i) => `<button type="button" data-s="${k}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div>
       <div class="tw"><table id="ckTable"></table></div>
       <p class="sub">Frameworks show how many of their controls Liongard tests part of (no control is fully tested by data alone), and the results over those; a control fails if any check behind it fails. The posture and heat-map scores are an internal trend (pass 1, partial 0.5, fail 0, over checks with data). Attestations and your own evidence are shown beside the results and never count as a pass. <b>Marked done</b> becomes <b>Verified fixed</b> only when Liongard’s next data agrees, and <b>Reopened</b> if it doesn’t.</p>
 
-      <h3 style="margin-top:22px" id="qTitle">Questions Liongard can’t answer</h3>
+      <h3 data-tab="Your answers" style="margin-top:22px" id="qTitle">Questions Liongard can’t answer</h3>
       <p class="sub" id="qSub"></p>
       <div class="tw"><table id="qTable"></table></div>
 
-      <h3 style="margin-top:22px" id="evTitle">Record evidence</h3>
+      <h3 data-with style="margin-top:22px" id="evTitle">Record evidence</h3>
       <p class="sub">Every control of one framework: what Liongard tested, what it can’t see, who and what is affected, and what you’ve recorded. Controls Liongard can’t assess are listed too, so you can record your own evidence, an attestation or an accepted risk. To give the client a report, <a href="${CP_REPORT_HREF}">build one in Compliance reports</a>.</p>
       <div class="filters no-print cp-evbar">
         <label class="fld-inline">Framework <select id="evFw" aria-label="Framework to record evidence for"></select></label>

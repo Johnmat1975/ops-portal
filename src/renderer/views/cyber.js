@@ -13,7 +13,7 @@ window.VIEWS.cyber = {
     const SEV = { bad: 'var(--crit)', warn: 'var(--warn)', ok: 'var(--ok)', none: 'var(--none)' };
     const SEV_INK = { bad: 'var(--sev-crit-ink)', warn: 'var(--sev-warn-ink)', ok: 'var(--sev-ok-ink)', none: 'var(--sev-none-ink)' };   // numbers use the ink, edges the edge colour
     // Security problems first; monitoring gaps (tools not reporting, checks that couldn't be made, kinds of tool not
-    // connected) in their own group, so a gap never reads as a finding (MSP review, 17 Nov 2026).
+    // connected) in their own group, so a gap never reads as a finding.
     const isGap = p => p.gap || p.unknown;
     const tile = p => `
       <details class="pt${p.unknown ? ' no-evidence' : ''}" data-hide-id="pt:${esc(p.key)}" data-hide-label="${esc(p.title)}" style="--sev:${SEV[p.sev]};--sev-text:${SEV_INK[p.sev]}">
