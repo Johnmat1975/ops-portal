@@ -140,7 +140,7 @@ function viewOf(ctx, { color } = {}) {
   // The same rule the issue pre-flight blocks on (GR-12): an image needs alt text or the decorative flag.
   const issues = [];
   if (brand.logo && !brand.logo.decorative && !brand.logo.alt.trim()) {
-    issues.push({ code: 'imageAlt', message: 'Your logo has no alt text. Describe it (for example "Contoso IT logo"), or mark it as decorative. Reports can’t be issued until you do.' });
+    issues.push({ code: 'imageAlt', message: 'Your logo has no alt text. Describe it (for example "Acme IT logo"), or mark it as decorative. Reports can’t be issued until you do.' });
   }
   if (!brand.name.trim()) issues.push({ code: 'name', message: 'Add your MSP name: reports label your commentary and findings with it ("Commentary from …").' });
   return {

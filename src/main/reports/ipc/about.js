@@ -14,7 +14,8 @@ const PRODUCT = 'Liongard Ops Portal';   // unified app (0.11.0): Compliance Rep
 const RELEASES = 'https://github.com/Johnmat1975/ops-portal/releases';
 const ENGINE_DIR = path.join(__dirname, '../..');   // unified app: one engine, the Ops Portal's own (src/main)
 
-// Every engine file still matches the hash recorded in VENDORED.json, checked at run time. Computed once: the files can't change while the app runs.
+// Every vendored engine file still matches the hash recorded in VENDORED.json (the same check as
+//at run time). Computed once: the files can't change while the app runs.
 let engineOk;
 function engineIntact() {
   if (engineOk !== undefined) return engineOk;
