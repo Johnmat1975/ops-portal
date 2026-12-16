@@ -23,7 +23,7 @@
   const ST = window.LGCR_STATUS;
 
   // The report sections: the same list, titles, bands and locks as src/main/report/edits.js SECTIONS
-  // Only `body` sections move, and only among themselves.
+  //Only `body` sections move, and only among themselves.
   B.SECTIONS = Object.freeze([
     { id: 'cover', title: 'Cover', band: 'front', locked: true },
     { id: 'basis', title: 'About this report', band: 'front', locked: true },
