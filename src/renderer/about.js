@@ -60,7 +60,7 @@
 
       ${section('abWho', 'Who it’s for', 'One set of data, three audiences.', `<div class="ab-grid">
         ${tile('flag', 'Service desk and NOC engineers', 'A ranked Action plan with owners, effort and ticket text to copy, a monthly maintenance checklist, and the evidence behind every finding.')}
-        ${tile('report', 'Account managers and vCIOs', 'QBR pages, licence reconciliation, renewals and branded compliance reports: the basis for a scoped, billable conversation.')}
+        ${tile('report', 'Account managers and vCIOs', 'A QBR builder, licence reconciliation, renewals and branded compliance reports: the basis for a scoped, billable conversation.')}
         ${tile('shield', 'Your client', 'A clear, honest picture under your brand, with what Liongard proved and what still needs their input.')}</div>`)}
 
       ${section('abHow', 'How it works', 'From connecting to your first client report.', `<ol class="ab-steps">
@@ -68,7 +68,7 @@
           ['Pick a client', 'Choose the client’s Liongard environment from the top bar.'],
           ['Start here', 'Overview, Action plan and Monthly maintenance show what matters first.'],
           ['Work the pages', 'Identity, coverage, email, network, licences and renewals, each with its own fix list.'],
-          ['Report', 'Export a page as a branded PDF, or build a compliance report in Compliance reports.'],
+          ['Report', 'Build a quarterly review in the QBR builder, export a page as a branded PDF, or build a compliance report in Compliance reports.'],
           ['Keep it current', 'Refresh pulls the latest data; Change pulse and the drift report show what moved.']]
           .map(([t, d]) => `<li><b>${e(t)}</b>${e(d)}</li>`).join('')}</ol>`)}
 

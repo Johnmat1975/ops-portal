@@ -7,7 +7,7 @@
 //
 //   <header class="hero" data-shell="bar"></header>      filled as soon as this script runs (before chrome.js wires it)
 //   <header class="hero" data-shell="bar" data-shell-base="../"></header>   from a page one folder down (reports/)
-//   Shell.mount({ current: 'overview', ready: true, env: 'Northwind Demo', base: '', crumbs: [...], actions: '...' })
+//   Shell.mount({ current: 'overview', ready: true, env: 'Example Client', base: '', crumbs: [...], actions: '...' })
 //
 // Shell.mount = bar + nav + footer (+ pageHead into [data-shell="head"] when crumbs/title are given).
 // Behaviour that needs the Ops state (the client list, ⌘K, Present) stays in chrome.js and plugs in through
@@ -38,6 +38,7 @@ const ICONS = {
   layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
   report: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/>',
+  slides: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 12l3-3 2 2 4-4"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
@@ -60,6 +61,8 @@ const GROUPS = [
     { id: 'cyber', client: true, ic: 'radar', t: 'Cyber security', s: 'Exposures now, risky changes and the ATT&CK techniques Liongard sees.', d: 'Where this client is exposed right now, security-relevant changes mapped to MITRE ATT&CK, and which attack techniques Liongard can and can\u2019t see.' },
   ]},
   { g: 'QBR & commercial', items: [
+    // QBR builder: its own page (href). Not marked client: it shows the team's notes; Present there opens the slides.
+    { id: 'qbr', href: 'qbr.html', ic: 'slides', t: 'QBR builder', s: 'Build, present and record a quarterly review from live data.', d: 'Turn this client\u2019s live data into an executive review: findings in plain language, a 90-day plan, decisions and a recap, in your branding.' },
     { id: 'compliance', client: true, ic: 'check', t: 'Compliance at a glance', s: 'Live control status for your team: CE, CIS, PCI, HIPAA, NIS2, DORA.', d: 'Live technical-control status for your team, mapped to Cyber Essentials, CIS, PCI DSS, HIPAA, NIS2 and DORA, with an evidence pack per framework.' },
     // Compliance reports (unified app, 0.11.0): the built-in report builder, its own page (href) rather than a panel view.
     { id: 'reports', href: 'reports/index.html', ic: 'report', t: 'Compliance reports', s: 'Branded framework reports for the client, with history and drift.', d: 'Branded, signed-off framework reports to send the client: Cyber Essentials, CIS Controls, NIST CSF 2.0, ISO 27001, HIPAA, PCI DSS, NIS2, DORA, CMMC Level 1, Essential Eight, GDPR Article 32 and cyber insurance readiness, with report history and drift.' },

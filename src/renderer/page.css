@@ -75,6 +75,13 @@ body.printing #panelBody .kpi .s{white-space:normal}
 #panelBody .kpi .delta{font-size:var(--fs-12);vertical-align:4px}
 
 /* Status once per item: the area and maintenance cards keep their coloured edge; their state label is words, not a second colour. */
+.mt-jump{position:sticky;top:0;z-index:15;display:flex;flex-wrap:wrap;gap:6px;background:var(--surface-page);padding:8px 0;border-bottom:1px solid var(--line-frame)}
+.mt-jump button{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border:1px solid var(--line-frame);border-radius:var(--radius-control);background:var(--surface-card);color:var(--text);font:400 var(--fs-13)/1.2 var(--f-body);cursor:pointer}.mt-jump button:hover{border-color:var(--action)}.mt-jump .sub{margin:0;font-size:var(--fs-12)}
+.mt-dot{width:8px;height:8px;border-radius:50%;flex:none}.mt-sec{scroll-margin-top:64px}
+.mt-clear{border-top:1px solid var(--line-soft)}.mt-clear>summary{cursor:pointer;padding:10px 0;font:700 var(--fs-13)/1.4 var(--f-body);color:var(--sev-ok-ink)}
+.mt-notes>summary{cursor:pointer;padding:6px 0;font:700 var(--fs-13)/1.4 var(--f-body);color:var(--link)}
+#panelBody input[type=number]{min-height:var(--input-h);padding:0 10px;background:var(--surface-sunken);border:1px solid var(--line-input);border-radius:var(--radius-control);color:var(--text);font:400 var(--fs-14)/1 var(--f-body)}
+@media (max-width:640px){.mt-jump{position:static}}
 .ov-card,.mt-sec{border-left-width:3px}
 .ov-card .ov-h .chip,.mt-sec .ov-h>.chip{background:none;box-shadow:none;border:0;padding:0;color:var(--text-muted);font-size:var(--fs-12)}
 .nwcard{border-left-width:3px!important}
@@ -83,6 +90,7 @@ body.printing #panelBody .kpi .s{white-space:normal}
 /* ---------- 4. Tabs: underline style, flush under the band ---------- */
 #panelBody .ptabs{background:var(--surface-page);padding:0;gap:4px;margin:4px 0 14px;border-bottom:1px solid var(--line-frame)}
 #panelBody .ptab{font:700 var(--fs-14)/1.2 var(--f-body);padding:10px 12px 9px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;top:1px;color:var(--text-muted)}
+#panelBody .psec-sub{margin:26px 0 8px}
 #panelBody .ptab:hover{background:none;color:var(--text)}
 #panelBody .ptab[aria-selected="true"]{background:none;box-shadow:none;color:var(--text);border-bottom-color:var(--action)}
 

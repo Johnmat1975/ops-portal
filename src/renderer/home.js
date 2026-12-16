@@ -73,12 +73,12 @@ function setMode(mode, s) {
 
 async function refreshSource() {
   const s = await paintHeader();
-  // With no key the top bar says Ops Portal / Not connected, never the last client (MSP review, 12 Dec 2026).
+  // With no key the top bar says Ops Portal / Not connected, never the last client.
   $('portalTitle').textContent = s.hasKey && s.env ? s.env.Name : 'Ops Portal';
   $('portalTitle').title = s.hasKey && s.env ? `${s.env.Name} · Environment ID ${s.env.ID}` : '';
   $('helloName').textContent = s.ready ? s.env.Name : '';
   // The "This client" band from the saved client straight away, so a slow or offline Liongard never leaves it saying
-  // "none picked yet" under a top bar that names the client (MSP review, 12 Dec 2026).
+  // "none picked yet" under a top bar that names the client.
   $('bandClient').textContent = s.hasKey && s.env ? s.env.Name : 'none picked yet';
   setMode(!s.hasKey ? 'first' : !s.env ? 'pick' : 'ready', s);
   $('clearKey').hidden = !s.hasKey;

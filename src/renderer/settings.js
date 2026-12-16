@@ -67,6 +67,10 @@ function render() {
     ${row('About this app', '', 'What the Ops Portal and Compliance reports do, the frameworks covered, and what happens to your data.', '<a class="btn ghost sm" href="about.html">About</a>')}
   </section>
 
+  <section class="card st-card" id="qbr"><h3>QBR builder</h3><p class="sub">What every client’s review starts from. Your name, logo and main colour come from Report branding above. Reviews themselves are kept encrypted on this computer, client by client, and are deleted with that client’s report data or when you remove the key.</p>
+    ${[['look', 'Slide style', 'Accent colour, font, cover and footer'], ['svc', 'Services and prices', 'The list you recommend from'], ['rul', 'Planning rules', 'When equipment is due, and what it costs'], ['tpl', 'Templates', 'Sections, order and titles']].map(([k, t, d]) => row(t, '', esc(d), `<a class="btn ghost sm${S.ready ? '' : ' locked'}" href="${S.ready ? `qbr.html?setup=${k}` : 'index.html'}">Edit</a>`)).join('')}
+  </section>
+
   <section class="card st-card" id="def"><h3>Defaults for new clients</h3><p class="sub">Used for a client until you change it on that client’s page. Changing a default doesn’t touch clients you’ve already set.</p>
     ${row('Coverage policy', 'What every device must have. A client is only asked for the kinds of tool it runs', `<table class="st-tbl"><thead><tr><th></th>${ST_CATS.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${['workstation', 'server'].map(k => `<tr><td>${k === 'server' ? 'Servers' : 'Workstations'}</td>${ST_CATS.map(([c, l]) => `<td><input type="checkbox" data-pol="${k}" value="${c}" ${(pol[k] || []).includes(c) ? 'checked' : ''} aria-label="${k === 'server' ? 'Servers' : 'Workstations'} need ${l}"></td>`).join('')}</tr>`).join('')}</tbody></table>`)}
     ${row('Compliance target', 'Score out of 10', `<input type="number" id="defTarget" min="1" max="10" step="0.5" value="${esc(D.target || 8)}" style="width:90px" aria-label="Compliance target">`)}
@@ -121,7 +125,7 @@ async function paintReportData() {
   const n = (v, one, many = `${one}s`) => `${v} ${v === 1 ? one : many}`;
   el.textContent = `${n(cl.length, 'client')} · ${n(sum('reports'), 'report')} (${n(sum('versions'), 'issued version')}) · ${n(sum('snapshots'), 'evidence pull')}. Issued reports kept ${n(+info.retentionMonths || 24, 'month')}; drafts never issued removed after ${n(+info.neverIssuedDays || 30, 'day')}.`;
 }
-// Settings › Clients: each cached client's last-known Act now / Review areas (practitioner New 1), worst first.
+// Settings › Clients: each cached client's last-known Act now / Review areas, worst first.
 let stStatesRun = 0;
 async function paintStates() {
   const ids = (INFO.cache && INFO.cache.envIds) || [], run = ++stStatesRun;

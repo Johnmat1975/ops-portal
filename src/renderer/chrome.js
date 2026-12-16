@@ -60,9 +60,11 @@ function calmBadge(id, b, hot) {
   return hot && hot.has(id) ? b : { ...b, tone: 'review' };
 }
 // Side-menu dots: only for pages behind an Overview area that is "Act now". Nothing for Review.
-function navDots(areas) {
+// The Overview's areas name what needs action; `tones` adds every page whose own verdict is Act now (shared with its status band).
+function navDots(areas, tones) {
   const out = {};
   for (const a of areas || []) if (a && a.state === 'act' && a.page) (out[a.page] = out[a.page] || []).push(a.t);
+  for (const [id, t] of Object.entries(tones || {})) if (t === 'act' && !out[id]) out[id] = ['see the page'];
   return out;
 }
 
@@ -119,7 +121,7 @@ function stateHint(st, now) {
 // Worst first: most Act now areas, then most Review, then the oldest data (Settings › Clients).
 const worstFirst = (a, b) => (b.act - a.act) || (b.review - a.review) || (b.unknown - a.unknown) || String(a.pulledOn || '').localeCompare(String(b.pulledOn || ''));
 
-// Initials for the client avatar: "Northwind Demo" -> "ND".
+// Initials for the client avatar: "Example Client" -> "EC".
 const chInitials = name => (String(name || '').match(/[A-Za-z0-9]+/g) || ['?']).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -172,7 +174,7 @@ function chromeSettings(s) {
   if (s.ready && page !== 'home' && page !== 'overview' && window.portal && window.portal.cachedPanel) {
     window.portal.cachedPanel('overview').then(m => { if (m && CH.s === s) chromeModel('overview', m, { ribbonOnly: true }); }).catch(() => {});
   }
-  if (typeof decorateNav === 'function') decorateNav();
+  if (typeof decorateNav === 'function') { decorateNav(); loadTones(); }
 }
 function paintMeta() {
   const s = CH.s, el = $('swMeta'); if (!el || !s) return;
@@ -200,7 +202,13 @@ function chromeModel(id, m, opts = {}) {
   if (key && m.pulledOn) { chSess.set(`lg-age:${key}`, m.pulledOn); paintMeta(); }
   if (id === 'overview') { paintRibbon(m); if (key) chSess.set(`lg-areas:${key}`, (m.areas || []).map(a => ({ page: a.page, state: a.state, t: a.t }))); }
   if (id === 'overview' && document.body.dataset.page === 'overview' && !opts.badgeOnly) paintDeltas(m, key);
-  decorateNav();
+  decorateNav(); loadTones();
+}
+// After a page has drawn (and after a refresh): every page's verdict, so the menu agrees with the pages it opens.
+let tonesRun = 0;
+function loadTones() {
+  const s = CH.s, run = ++tonesRun; if (!s || !s.ready || !window.portal || !window.portal.pageTones) return;
+  setTimeout(() => { if (run !== tonesRun) return; window.portal.pageTones().then(v => { if (run !== tonesRun || CH.s !== s) return; CH.tones = { key: chKey(s), v: v || {} }; decorateNav(); }).catch(() => {}); }, 400);
 }
 function chromeForget(id) {
   const key = chKey(CH.s); if (!key) return;
@@ -230,7 +238,7 @@ function paintDeltas(m, key) {
 function decorateNav() {
   const nav = document.getElementById('sideNav'); if (!nav || !CH.s) return;
   const store = chSess.get(`lg-badges:${chKey(CH.s)}`, {});
-  const dots = navDots(chSess.get(`lg-areas:${chKey(CH.s)}`, []));
+  const dots = navDots(chSess.get(`lg-areas:${chKey(CH.s)}`, []), CH.tones && CH.tones.key === chKey(CH.s) ? CH.tones.v : null);
   nav.querySelectorAll('a[data-id]').forEach(a => {
     a.querySelectorAll('.nv-dot,.nv-cnt,.nv-sr').forEach(n => n.remove());
     const b = store[a.dataset.id];

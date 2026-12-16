@@ -40,7 +40,7 @@ const SEV_VAR = { ok: 'var(--ok-ink)', warn: 'var(--warn-ink)', bad: 'var(--crit
 // button is the tile's sibling, never a button inside a button.
 const KPI_SEV = { bad: ['sev-bad', 'needs action'], warn: ['sev-warn', 'to review'], ok: ['sev-ok', 'fine'], none: ['sev-none', 'not covered'] };
 // sev 'none' = not covered (no tool of that kind): neutral slate with a dashed frame, never amber.
-// print: false keeps a tile on screen but out of client reports (counts the reader doesn't act on, MSP review).
+// print: false keeps a tile on screen but out of client reports.
 const kpiStrip = list => list.map(x => { const sv = x.v === '—' ? null : KPI_SEV[x.sev];
   return `<div class="kpi-c${x.print === false ? ' no-print' : ''}" data-hide-id="kpi:${esc(x.k)}" data-hide-label="${esc(x.k)}"><div class="kpi${sv ? ` ${sv[0]}` : ''}${x.v === '—' ? ' no-evidence' : ''}${x.sev === 'none' && x.v !== '—' ? ' dashed' : ''}" data-k="${esc(x.k)}" data-s="${esc(x.s)}" style="--sev:${SEV_VAR[x.sev] || SEV_VAR.info}"><span class="k">${esc(x.k)}</span><span class="v">${esc(x.v)}</span><span class="s" title="${esc(x.s)}">${esc(x.s)}</span>${sv ? `<span class="sr-only">, ${sv[1]}</span>` : ''}</div></div>`; }).join('');
 
@@ -552,7 +552,10 @@ document.addEventListener('click', async e => {
 const OPEN_TAB = {};   // this page's open tab, for this visit only
 const STAYS_ON_TOP = n => n.nodeType === 1 && (n.matches('[data-band], .flag, .review-only, .keep-top'));
 function sectionize(root, pageId) {
-  const heads = [...root.children].filter(el => el.tagName === 'H3');
+  const all = [...root.children].filter(el => el.tagName === 'H3');
+  // <h3 data-tab="Posture"> names its tab; <h3 data-with> joins the tab before it and keeps its heading there. Links to a
+  // joined section ("tab:over-time") still work: they open its tab and scroll to it.
+  const heads = all.filter((h, i) => !i || !h.hasAttribute('data-with'));
   if (heads.length < 2) return;
   // Anything else above the first heading (a cross-reference line, a month label) opens the first tab.
   const lead = [];
@@ -575,11 +578,14 @@ function sectionize(root, pageId) {
     return sec;
   });
   if (lead.length) secs[0].querySelector('.psec-body').prepend(...lead);
+  const joined = new Map();   // slug → [section id, heading]
+  for (const h of all) if (!heads.includes(h)) { const sec = h.closest('.psec'); if (sec) { h.classList.add('psec-sub'); h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '2'); joined.set(slug(h.textContent), [sec.dataset.id, h]); } }
   const bar = document.createElement('div'); bar.className = 'ptabs no-print'; bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Sections of this page');
-  bar.innerHTML = secs.map(s => `<button type="button" role="tab" class="ptab" id="${s.id}-tab" aria-controls="${s.id}" data-to="${s.id}">${esc(s.querySelector('.psec-h').textContent.trim())}</button>`).join('');
+  bar.innerHTML = secs.map(s => `<button type="button" role="tab" class="ptab" id="${s.id}-tab" aria-controls="${s.id}" data-to="${s.id}">${esc(s.querySelector('.psec-h').dataset.tab || s.querySelector('.psec-h').textContent.trim())}</button>`).join('');
   secs[0].before(bar);
   const tabs = [...bar.children];
   const show = (id, focus) => {
+    const sub = joined.get(id); if (sub) { show(sub[0], focus); sub[1].scrollIntoView({ behavior: SMOOTH(), block: 'start' }); return; }
     const i = Math.max(0, secs.findIndex(s => s.dataset.id === id));
     secs.forEach((s, j) => s.classList.toggle('off', j !== i));
     tabs.forEach((t, j) => { t.setAttribute('aria-selected', String(j === i)); t.tabIndex = j === i ? 0 : -1; });

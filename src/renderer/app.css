@@ -618,10 +618,10 @@ main:focus{outline:none}
 /* below 640px the "On this page" bar scrolls with the page, so it never covers the focused element. */
 @media (max-width:640px){.ptabs{position:static}}
 
-/* Overview cards name who or what each problem affects (MSP review, 17 Nov 2026). */
+/* Overview cards name who or what each problem affects. */
 .ov-who{margin:2px 0 0;font-size:var(--fs-sm);color:var(--text-muted);line-height:1.35;display:block}
 
-/* Hide a tile or area for one client (MSP review). */
+/* Hide a tile or area for one client. */
 [data-hide-id],[data-hide-id]>summary{position:relative}
 [data-hide-id]>summary:hover>.hide-x,[data-hide-id]>summary:focus-within>.hide-x{opacity:1}
 .hide-x{position:absolute;top:4px;right:4px;z-index:2;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--text-muted);font:600 var(--fs-14)/20px var(--f-body);cursor:pointer;opacity:0;transition:opacity .12s}
@@ -634,7 +634,7 @@ main:focus{outline:none}
 .kpi-c>.kpi{grid-row:1/-1}
 .hidden-bar{margin-top:14px}
 
-/* Monthly maintenance (MSP review, 17 Nov 2026) */
+/* Monthly maintenance */
 .mt-month{margin:0 0 8px;color:var(--text-muted)}
 .mt-grid{display:flex;flex-direction:column;gap:14px;margin-top:14px}
 .mt-sec{border-left:4px solid var(--ov,var(--line))}
