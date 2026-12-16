@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.12.0
+
+A QBR builder: turn a client's live data into a quarterly review you can present, share and follow up.
+
+### New: QBR builder (QBR & commercial)
+
+- **A drafted review, ready to edit.** Summary, goals, what you did for the client, scorecard with trend, what's running well and what isn't, risks, patching, insurer questions, a three-year equipment outlook, a 90-day plan, decisions and questions to ask. Opening it makes no Liongard calls.
+- **The detail behind each number.** Your technology at a glance, every service Liongard can see by the job it does, and every licence with how many are paid for, used and spare.
+- **Edit any slide.** Point at a slide to enlarge it, or open it to change it and add your own context. Add your own sections: text, bullets, tables, big numbers, two columns, pictures and headers.
+- **Your look and templates.** Accent colour, font, cover, services and prices, planning rules and templates are set once for every client. Six ready-made templates, including a short review, one for small clients and one with the detail in an **appendix**.
+- **Talking points** on every slide, with space for your own notes. They're for your team only.
+- **Present, PDF or PowerPoint.** The PowerPoint file has real text and tables you can edit. Choose a copy for the client (slides only) or one to present from, with talking points in the speaker notes.
+- **After the meeting:** record each decision and who made it, send a recap that's ready to email, and update the Action plan. The next review shows what changed.
+
+### How it stays honest
+
+- A serious finding can't be left out, reworded or closed without a reason. A figure Liongard can't confirm isn't shown as good news.
+- Work with no price can't be approved: the client can ask for a quote. No price is ever invented.
+- Possible threats and outside email forwarding need an outcome, and the client told, before you can present. If newer data changes them, you're asked again.
+- Private notes have their own box and never reach the recap, the slides or a file for the client.
+- Reviews are encrypted on your computer with your report data. They're leads for a person to check, not a certification or advice on an insurance policy.
+
+### Also improved
+
+- **Expiry dates count from today**, not from the last refresh. Anything that lapses after a refresh shows as expired, and stays on the Action plan until it's renewed.
+- **A page that couldn't be read is never counted as a fix**, and threats already resolved no longer count as active.
+- **Network admins without MFA** are on the Action plan. An operating system losing support is now an upgrade action of its own.
+- **Better ticket steps** for spoofing, firewalls and unmanaged devices.
+- **Menu dots** show every page whose own verdict is "Act now".
+- **Easier pages:** Home descriptions are no longer cut off, Compliance at a glance has five tabs instead of nine, and Monthly maintenance has an area list and folds checks that are clear.
+
+### Not included yet
+
+- A list of reviews due across all clients, and ticket or satisfaction figures (you can type these in).
+- The QBR builder is new: check the wording and figures against what you know about a client before you present.
+
 ## 0.11.0
 
 Compliance Reports is now part of the Ops Portal, and the whole app has a calmer, simpler design. One app, one key, one client picker, one client profile, one brand.

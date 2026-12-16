@@ -1,6 +1,6 @@
 # Liongard Ops Portal
 
-A desktop app for MSPs that turns your Liongard data into one place to run each client: what to fix first, security and coverage gaps, compliance evidence, licence true-ups, renewals and inspector health. Since 0.11.0 it also builds **branded compliance reports** for a client, from the same data. It reads the Liongard API directly with your own access token.
+A desktop app for MSPs that turns your Liongard data into one place to run each client: what to fix first, security and coverage gaps, compliance evidence, licence true-ups, renewals and inspector health. It also builds **quarterly business reviews** and **branded compliance reports** for a client, from the same data. It reads the Liongard API directly with your own access token.
 
 - **Read-only.** The app only reads from Liongard. It never changes anything there.
 - **Your data stays with you.** Client data is kept on your computer, encrypted keys and all, and is only ever sent to your own Liongard instance.
@@ -35,13 +35,13 @@ The home page and the side menu have two sections: **All clients** and **This cl
 | **All clients** | **Today** (what needs you first across every client) · **Changes you didn't make** (risky changes in the last 30 days, with the MITRE ATT&CK technique) · **Doesn't add up** (places where a client's systems disagree) · **Our standard** (your own baseline, scored for every client) · **Risk Queue** · **Client 360** · **Lifecycle forecast** (12 months of renewals, with warranty extensions). Built from data already on your computer; **Fetch all clients** refreshes every client in one click. |
 | **Today** | **Overview** (every area for the client, worst first) · **Monthly maintenance** (this month's checks on one page) · **Action plan** (fixes ranked by risk, with owner, effort and ticket text) · **Change pulse** (real configuration changes, routine churn filtered out) · **Inspector health** (failing, stale or unscheduled inspectors) |
 | **Security** | **Identity & access** (admins, MFA gaps, leavers, stale accounts, user access review) · **Stack coverage** (RMM, AV/EDR and backup on every device) · **Email & domains** (SPF, DKIM, DMARC, certificates) · **Cyber security** (exposures and MITRE ATT&CK v20.0 coverage) |
-| **QBR & commercial** | **Compliance at a glance** (live technical-control evidence for Cyber Essentials, CIS, PCI DSS, HIPAA, NIS2, DORA, NIST CSF, ISO 27001, Essential Eight, POPIA and cyber insurance) · **Compliance reports** (branded framework pre-assessments for a client: drafts, issued versions, drift between reports, an evidence annex with SHA-256 fingerprints, in 9 languages) · **Licence reconciliation** (every product the client's inspectors report, found automatically with seats in use and purchased where Liongard has it; licences per person with costs; a true-up for client sign-off) · **Lifecycle & renewals** · **AI usage** |
+| **QBR & commercial** | **QBR builder** (a drafted quarterly review in your branding: edit any slide, present it, save it as PDF or editable PowerPoint, record decisions and send a recap) · **Compliance at a glance** (live technical-control evidence for Cyber Essentials, CIS, PCI DSS, HIPAA, NIS2, DORA, NIST CSF, ISO 27001, Essential Eight, POPIA and cyber insurance) · **Compliance reports** (branded framework pre-assessments for a client: drafts, issued versions, drift between reports, an evidence annex with SHA-256 fingerprints, in 9 languages) · **Licence reconciliation** (every product the client's inspectors report, found automatically with seats in use and purchased where Liongard has it; licences per person with costs; a true-up for client sign-off) · **Lifecycle & renewals** · **AI usage** |
 | **Estate & tools** | **Network & firmware** · **Customer stack** · **Lookup** (everything about a person, device or domain) · **Wallboard** (for the service-desk screen) |
 
 Also:
 
 - **Present mode** shows a client-safe view for QBRs: internal pages and controls are hidden.
-- **Exports:** PDF executive summaries and full reports with your own logo, HTML snapshots, CSV for every table and calendar files for renewals.
+- **Exports:** editable PowerPoint for QBRs, PDF executive summaries and full reports with your own logo, HTML snapshots, CSV for every table and calendar files for renewals.
 - **Report branding:** one brand (name, logo, colour, disclaimer, prepared by) for every PDF and compliance report.
 - **Settings:** your MSP's details, currency, seat prices, default coverage policy and data retention. **About** (app menu or Settings) explains what the app does and copies support details.
 
