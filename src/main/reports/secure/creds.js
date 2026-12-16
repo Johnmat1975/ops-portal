@@ -45,7 +45,7 @@ function createCreds({ safeStorage, store, platform = process.platform }) {
 }
 
 // ctx.api: a fresh Liongard client for the saved instance and key (its request memo lives for one job).
-// LGCR_SYNTH=1 (development only) swaps in the synthetic "Northwind Demo" client from,
+// LGCR_SYNTH=1 (development only) swaps in the synthetic "Example Client" client from,
 // required lazily so it is never loaded, or packaged, in an installed copy (build.files is src/** only).
 const SYNTH_PATH = path.join(__dirname, '../../../../test/reports/helpers/synth-api.js');
 
