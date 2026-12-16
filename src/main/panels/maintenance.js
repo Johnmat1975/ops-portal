@@ -1,5 +1,5 @@
 // Monthly maintenance: the checks an MSP runs for a client every month, on one page, in the order of a maintenance visit
-// (MSP review, 17 Nov 2026: "a new tab for monthly maintenance that contains the items we need"). Every number comes
+//Every number comes
 // from the page that owns it (Identity, Cyber security, Stack coverage, Licences, Lifecycle, Inspector health), computed
 // from the same data and rules, so nothing new is pulled from Liongard and nothing here can disagree with those pages.
 // Each check says what the problem is, who or what it affects and what to do; monitoring gaps are kept apart from
@@ -27,7 +27,7 @@ const SEC = [
 
 function compute(input) {
   const P = input.pulledOn;
-  const extra = { pulledOn: P, stack: input.stack, msp: input.msp, coveragePolicy: input.coveragePolicy, policy: input.coveragePolicy, thresholds: input.thresholds };
+  const extra = { pulledOn: P, asOf: input.asOf, stack: input.stack, msp: input.msp, coveragePolicy: input.coveragePolicy, policy: input.coveragePolicy, thresholds: input.thresholds };
   const ok = r => r && !r.error;
   const safe = (fn, raw) => { try { return ok(raw) ? fn({ ...raw, ...extra }) : null; } catch { return null; } };
   const id = safe(identity.compute, input.id), cov = safe(coverage.compute, input.cov), ih = safe(inspectors.compute, input.insp);
@@ -112,8 +112,10 @@ function compute(input) {
     const spare = (lic.subs || []).filter(x => x.buy != null && typeof x.use === 'number' && x.buy > x.use && x.sev !== 'none');
     const spareN = spare.reduce((n, x) => n + (x.buy - x.use), 0);
     s.checks.push(check('spare', 'Spare paid seats', spareN, 'warn', spare.length ? spare.map(x => `${x.buy - x.use} ${x.product}`).join(', ') : 'No spare paid seats', spare.map(x => ({ t: x.product, d: `${x.use} of ${x.buy} used · ${x.buy - x.use} spare` })), 'licences', 'Cut the spare seats at renewal, or assign them.'));
-    const idle = (lic.dormant || []).filter(r => r.verdict === 'bad' && !r.orphan);
-    s.checks.push(check('idle', `Licensed people inactive ${(lic.thresholds || {}).DORMANT_DAYS || 90}+ days`, idle.length, 'warn', idle.length ? names(idle.map(r => r.name)) : 'Every licensed person is active', idle.map(r => ({ t: r.name, d: (r.licences || []).join(', ') })), 'licences', 'Reclaim or reassign these licences.'));
+    // The same people as the Licences page flags: someone active in Microsoft 365 can still hold a seat they've never used, so
+    // this counts unused seats, not inactive people.
+    const idle = (lic.dormant || []).filter(r => r.verdict === 'bad');
+    s.checks.push(check('idle', 'People holding a seat they don’t use', idle.length, 'warn', idle.length ? names(idle.map(r => r.name)) : 'Every seat is in use', idle.map(r => ({ t: r.name, d: r.reason || (r.licences || []).join(', ') })), 'licences', 'Reclaim or reassign these seats, or get them used.'));
     const acts = lic.actions || [];
     s.checks.push(check('licacts', 'Licence changes to make', acts.length, acts.some(a => a.sev === 'bad') ? 'bad' : 'warn', acts.length ? acts.slice(0, 3).map(a => a.a).join(' ') : 'Nothing to change', acts.map(a => ({ t: a.a, d: a.b || '' })), 'licences'));
   } else cantRead('licences', 'licence data');

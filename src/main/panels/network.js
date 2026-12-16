@@ -30,7 +30,8 @@ const fmt = d => d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'sho
 
 function compute(input) {
   const now = input.pulledOn ? new Date(input.pulledOn) : new Date();
-  const days = d => d ? Math.floor((d - now) / 864e5) : null;
+  const today = input.asOf ? new Date(input.asOf) : now;   // expiry dates count from today, so nothing lapses unseen while cached data ages; "last seen" ages still count from the pull
+  const days = d => d ? Math.floor((d - today) / 864e5) : null;
   const cards = [], admins = [];
   const meraki = input.fw.find(f => f.inspector === 'Cisco Meraki');
 

@@ -36,7 +36,7 @@ async function collect(api, env, have = {}) {
 function compute(input) {
   const base = withSeats(rules.compute(input), input);
   const m = withPeople(base, input, null);
-  const cv = input.cov && !input.cov.error ? (() => { try { return coverage.compute({ ...input.cov, pulledOn: input.pulledOn, stack: input.stack, policy: input.coveragePolicy, thresholds: input.thresholds }); } catch { return null; } })() : null;
+  const cv = input.cov && !input.cov.error ? (() => { try { return coverage.compute({ ...input.cov, pulledOn: input.pulledOn, asOf: input.asOf, stack: input.stack, policy: input.coveragePolicy, thresholds: input.thresholds }); } catch { return null; } })() : null;
   if (!cv) return m;
   const mp = withPeople(base, input, cv);
   const names = list => (list || []).map(x => x.name || x).filter(Boolean);

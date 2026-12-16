@@ -37,7 +37,8 @@ const mxVendor = host => { const h = lc(host); const m = MX_VENDORS.find(([re]) 
 
 function compute(input) {
   const now = input.pulledOn ? new Date(input.pulledOn) : new Date();
-  const daysTo = iso => iso ? Math.floor((new Date(iso) - now) / DAY) : null;
+  const today = input.asOf ? new Date(input.asOf) : now;   // expiry dates count from today, so nothing lapses unseen while cached data ages; "last seen" ages still count from the pull
+  const daysTo = iso => iso ? Math.floor((new Date(iso) - today) / DAY) : null;
   // A domain or certificate whose dataprint couldn't be read is listed as unread, never scored: an empty read would
   // otherwise show the domain as spoofable with no SPF or DMARC. Caches from before 0.5 held {} for a failed read.
   const unreadRec = d => d._error || !Object.keys(d).some(k => !k.startsWith('_'));

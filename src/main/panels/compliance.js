@@ -141,7 +141,7 @@ async function collect(api, env, have = {}) {
 function compute(input) {
   const P = input.pulledOn;
   // The other pages' rules, fed the same shared data and settings they use, so every page agrees.
-  const extra = { pulledOn: P, stack: input.stack, policy: input.coveragePolicy, msp: input.msp, thresholds: input.thresholds };
+  const extra = { pulledOn: P, asOf: input.asOf, stack: input.stack, policy: input.coveragePolicy, msp: input.msp, thresholds: input.thresholds };
   const safe = (fn, raw) => { try { return raw && !raw.error ? fn({ ...raw, ...extra }) : null; } catch { return null; } };
   const cov = safe(coverage.compute, input.cov), id = safe(identity.compute, input.id), em = safe(email.compute, input.mail),
     net = safe(network.compute, input.net), ih = safe(inspectors.compute, input.insp), lic = safe(licences.compute, input.lic && !input.lic.error ? { ...input.lic, inspectedOn: input.lic.inspectedOn } : null);

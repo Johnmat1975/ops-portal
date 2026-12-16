@@ -19,11 +19,32 @@ async function collect(api, env, have = {}) {
   return out;
 }
 
+// What to do about each kind of network finding, so a lapsed warranty never reads as a security setting.
+const NET_DATED = /warranty|support|ended|expired/i, NET_QUICK = /anti-?virus|intrusion|\bips\b|content|filter|geo|botnet|spyware|capture|security|service|availability/i;
+const NET_STEPS = [
+  [/warranty/i, 'Renew the warranty, or plan the replacement.'],
+  [/subscription|licen[cs]e|suite|support/i, 'Renew the subscription or licence. Its protections may stop updating until you do.'],
+  [/health/i, 'Open the device’s own event log and health page. For disk or hardware errors, raise a case with the vendor; don’t just clear the alert.'],
+  [/availability/i, 'Confirm whether this site should have a failover pair. If not, record it as expected.'],
+  [/firmware/i, 'Update the firmware in a maintenance window.'],
+  [/anti-?virus|intrusion|\bips\b|content|filter|geo|botnet|spyware|capture|gateway/i, 'Turn the security service back on, after checking its licence is active.'],
+];
+function netSteps(bad) {
+  const out = []; for (const r of bad) { const hit = NET_STEPS.find(([re]) => re.test(r[0])); out.push(hit ? hit[1] : `Review ${r[0]}: ${r[1]}.`); }
+  return [...new Set(out)];
+}
+// The pages each action is found by. If one wasn't read, the action being absent says nothing.
+const TILE_OF = { threats: 1, privmfa: 1, fwd: 1, dark: 1, mfa: 1, edr: 1, patch: 1, encrypt: 1, alerts: 1 };
+const SOURCES = k => k in TILE_OF ? ['Cyber security', ...({ privmfa: ['Identity & access'], mfa: ['Identity & access'], edr: ['Stack coverage'] }[k] || [])]
+  : /^alerts-/.test(k) ? ['Cyber security'] : /^(leavers|mspmfa|stale|bypass|licholders|leaverdevices)$/.test(k) ? ['Identity & access']
+  : /^(unmanaged|eos-srv|eos-ws|eos-soon|hostfw|avoff|nobackup)$/.test(k) ? ['Stack coverage'] : /^(spoof-|reglock)/.test(k) ? ['Email & domain security']
+  : /^net-|^netmfa$/.test(k) ? ['Network & firmware'] : /^(expired|renewsoon)$/.test(k) ? ['Lifecycle & renewals'] : /^lic-/.test(k) ? ['Licence reconciliation'] : /^(failing|stale-insp|unscheduled)$/.test(k) ? ['Inspector health'] : [];
+const canTell = (key, missing, blindTiles) => SOURCES(key).length > 0 && !SOURCES(key).some(p => (missing || []).includes(p)) && !(key in TILE_OF && (blindTiles || []).includes(key));
 const RISK = { critical: 100, high: 70, medium: 40, low: 15 };
 // Liongard alerts: open = not closed, resolved, completed or silenced (the Wallboard's rule); security = Cyber security's rule.
 const alertOpen = a => !/clos|resolv|complete|silenc/i.test(a.status || '');
 const alertSec = a => cyber.SEC.test(`${a.name} ${a.inspector}`);
-// Alert names in a title (MSP review): what the alert is, kept short.
+// Alert names in a title: what the alert is, kept short.
 const clip = t => { t = String(t || '').trim(); return t.length > 70 ? `${t.slice(0, 67)}…` : t; };
 const priKey = a => String(a.priority || '').trim().toLowerCase();
 const OWNER = { desk: 'Service desk', sec: 'Security', am: 'Account manager', net: 'Network' };
@@ -31,7 +52,7 @@ const EFFORT = { quick: 'Quick fix', medium: 'Some work', project: 'Project' };
 
 function compute(input) {
   const P = input.pulledOn;
-  const extra = { pulledOn: P, stack: input.stack, msp: input.msp, coveragePolicy: input.coveragePolicy, policy: input.coveragePolicy, thresholds: input.thresholds };
+  const extra = { pulledOn: P, asOf: input.asOf, stack: input.stack, msp: input.msp, coveragePolicy: input.coveragePolicy, policy: input.coveragePolicy, thresholds: input.thresholds };
   const ok = r => r && !r.error;
   const safe = (fn, raw) => { try { return ok(raw) ? fn({ ...raw, ...extra }) : null; } catch { return null; } };
   const id = safe(identity.compute, input.id), cov = safe(coverage.compute, input.cov), em = safe(email.compute, input.mail);
@@ -56,7 +77,7 @@ function compute(input) {
     if ((p = P('privmfa'))) add({ key: 'privmfa', cat: 'Identity', risk: 'critical', title: `Turn on MFA for ${p.count} admin account${p.count === 1 ? '' : 's'}`, why: 'Admin accounts without MFA are the easiest way into every system they manage.', count: p.count, affected: p.items.filter(i => i.identityId).map(sysRef), fix: ['Enforce MFA for these accounts in every system listed (Conditional Access in Microsoft 365, Duo, the tool’s own settings).', 'Remove admin rights the account no longer needs.'], owner: OWNER.desk, effort: 'quick', page: 'identity', check: 'privMfa' });
     if ((p = P('fwd'))) add({ key: 'fwd', cat: 'Email', risk: 'critical', title: `Review ${p.count} external mail forwarding rule${p.count === 1 ? '' : 's'}`, why: 'Mail forwarded outside the organisation is a classic sign of a compromised mailbox.', count: p.count, affected: p.items.map(sysRef), fix: ['Check each rule with the mailbox owner.', 'Remove rules nobody can explain and reset that mailbox’s password.', 'Block automatic external forwarding in the Microsoft 365 outbound spam policy.'], owner: OWNER.sec, effort: 'quick', page: 'identity', check: 'mfa' });
     if ((p = P('dark'))) add({ key: 'dark', cat: 'Identity', risk: 'high', title: 'Reset passwords for credentials exposed on the dark web', why: 'Exposed passwords are used for credential stuffing.', count: p.count, affected: p.items.map(sysRef), fix: ['Reset the passwords of the people named in the dark web report.', 'Make sure MFA is on for them.'], owner: OWNER.sec, effort: 'quick', page: 'identity', check: 'mfa' });
-    if ((p = P('mfa'))) add({ key: 'mfa', cat: 'Identity', risk: 'high', title: `Turn on MFA for ${p.count} user${p.count === 1 ? '' : 's'}`, why: 'Accounts without MFA in every system can be taken over with just a password.', count: p.count, affected: p.items.filter(i => i.identityId).map(sysRef), fix: ['Enrol these users in MFA in every system they use.', 'Consider requiring MFA for all users with a Conditional Access policy.'], owner: OWNER.desk, effort: 'quick', page: 'identity', check: 'mfa' });
+    if ((p = P('mfa'))) add({ key: 'mfa', cat: 'Identity', risk: 'high', title: `Turn on MFA for ${p.count} user${p.count === 1 ? '' : 's'}`, why: 'These accounts have no MFA, or are missing from an MFA tool you use. Check which on the Identity page: where MFA is missing, a stolen password is enough.', count: p.count, affected: p.items.filter(i => i.identityId).map(sysRef), fix: ['Open each person on the Identity page to see where MFA is missing, then enrol them there.', 'Consider requiring MFA for all users with a Conditional Access policy.'], owner: OWNER.desk, effort: 'quick', page: 'identity', check: 'mfa' });
     if ((p = P('edr'))) add({ key: 'edr', cat: 'Endpoints', risk: 'high', title: `Install EDR on ${p.count} managed device${p.count === 1 ? '' : 's'}`, why: 'Devices without EDR or active antivirus can be compromised without anyone noticing.', count: p.count, affected: p.items.map(sysRef), fix: ['Deploy the client’s EDR to these devices from the RMM.', 'Confirm each one checks in to the EDR console.'], owner: OWNER.sec, effort: 'medium', page: 'coverage', check: 'edrAll' });
     // Security alerts Liongard rates Critical or High are on the "Liongard priority" items below (one alert truth,
     // practitioner #3); this item keeps the rest, and its risk is never lower than the highest priority inside it.
@@ -73,7 +94,7 @@ function compute(input) {
 
   // ---------- Liongard alerts rated Critical or High ----------
   // Every open alert Liongard rates Critical or High, security or not, so the plan's count equals the Wallboard's
-  // Security alerts are counted here, not under "Triage".
+  //Security alerts are counted here, not under "Triage".
   if (ok(input.cy) && Array.isArray(input.cy.alerts)) {
     const open = input.cy.alerts.filter(alertOpen);
     const name = a => String(a.name || '').replace(/^[^|]+\|\s*/, '') || a.name;
@@ -103,10 +124,14 @@ function compute(input) {
   if (cov) {
     const live = cov.rows.filter(r => !r.stale && (r.kind === 'Server' || r.kind === 'Workstation'));
     const um = cov.unmanaged.filter(r => !r.stale);
-    if (um.length) add({ key: 'unmanaged', cat: 'Endpoints', risk: 'high', title: `Bring ${um.length} unmanaged device${um.length === 1 ? '' : 's'} under management`, why: 'Liongard sees these devices, but no RMM or EDR manages them: nobody patches or protects them.', count: um.length, affected: devs(um), fix: ['Enrol each device in the RMM and EDR, or retire it.'], owner: OWNER.desk, effort: 'medium', page: 'coverage', check: 'assets' });
+    // Some of the client's tools don't share their device list with Liongard, so a device may be managed there: check first.
+    const unsure = um.filter(r => (r.unconfirmed || []).includes('rmm')), where = [...new Set(unsure.flatMap(r => (r.notes || []).map(n => (/^No RMM.*Confirm in (.+)$/.exec(n) || [])[1]).filter(Boolean)))];
+    if (um.length) add({ key: 'unmanaged', cat: 'Endpoints', risk: 'high', title: `Bring ${um.length} unmanaged device${um.length === 1 ? '' : 's'} under management`, why: unsure.length ? `No RMM or EDR that reports to Liongard manages these devices. ${unsure.length === um.length ? 'All' : unsure.length} of them may be managed in ${where[0] || 'a tool that doesn’t report its devices'}, so check there first.` : 'Liongard sees these devices, but no RMM or EDR reports managing them, so they may not be patched or protected.', count: um.length, affected: devs(um), fix: [...(unsure.length ? [`First look for these devices in ${where[0] || 'the tools that don’t report devices to Liongard'}: they may already be managed.`] : []), 'Enrol each remaining device in the RMM and EDR, or retire it.'], owner: OWNER.desk, effort: 'medium', page: 'coverage', check: 'assets' });
     const eosSrv = live.filter(r => r.eos && r.kind === 'Server'), eosWs = live.filter(r => r.eos && r.kind === 'Workstation');
     if (eosSrv.length) add({ key: 'eos-srv', cat: 'Endpoints', risk: 'high', title: `Upgrade or retire ${eosSrv.length} server${eosSrv.length === 1 ? '' : 's'} on an unsupported OS`, why: 'Unsupported operating systems get no security fixes.', count: eosSrv.length, affected: devs(eosSrv), fix: ['Plan the upgrade or migration; until then, isolate these servers and restrict who can reach them.'], owner: OWNER.am, effort: 'project', page: 'coverage', check: 'os' });
     if (eosWs.length) add({ key: 'eos-ws', cat: 'Endpoints', risk: 'medium', title: `Replace or upgrade ${eosWs.length} workstation${eosWs.length === 1 ? '' : 's'} on an unsupported OS`, why: 'Unsupported operating systems get no security fixes.', count: eosWs.length, affected: devs(eosWs), fix: ['Upgrade to a supported Windows version, or quote replacements.'], owner: OWNER.am, effort: 'project', page: 'coverage', check: 'os' });
+    const soonOs = live.filter(r => !r.eos && r.supDate && r.supDays != null && r.supDays >= 0 && r.supDays <= 90);
+    if (soonOs.length) { const by = soonOs.map(r => r.supDate).sort()[0]; add({ key: 'eos-soon', cat: 'Endpoints', risk: 'low', title: `Plan upgrades for ${soonOs.length} device${soonOs.length === 1 ? '' : 's'} whose operating system loses support from ${new Date(`${by}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`, why: 'After that date they stop getting security fixes.', count: soonOs.length, affected: devs(soonOs), fix: ['Schedule the Windows update or upgrade before the date.'], owner: OWNER.desk, effort: 'medium', page: 'coverage', check: 'os' }); }
     const fw = live.filter(r => r.firewall === 'bad');
     if (fw.length) add({ key: 'hostfw', cat: 'Endpoints', risk: 'medium', title: `Turn the Windows firewall back on for ${fw.length} device${fw.length === 1 ? '' : 's'}`, why: 'A device firewall that’s off on any profile lets attackers move between machines.', count: fw.length, affected: devs(fw), fix: ['Re-enable Windows Firewall on all profiles, ideally through Group Policy or Intune so it stays on.'], owner: OWNER.desk, effort: 'quick', page: 'coverage', check: 'hostFw' });
     const av = live.filter(r => r.protection === 'off');
@@ -122,7 +147,9 @@ function compute(input) {
       const recs = em.fixPack.filter(r => r.domain === d.name);
       add({ key: `spoof-${d.name}`, cat: 'Email', risk: d.sends ? 'critical' : 'medium', title: `Stop ${d.name} being spoofed`, why: d.sends ? 'This domain sends email but doesn’t enforce DMARC, so anyone can send mail that appears to come from it.' : 'This domain doesn’t send email and isn’t locked down, so it can be used for convincing phishing.', count: 1,
         affected: [{ t: d.name, d: `Grade ${d.grade} · ${d.dmarc[2] || ''}`, link: d.sys ? { systemId: d.sys.systemId, systemDetailId: d.sys.systemDetailId } : null }],
-        fix: recs.length ? recs.map(r => `Publish ${r.type} at ${r.host}: ${r.value}`) : (d.fix || []), owner: OWNER.desk, effort: 'quick', page: 'email', check: 'dmarc' });
+        // Publishing p=none only turns reports on: the domain stays spoofable until the policy is enforced, so the ticket says both.
+        fix: [...recs.map(r => `Publish ${r.type} at ${r.host}: ${r.value}`), ...(d.fix || []).filter(f => /DMARC|SPF|DKIM/i.test(f)), ...(d.sends && !(d.fix || []).some(f => /quarantine/.test(f)) ? ['Move DMARC to p=quarantine, then p=reject, once the reports are clean'] : []), ...(d.sends ? ['Close this only when DMARC is at p=quarantine or p=reject. Monitoring on its own (p=none) doesn’t stop spoofing.'] : [])],
+        owner: OWNER.desk, effort: d.sends ? 'medium' : 'quick', page: 'email', check: 'dmarc' });
     }
     const unlocked = em.domains.filter(d => d.locked === 'no');
     if (unlocked.length) add({ key: 'reglock', cat: 'Email', risk: 'low', title: `Turn on registrar lock for ${unlocked.length} domain${unlocked.length === 1 ? '' : 's'}`, why: 'Without a transfer lock a domain can be hijacked.', count: unlocked.length, affected: unlocked.map(d => ({ t: d.name, d: d.registrar || '' })), fix: ['Enable the transfer lock at the registrar.'], owner: OWNER.desk, effort: 'quick', page: 'email', check: 'dmarc' });
@@ -135,15 +162,20 @@ function compute(input) {
     const bad = c.rows.filter(r => r[2] === 'bad' && r[0] !== 'Inspector');
     if (!bad.length) continue;
     const staleSrc = c.rows.some(r => r[0] === 'Inspector' && r[2] === 'bad');
-    add({ key: `net-${c.systemId || c.name}`, cat: 'Network', risk: staleSrc ? 'medium' : 'high', older: staleSrc, title: `Fix ${c.name} (${c.site}): ${bad.map(r => `${r[0]} ${String(r[1]).toLowerCase()}`).slice(0, 2).join(', ')}`, why: 'The perimeter firewall has security services off or other critical findings.', count: bad.length,
-      affected: bad.map(r => ({ t: r[0], d: String(r[1]), link: { systemId: c.systemId, systemDetailId: c.systemDetailId } })), fix: [staleSrc ? 'First confirm it’s still true: this inspector’s data is out of date (fix the inspector, then re-check).' : '', 'Turn the security services back on (check the licence is active).', 'Update the firmware if it’s behind.'].filter(Boolean), owner: OWNER.net, effort: 'quick', page: 'network', check: 'boundary' });
+    add({ key: `net-${c.systemId || c.name}`, cat: 'Network', risk: staleSrc ? 'medium' : 'high', older: staleSrc, title: `Fix ${c.name} (${c.site}): ${bad.map(r => `${r[0]} ${String(r[1]).toLowerCase()}`).slice(0, 2).join(', ')}`, why: 'This network device has critical findings. The steps below follow what was found.', count: bad.length,
+      affected: bad.map(r => ({ t: r[0], d: String(r[1]), link: { systemId: c.systemId, systemDetailId: c.systemDetailId } })), fix: [staleSrc ? 'First confirm it’s still true: this inspector’s data is out of date (fix the inspector, then re-check).' : '', ...netSteps(bad)].filter(Boolean), owner: OWNER.net, effort: bad.every(r => NET_QUICK.test(r[0]) && !NET_DATED.test(`${r[0]} ${r[1]}`)) ? 'quick' : 'medium', page: 'network', check: 'boundary' });
   }
+
+  // The people who manage the firewalls, switches and Wi-Fi: the same accounts as Network & firmware's "Network admins without MFA".
+  const netAdmins = net ? net.admins.filter(a => a.mfa === 'NO' && a.access !== 'None') : [];
+  if (netAdmins.length) add({ key: 'netmfa', cat: 'Identity', risk: 'high', title: `Turn on MFA for ${netAdmins.length} network admin account${netAdmins.length === 1 ? '' : 's'}`, why: 'These accounts can change the firewall, switch or Wi-Fi settings, and the device or its dashboard reports no MFA on them.', count: netAdmins.length, affected: netAdmins.map(a => ({ t: a.name, d: [a.where, a.access, a.notes].filter(Boolean).join(' · ') })),
+    fix: ['Turn on two-factor sign-in for each account in the device or its cloud dashboard.', 'Remove accounts nobody needs, and any that aren’t in the client’s directory.', 'If someone signs in through single sign-on that already asks for MFA, mark this Not applicable and say so.'], owner: OWNER.net, effort: 'quick', page: 'network', check: 'privMfa' });
 
   // ---------- Lifecycle ----------
   if (life) {
-    const exp = life.rows.filter(r => r.days < 0 && r.days >= -365 && !/^OS support/.test(r.type));   // expired in the last year (OS support is covered above)
+    const exp = life.rows.filter(r => r.days < 0 && !/^OS support/.test(r.type));   // still listed however long ago: not renewed is not done (OS support is covered above; Lifecycle drops anything over 2 years old)
     if (exp.length) add({ key: 'expired', cat: 'Renewals', risk: exp.some(r => /certificate|domain/i.test(r.type)) ? 'high' : 'medium', title: `Renew ${exp.length} expired item${exp.length === 1 ? '' : 's'} (certificates, warranties, subscriptions)`, why: 'Expired certificates break services; expired warranties and subscriptions leave gaps in support and protection.', count: exp.length, affected: exp.map(r => ({ t: r.what, d: `${r.asset} · expired ${-r.days} days ago`, link: r.ref || null })), fix: ['Renew or replace each item, or record that it’s no longer needed.'], owner: OWNER.am, effort: 'quick', page: 'lifecycle', check: null });
-    const soon = life.rows.filter(r => r.days >= 0 && r.days <= 30);
+    const soon = life.rows.filter(r => r.days >= 0 && r.days <= 30 && !/^OS support/.test(r.type));   // an OS losing support is an upgrade, not a renewal (below)
     if (soon.length) add({ key: 'renewsoon', cat: 'Renewals', risk: 'low', title: `Renew ${soon.length} item${soon.length === 1 ? '' : 's'} due in the next 30 days`, why: 'Renewing before expiry avoids outages and support gaps.', count: soon.length, affected: soon.map(r => ({ t: r.what, d: `${r.asset} · in ${r.days} days`, link: r.ref || null })), fix: ['Quote and renew before the date.'], owner: OWNER.am, effort: 'quick', page: 'lifecycle', check: null });
   }
 
@@ -180,9 +212,13 @@ function compute(input) {
   const all = actions, open = all.filter(isOpen);
   // Work done (New 3): items marked done that Liongard no longer finds. Confirmed only by data pulled after the mark;
   // marked after this pull, they wait for the next one. Nothing here is inferred for items nobody marked.
+  // "No longer found" only counts when the page that finds it was read this time, and its check could be made.
+  // These three come only from Liongard's metrics: with none returned, "0" means not checked.
+  const noMetrics = !input.stack || !input.stack.metricCount ? ['threats', 'fwd', 'dark'] : [];
+  const blindTiles = cy ? [...new Set([...cy.posture.filter(p => p.unknown).map(p => p.key), ...noMetrics.filter(k => !actions.some(a => a.key === k))])] : Object.keys(TILE_OF);
   const live = new Set(actions.map(a => a.key));
   const fixed = Object.entries(saved).filter(([k, st]) => st && st.status === 'done' && !live.has(k))
-    .map(([key, st]) => ({ key, title: st.title || key, markedAt: st.at, confirmedAt: P && new Date(P) > new Date(st.at) ? P : null }))
+    .map(([key, st]) => ({ key, title: st.title || key, markedAt: st.at, unread: !canTell(key, missing, blindTiles), confirmedAt: canTell(key, missing, blindTiles) && P && new Date(P) > new Date(st.at) ? P : null }))
     .sort((a, b) => String(b.markedAt).localeCompare(String(a.markedAt)));
   const n = r => open.filter(a => a.risk === r).length;
   const qw = open.filter(a => a.quickWin);
@@ -202,7 +238,7 @@ function compute(input) {
   // Every dated lifecycle item from 30 days ago to 13 months ahead, as date and type only, for the All clients forecast.
   const dates = life ? life.rows.filter(r => r.days >= -30 && r.days <= 400 && r.date).map(r => ({ date: r.date, type: r.type })).slice(0, 500) : [];
   return {
-    environment: input.environment, pulledOn: P, source: input.source, actions, missing, fixed, due, dates,
+    environment: input.environment, pulledOn: P, source: input.source, actions, missing, blindTiles, fixed, due, dates,
     // Items added from the Compliance drill-down; their state is what the last Compliance load found (saved with them).
     remediation: Object.entries(input.remediation || {}).map(([id, r]) => ({ id, ...r, state: r.status === 'done' ? (['verified', 'reopened'].includes(r.state) ? r.state : 'awaiting') : r.state === 'fixed' ? 'fixed' : r.status })).sort((a, b) => ['Critical', 'High', 'Medium', 'Low'].indexOf(a.sev) - ['Critical', 'High', 'Medium', 'Low'].indexOf(b.sev)),
     // Tiles count open work (open or in progress); completed, accepted and not-applicable items are counted separately.
@@ -223,4 +259,4 @@ function compute(input) {
   };
 }
 
-module.exports = { id: 'actions', usesStack: true, partsOnly: true, collect, compute };
+module.exports = { canTell, id: 'actions', usesStack: true, partsOnly: true, collect, compute };

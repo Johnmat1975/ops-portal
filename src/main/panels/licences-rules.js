@@ -10,7 +10,7 @@ const toDate = s => { if (!s) return null; const d = new Date(String(s).replace(
 const latest = (...ds) => ds.filter(Boolean).sort((a, b) => b - a)[0] || null;
 const iso = d => d ? d.toISOString().slice(0, 10) : null;
 
-// Free Microsoft subscriptions (MSP review, 17 Nov 2026). Microsoft gives these placeholder seat totals (Fabric Free
+// Free Microsoft subscriptions. Microsoft gives these placeholder seat totals (Fabric Free
 // is POWER_BI_STANDARD with 1,000,000 seats; the *_VIRAL sign-up SKUs have 10,000), so counted as paid they swamped the
 // spare-seat total ("2010063 spare paid seats"). Free = a known free or trial SKU, "free" or "trial" in the SKU or its
 // name, or a placeholder-sized total (10,000+ seats) that almost nobody uses.

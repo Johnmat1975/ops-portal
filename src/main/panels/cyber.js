@@ -240,9 +240,9 @@ function compute(input) {
   const chg = ok(input.chg) ? changes.compute({ ...input.chg, pulledOn: P }) : null;
   // Identity, coverage and email get the same shared data and settings as their own pages, so the numbers match.
   const id = ok(input.id) ? identity.compute({ ...input.id, pulledOn: P, stack: input.stack, msp: input.msp, thresholds: input.thresholds }) : null;
-  const cov = ok(input.cov) ? coverage.compute({ ...input.cov, pulledOn: P, stack: input.stack, policy: input.coveragePolicy, thresholds: input.thresholds }) : null;
+  const cov = ok(input.cov) ? coverage.compute({ ...input.cov, pulledOn: P, asOf: input.asOf, stack: input.stack, policy: input.coveragePolicy, thresholds: input.thresholds }) : null;
   const ih = ok(input.insp) ? inspectors.compute({ ...input.insp, pulledOn: P }) : null;
-  const em = ok(input.mail) ? email.compute({ ...input.mail, pulledOn: P, stack: input.stack }) : null;
+  const em = ok(input.mail) ? email.compute({ ...input.mail, pulledOn: P, asOf: input.asOf, stack: input.stack }) : null;
   const st = input.stack || null;   // Liongard metric findings for every inspector (added by the main process)
   const alerts = Array.isArray(input.alerts) ? input.alerts : [];
 
@@ -340,7 +340,7 @@ function compute(input) {
   const covRows = cov ? cov.rows.filter(r => !r.stale) : [];
   const eosWs = covRows.filter(r => r.eos && r.kind === 'Workstation'), eosSrv = covRows.filter(r => r.eos && r.kind === 'Server');
   const waiting = covRows.filter(r => r.pending > 0), hostFwOff = covRows.filter(r => r.firewall === 'bad');
-  const net = ok(input.net) ? network.compute({ ...input.net, pulledOn: P, stack: input.stack }) : null;
+  const net = ok(input.net) ? network.compute({ ...input.net, pulledOn: P, asOf: input.asOf, stack: input.stack }) : null;
   const netEnded = net ? net.cards.filter(c => c.rows.some(r => /subscription|security suite|support|licen[cs]e/i.test(r[0]) && r[2] === 'bad')) : [];
   const netSvcOff = net ? net.cards.filter(c => c.rows.some(r => /gateway anti|malware protection|\bips\b/i.test(r[0]) && ['bad', 'warn'].includes(r[2]))) : [];
   const drift = net ? net.firmware.filter(f => f.status === 'Drift') : [];
@@ -494,7 +494,7 @@ function compute(input) {
   const order = { High: 0, Elevated: 1, Low: 2 };
   const top = [...clusters].sort((a, b) => order[a.level] - order[b.level] || b.score - a.score)[0];
   const n = l => clusters.filter(c => c.level === l).length;
-  // Monitoring gaps (tools not reporting) are kept apart from security problems (MSP review, 17 Nov 2026).
+  // Monitoring gaps (tools not reporting) are kept apart from security problems.
   for (const p of posture) if (p.key === 'blind') p.gap = true;
   const bad = posture.filter(p => p.sev === 'bad' && !p.gap), warn = posture.filter(p => p.sev === 'warn' && !p.gap);
   const gapN = posture.filter(p => p.gap && p.count).reduce((s, p) => s + p.count, 0);

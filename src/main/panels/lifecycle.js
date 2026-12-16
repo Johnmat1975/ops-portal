@@ -21,7 +21,7 @@ async function collect(api, env) {
   return {
     environment: env, mail, subs,
     devices: devices.filter(d => d.InventoryState !== 'Archive').map(d => ({ host: d.Hostname, os: d.OperatingSystem, type: d.Type, model: d.Model, manufacturer: d.Manufacturer,
-      warranty: d.WarrantyExpiration, eol: d.EOLDate, licence: d.LicenseExpiration, state: d.InventoryState })),
+      warranty: d.WarrantyExpiration, eol: d.EOLDate, licence: d.LicenseExpiration, purchased: d.PurchaseDate || null, state: d.InventoryState })),
   };
 }
 
@@ -31,7 +31,7 @@ const short = h => String(h || '').split('.')[0];
 const list = (a, n = 4) => a.length > n ? `${a.slice(0, n).join(', ')} and ${a.length - n} more` : a.join(', ');
 
 function compute(input) {
-  const now = input.pulledOn ? new Date(input.pulledOn) : new Date();
+  const now = input.asOf ? new Date(input.asOf) : input.pulledOn ? new Date(input.pulledOn) : new Date();   // asOf: today, so dates don't go stale with the cache
   const ev = [];
   const add = (date, type, what, asset, source, note = '', ref = null) => { const d = parseDate(date); if (!d) return null; const e = { date: d, type, what, asset, source, note, ref }; ev.push(e); return e; };
 
@@ -80,7 +80,7 @@ function compute(input) {
   for (let i = ev.length - 1; i >= 0; i--) if (ev[i].type === 'Licence' && ev[i].source === 'Device inventory' && subDates.has(ev[i].date)) ev.splice(i, 1);
 
   // Certificates and domains, from the email panel's data.
-  const m = email.compute({ ...input.mail, pulledOn: input.pulledOn });
+  const m = email.compute({ ...input.mail, pulledOn: input.pulledOn, asOf: input.asOf });
   for (const d of m.domains) {
     const certExp = (input.mail.tls || []).find(t => String(t.name).toLowerCase() === d.name);
     if (certExp && certExp.expires) add(certExp.expires, 'Certificate', 'TLS certificate', d.name, 'TLS/SSL inspector', certExp.issuer || '');

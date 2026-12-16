@@ -80,6 +80,7 @@ const asList = v => Array.isArray(v) ? v : v ? [v] : [];
 function compute(input) {
   const STALE_DAYS = (input.thresholds && input.thresholds.device) || DEFAULT_STALE_DAYS;   // Settings › Defaults
   const now = input.pulledOn ? new Date(input.pulledOn) : new Date();
+  const today = input.asOf ? new Date(input.asOf) : now;   // expiry dates count from today, so nothing lapses unseen while cached data ages; "last seen" ages still count from the pull
   const days = iso => iso ? Math.floor((now - new Date(iso)) / 864e5) : null;
   // The Windows agent reports some flags as "True"/"False" strings and others as booleans; read them all as booleans.
   // L7 (Compliance Reports local patch, see engine/PATCHES.md): true / false / null, the report/bool.js toBool rule.
@@ -148,7 +149,7 @@ function compute(input) {
     const sup = osSupport(os);
     const editionKnown = /home|pro\b|enterprise|education/i.test(os);
     const supDate = sup ? (sup.entDate && (!editionKnown || /enterprise|education/i.test(os)) ? sup.entDate : sup.date) : null;
-    const supDays = sup ? Math.floor((new Date(supDate) - now) / 864e5) : null;
+    const supDays = sup ? Math.floor((new Date(supDate) - today) / 864e5) : null;
     const seenDays = days(d.lastSeen);
     const stale = seenDays != null && seenDays > STALE_DAYS;
 
@@ -186,7 +187,7 @@ function compute(input) {
     const firewall = !fwv ? 'none' : fwv.some(v => v === false) ? 'bad' : fwv.every(v => v === true) ? 'ok' : 'none';
     const pending = win && Array.isArray(win.pending) ? win.pending.length : null;
     const bitlocker = !win ? 'none' : bitlockerHosts.has(short(d.host)) ? 'bad' : 'ok';
-    const homeProEnded = sup && sup.entDate && !editionKnown && new Date(sup.date) < now;
+    const homeProEnded = sup && sup.entDate && !editionKnown && new Date(sup.date) < today;
 
     const notes = [];
     if (!win && d.inspectors.some(i => winUnread.has(i.systemId))) notes.push('Couldn’t read this device’s Windows agent data from Liongard, so its protection, firewall and updates are unknown');

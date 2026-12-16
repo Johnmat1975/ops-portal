@@ -29,7 +29,7 @@ function compute(input) {
   const plan = actions.compute(input);
   const isOpen = a => a.status === 'open' || a.status === 'progress' || a.status === 'ticketed';
   const open = plan.actions.filter(isOpen);
-  const extra = { pulledOn: input.pulledOn, stack: input.stack, msp: input.msp, coveragePolicy: input.coveragePolicy, policy: input.coveragePolicy, thresholds: input.thresholds };
+  const extra = { pulledOn: input.pulledOn, asOf: input.asOf, stack: input.stack, msp: input.msp, coveragePolicy: input.coveragePolicy, policy: input.coveragePolicy, thresholds: input.thresholds };
   const ok = r => r && !r.error;
   const safe = (fn, raw) => { try { return ok(raw) ? fn({ ...raw, ...extra }) : null; } catch { return null; } };
   const cy = ok(input.cy) ? safe(cyber.compute, { ...input.cy, id: input.id || input.cy.id, cov: input.cov || input.cy.cov, mail: input.mail || input.cy.mail, insp: input.insp || input.cy.insp }) : null;
@@ -70,7 +70,7 @@ function compute(input) {
       key: a.key, t: a.t, page: a.page, state, count: mine.length, critical: n('critical'), high: n('high'),
       headline: worst ? worst.title : state === 'unknown' ? (unreadTiles[0] ? unreadTiles[0].detail : 'Couldn’t read this area from Liongard') : state === 'none' ? 'Not covered: no tool of this kind is connected for this client' : a.ok,
       why: worst ? worst.why : '',
-      // Who or what it affects, in words (MSP review, 17 Nov 2026): the Identity card named people; now every card names
+      // Who or what it affects, in words: the Identity card named people; now every card names
       // the accounts, devices, domains, alerts or items behind its problems. Not on the All clients board (board stays slim).
       who: worst ? who(worst) : '',
       top: mine.slice(0, 3).map(x => ({ title: x.title, risk: x.risk, page: x.page, count: x.count, who: who(x) })),
@@ -98,7 +98,7 @@ function compute(input) {
       { k: 'Not covered', v: by('none').length, s: by('none').length ? by('none').map(a => a.t).join(', ') : 'Every area has a tool reporting', sev: by('none').length ? 'none' : 'ok' },   // S1: not covered is neutral slate (dashed), not amber
       { k: 'Looks fine', v: by('ok').length, s: by('ok').length ? by('ok').map(a => a.t).join(', ') : 'No area is clear yet', sev: 'info' },
     ],
-    // An executive overview, not a list the cards below repeat (MSP review, 17 Nov 2026): where the client stands,
+    // An executive overview, not a list the cards below repeat: where the client stands,
     // then the top three things to do this month, each with why it matters and who or what it affects.
     summary: [
       by('act').length ? `${by('act').length} area${by('act').length > 1 ? 's need' : ' needs'} action now (${by('act').map(a => lowT(a.t)).join(', ')})${by('review').length ? `; ${by('review').length} to review (${by('review').map(a => lowT(a.t)).join(', ')})` : ''}.` : open.length ? `Nothing critical or high-risk is open${by('review').length ? `; ${by('review').length} area${by('review').length > 1 ? 's' : ''} to review (${by('review').map(a => lowT(a.t)).join(', ')})` : ''}.` : 'Nothing to fix from the data Liongard has for this client.',
