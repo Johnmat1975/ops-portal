@@ -9,7 +9,7 @@
 //
 // How the rules are kept here:
 //   - Every Liongard or MSP string goes through html`` (report/html.js), which escapes it. MSP prose goes through md
-// Images are only the MSP and client logos, as validated PNG/JPEG data:
+//Images are only the MSP and client logos, as validated PNG/JPEG data:
 //     URIs; anything else is dropped (AC-16).
 //   - MSP text prints only inside an element marked data-origin="msp", with a visible label saying whose it is
 //     ("Commentary from <MSP>", "Finding raised by <MSP>", "Attested by <name>") (GR-6). Liongard results carry

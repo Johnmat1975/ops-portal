@@ -53,7 +53,7 @@ const keyOf = name => String(name == null ? '' : name).normalize('NFC').trim().r
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const whoOf = msp => (msp && String(msp).trim()) || EN()('src.yourItProvider');
 
-// "2 accounts excluded by Contoso IT" (count only: safe in the client edition).
+// "2 accounts excluded by Acme IT" (count only: safe in the client edition).
 const lineOf = (n, msp) => EN()('src.excl.line', { count: n, who: whoOf(msp) });
 
 function newRecord(pin) { return { schema: SCHEMA, instance: pin.instance, envId: pin.envId, items: [], updatedAt: null }; }
@@ -203,7 +203,7 @@ function apply(snapshot, items, { msp = '' } = {}) {
   return { snapshot: s, summary };
 }
 
-// The technical edition's sentence naming the excluded accounts of one check ("Excluded by Contoso IT: lgadmin (MSP
+// The technical edition's sentence naming the excluded accounts of one check ("Excluded by Acme IT: lgadmin (MSP
 // account), Sandbox Liongard (service account).") and the listed accounts the pull didn't name.
 // `t`: the report's translator (i18n; English by default).
 function technicalLine(summary, key, t = EN()) {
