@@ -131,7 +131,7 @@ const SIGNALS = {
 const current = (st, re, caps) => st ? st.findings.filter(f => !f.old && re.test(f.label) && (!caps || f.caps.includes(caps))) : [];
 
 function computeEnv(raw) {
-  const now = raw.pulledOn ? new Date(raw.pulledOn) : new Date();
+  const now = raw.pulledOn ? new Date(raw.pulledOn) : new Date(), today = raw.asOf ? new Date(raw.asOf) : now;
   const health = new Map(inspectorHealth.compute({ environment: raw.environment, pulledOn: raw.pulledOn, rows: raw.rows }).rows.map(r => [r.lpId, r]));
   const systems = raw.rows.map(r => {
     const h = health.get(r.lpId) || {};
@@ -148,7 +148,7 @@ function computeEnv(raw) {
   for (const m of raw.metrics) {
     const s = bySys.get(m.s); if (!s) continue;
     (metricsBySys.get(m.s) || metricsBySys.set(m.s, []).get(m.s)).push(m);
-    for (const sig of classify(m, now)) {
+    for (const sig of classify(m, today)) {
       // How old the evidence is: a fresh-looking finding from an inspector that stopped reporting months ago isn't "now".
       const age = m.at ? Math.floor((now - new Date(m.at)) / 864e5) : null;
       const old = (age != null && age > EVIDENCE_DAYS) || s.health === 'Failing' || s.health === 'Stale';
@@ -189,7 +189,7 @@ function computeEnv(raw) {
     const f = findings.filter(x => x.caps.includes(c.id));
     const failing = insp.filter(s => s.health === 'Failing' || s.health === 'Stale');
     const state = !insp.length ? (CORE.includes(c.id) ? 'gap' : 'unused') : failing.length === insp.length ? 'blind' : f.some(x => x.sev === 'bad') ? 'bad' : f.length || failing.length ? 'warn' : 'ok';
-    // What the problems are, in words (MSP review, 17 Nov 2026): the worst current findings, then any tool that stopped
+    // What the problems are, in words: the worst current findings, then any tool that stopped
     // reporting, so a tile says what needs attention instead of only how many things do.
     const val = v => { const t = String(v ?? '').trim(); return t && t.length <= 40 && !/^(true|false|yes|no)$/i.test(t) ? `: ${t}` : ''; };
     const top = f.filter(x => !x.old).sort((a, b) => sevOrder[a.sev] - sevOrder[b.sev]).slice(0, 3).map(x => ({ t: `${x.label}${val(x.value)}`, where: x.system, sev: x.sev }));

@@ -37,7 +37,8 @@ function osSupport(os) {
   return null;
 }
 
-// MITRE ATT&CK Enterprise v20.0 (checked against MITRE's STIX bundle enterprise-attack-20.0.json). v20.0 keeps the v19.2 tactics:
+// MITRE ATT&CK Enterprise v20.0 (checked against MITRE's STIX bundle enterprise-attack-20.0.json; see
+// and). v20.0 keeps the v19.2 tactics:
 // Defense Evasion is split into Stealth (TA0005) and Defense Impairment (TA0112); T1562 was revoked in favour of T1685/T1686.
 // Only techniques Liongard data can actually speak to are listed here. Every ID, name and tactic is tested against the fixture.
 const ATTACK_VERSION = '20.0';

@@ -60,6 +60,9 @@ function utcDate(v) {
 }
 
 // One metric value -> zero or more signals.
+// Threats and incidents already dealt with ("Resolved Threats", "Closed Incidents", "Threats Mitigated") are history, not a
+// live problem. "Not mitigated" and "unresolved" still are.
+const HANDLED = n => /threat|incident|malware|infect|detection|compromis/.test(n) && /(?<!not |non-|never )\b(resolved|closed|mitigated|remediated|blocked|cleared|contained|dismissed|handled|benign|false positives?)\b/.test(n) && !/\b(un|not |non-)(resolved|closed|mitigated|remediated|handled)|\b(partial(ly)?|not yet|yet to be|awaiting|pending)\b/.test(n);
 function classify(metric, now = new Date()) {
   const name = String(metric.n || ''), label = shortName(name), n = label.toLowerCase();
   // A list sent as one text value ("HOST-A|HOST-B|HOST-C") is a list.
@@ -72,7 +75,7 @@ function classify(metric, now = new Date()) {
 
   // Counts and lists that name a problem.
   const window = /\([^)]*\bdays?\)|\b(last|in|within|over|past|>) ?\d+ days?\b/g;   // a time window, not a duration
-  if (count != null && count > 0 && !NOT_A_PROBLEM_COUNT.test(n.replace(/\bcount\b/, '').replace(window, ''))) {
+  if (count != null && count > 0 && !HANDLED(n) && !NOT_A_PROBLEM_COUNT.test(n.replace(/\bcount\b/, '').replace(window, ''))) {
     let sev = BAD.test(n) ? 'bad' : WARN.test(n) ? 'warn' : null;
     if (sev === 'bad' && /printer|quarantin/.test(n)) sev = 'warn';   // offline printers and quarantined (already handled) threats are worth a look, not an alarm
     if (sev && !BENIGN.test(n)) {

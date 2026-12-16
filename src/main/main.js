@@ -94,7 +94,7 @@ function tidyCaches() {
     if (old) { try { fs.unlinkSync(userFile(f)); } catch {} continue; }
     try { fs.chmodSync(userFile(f), 0o600); } catch {}
   }
-  for (const f of [...STORES, 'instance-profile.json', 'credentials.bin', 'icons.json', 'shift.json', 'standard.json', 'standard-history.json', 'drift-ack.json', 'warranty-ext.json']) { try { fs.chmodSync(userFile(f), 0o600); } catch {} }
+  for (const f of [...STORES, 'instance-profile.json', 'credentials.bin', 'icons.json', 'shift.json', 'standard.json', 'standard-history.json', 'drift-ack.json', 'warranty-ext.json', 'qbr-setup.json']) { try { fs.chmodSync(userFile(f), 0o600); } catch {} }
 }
 // Remove every cached page (on a new instance or key, when the key is cleared, or on request).
 function clearCaches() {
@@ -311,7 +311,7 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
   if (settings.msp) raw = { ...raw, msp: settings.msp };   // the MSP's own domains and account names, set on the Identity page
   // One rule for "stale" on every page (Settings › Defaults): devices not seen, accounts not signed in.
   const D = settings.defaults || {};
-  raw = { ...raw, thresholds: { device: D.staleDevice || 45, account: D.staleAccount || 90 } };
+  raw = { ...raw, asOf: new Date().toISOString(), thresholds: { device: D.staleDevice || 45, account: D.staleAccount || 90 } };
   // A client with no compliance profile of its own starts from the MSP's default region and target.
   if (id === 'compliance' && !raw.profile && (D.region || D.target)) raw = { ...raw, profile: { industry: '', region: D.region || '', cards: false, insurance: false, iso: false, extra: [], hidden: [], target: D.target || 8, fromDefaults: true } };
   // The client's own policy, or the MSP's default (marked, so it only asks for tools the client actually runs).
@@ -320,7 +320,7 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
   // Pages that read every inspector's metric findings get them alongside their own data (computed once, used twice).
   const feed = STACK.FEEDS[id];
   let stackEnv = null, stackErr = null;
-  if (panel.usesStack || (feed && !feed.none)) { try { stackEnv = STACK.computeEnv(await getStack()); } catch (err) { stackErr = String(err.message || err); } }
+  if (panel.usesStack || (feed && !feed.none)) { try { stackEnv = STACK.computeEnv({ ...(await getStack()), asOf: raw.asOf }); } catch (err) { stackErr = String(err.message || err); } }
   const model = { ...panel.compute(panel.usesStack && stackEnv ? { ...raw, stack: stackEnv } : raw), instance, envId: env.ID,
     truncated: [...new Set([...(raw.truncated || []), ...cutNow()])], warnings: storeWarnings.slice() };
   if (cprof) model.profileStore = cprof.store;   // 'reports': the page edits the profile on the Compliance reports Profile screen
@@ -350,6 +350,25 @@ handle('panel:cached', (_e, { id, envId } = {}) => {
   // Another client's last-known state: only the Overview, only from this computer's caches.
   if (id !== 'overview' || !Number.isInteger(+envId) || +envId <= 0 || +envId > 1e9) throw new Error('Bad request.');
   return clientState(+envId);
+});
+// Each page's own verdict (Act now, Review…) for the side menu, worked out by the rule the page's status band uses
+// (shared.js bandTone), so no dot never means "fine" when the page itself says Act now. From caches only, and remembered
+// until one of them, a saved status or the day changes.
+const pageTone = m => {
+  const zero = v => v === 0 || v === '0' || /^0(\s|%|$)/.test(String(v ?? '')), ks = ((m && m.kpis) || []).filter(k => k && k.v !== '—' && k.v != null);
+  return ks.some(k => k.sev === 'bad' && !zero(k.v)) ? 'act' : ks.some(k => k.sev === 'warn' && !zero(k.v)) ? 'review' : '';
+};
+const TONE_PAGES = ['overview', 'maintenance', 'changes', 'inspectors', 'identity', 'coverage', 'email', 'cyber', 'compliance', 'licences', 'lifecycle', 'ai', 'network', 'stack'];
+let toneMemo = { k: '', v: null };
+handle('panel:tones', async () => {
+  if (!settings.env || !credentials()) return {};
+  const ctx = { instance: settings.instance, env: settings.env };
+  const k = JSON.stringify([ctx.instance, ctx.env.ID, TONE_PAGES.concat('stack').map(p => mtime(cacheName(p, ctx.env.ID, ctx.instance))), mtime('action-status.json'), mtime(WARRANTY_FILE), settings.defaults || null, settings.msp || null, (settings.coveragePolicy || {})[ctx.env.ID] || null, new Date().toISOString().slice(0, 10)]);
+  if (toneMemo.k === k) return toneMemo.v;
+  const v = {};
+  for (const id of TONE_PAGES) { const m = await loadPanel(id, { cachedOnly: true, ctx }).catch(() => null), t = pageTone(m); if (t) v[id] = t; await new Promise(r => setImmediate(r)); }   // let other requests through between pages
+  toneMemo = { k, v };
+  return v;
 });
 // A small summary of a client's cached Overview, recomputed only when something it depends on changes: that client's
 // caches, the saved statuses and remediation list, the MSP settings that feed its rules (stale thresholds, MSP
@@ -798,6 +817,35 @@ handle('coverage:policy', (_e, policy) => {
   return all[settings.env.ID] || null;
 });
 
+// QBR builder: reads the cached pages, keeps each client's reviews sealed with the report data, MSP-wide setup in qbr-setup.json.
+const QBR = require('./qbr');
+QBR.register({
+  handle, BrowserWindow, readStore, writeStore, readCache, loadPanel,
+  settings: () => settings, reports: () => reports, now: () => new Date(),
+  // A device's warranty end with the MSP's extensions (Lifecycle's own rule).
+  warrantyYears: envId => { const years = LIFECYCLE.warrantyYears(warrantyExtFor(settings.instance, envId)); return d => { const t = d.warranty ? new Date(d.warranty) : null; if (!t || isNaN(t) || t.getUTCFullYear() < 2000) return null; const base = t.toISOString().slice(0, 10), y = years(d.host); return y ? LIFECYCLE.addYears(base, y) : base; }; },
+  // What the client agreed, recorded on the Action plan. Only open items change: a status someone set by hand stays.
+  setStatuses: (envId, instance, list) => {
+    const all = readStore('action-status.json'), key = `${instance}|${envId}`, mine = all[key] || (all[key] = {});
+    const done = [], at = new Date().toISOString();
+    for (const x of list) if (!mine[x.key]) { mine[x.key] = { status: x.status, at, count: Number.isFinite(+x.count) ? +x.count : null, title: String(x.title || '').slice(0, 200) }; done.push({ key: x.key, at }); }
+    if (done.length) writeStore('action-status.json', all);
+    return done;
+  },
+  wouldSet: (envId, instance, list) => { const mine = readStore('action-status.json')[`${instance}|${envId}`] || {}; return list.filter(x => !mine[x.key]).map(x => ({ title: x.title, status: x.status })); },
+  unsetStatuses: (envId, instance, list) => {
+    const all = readStore('action-status.json'), mine = all[`${instance}|${envId}`] || {}; let n = 0;
+    for (const x of list) if (mine[x.key] && mine[x.key].at === x.at) { delete mine[x.key]; n++; }   // untouched since Finish
+    if (n) writeStore('action-status.json', all);
+    return n;
+  },
+  save: async (e, data, name, ext, label) => {
+    const filePath = qa('PORTAL_PDF') || (await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${safeName(name, 'qbr')}.${ext}`, filters: [{ name: label, extensions: [ext] }] })).filePath;
+    if (filePath) fs.writeFileSync(filePath, data);
+    return filePath || null;
+  },
+});
+
 // Any other text file (for example a calendar of renewals). Only these plain-text types can be saved.
 const EXPORT_TYPES = ['ics', 'txt', 'md', 'json'];
 handle('export:file', async (e, { name, ext, content, label } = {}) => {
@@ -910,7 +958,7 @@ handle('data:export', async e => {
   const out = { kind: EXPORT_KIND, version: 1, app: app.getVersion(), exportedAt: new Date().toISOString(), instance: settings.instance,
     settings: Object.fromEntries(EXPORT_SETTINGS.filter(k => settings[k] != null).map(k => [k, settings[k]])),
     stores: Object.fromEntries(STORES.filter(f => f !== 'settings.json').map(f => [f, readStore(f)])),
-    standard: readStore(STANDARD_FILE, null) };
+    standard: readStore(STANDARD_FILE, null), qbrSetup: readStore(QBR.SETUP_FILE, null) };   // the QBR look, rules, services and templates; never a client's reviews
   const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `ops-portal-backup-${new Date().toISOString().slice(0, 10)}.json`, filters: [{ name: 'Ops Portal backup', extensions: ['json'] }] });
   if (!filePath) return null;
   fs.writeFileSync(filePath, JSON.stringify(out, null, 2), { mode: 0o600 });
@@ -939,6 +987,7 @@ handle('data:import', async e => {
     summary.push({ what: f, added, replaced });
   }
   if (data.standard && data.standard.rules && typeof data.standard.rules === 'object') summary.push({ what: 'Our standard', added: 0, replaced: 1 });
+  if (data.qbrSetup && typeof data.qbrSetup === 'object' && !Array.isArray(data.qbrSetup)) summary.push({ what: 'QBR setup', added: 0, replaced: 1 });
   const st = data.settings || {};
   pendingImport = { data, at: Date.now() };
   return { file: path.basename(filePaths[0]), exportedAt: data.exportedAt, instance: data.instance, otherInstance: !!data.instance && data.instance !== settings.instance, summary,
@@ -959,6 +1008,7 @@ handle('data:importApply', () => {
   }
   // Our standard: the imported one replaces this computer's (it's one MSP-wide baseline), cleaned like the editor's.
   if (data.standard && data.standard.rules && typeof data.standard.rules === 'object') { try { writeStore(STANDARD_FILE, cleanStandard(data.standard.rules)); stateMemo.clear(); } catch {} }
+  if (data.qbrSetup && typeof data.qbrSetup === 'object' && !Array.isArray(data.qbrSetup)) { try { writeStore(QBR.SETUP_FILE, require('./qbr/engine').cleanSetup(data.qbrSetup)); } catch {} }
   // Settings: per-client maps merge; MSP-wide values (branding, prices, defaults) fill in only what isn't set here.
   const st = data.settings || {}, next = { ...settings };
   // Every imported value goes through the same checks as the page that sets it: client IDs only, known fields only.

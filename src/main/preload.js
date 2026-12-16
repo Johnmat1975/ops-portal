@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('portal', {
   stack: (opts = {}) => ipcRenderer.invoke('stack:profile', opts),
   panel: (id, opts = {}) => ipcRenderer.invoke('panel:load', { id, ...opts }),
   cachedPanel: (id, envId) => ipcRenderer.invoke('panel:cached', envId == null ? { id } : { id, envId }),   // cached model (or, with envId, another client's Overview summary) or null; never calls Liongard
+  pageTones: () => ipcRenderer.invoke('panel:tones'),   // { page: 'act' | 'review' } from cached pages, for the side menu's dots
   refreshAll: () => ipcRenderer.invoke('client:refreshAll'),
   metricItems: o => ipcRenderer.invoke('metric:items', o),
   icons: () => ipcRenderer.invoke('icons:get'),
@@ -46,6 +47,13 @@ contextBridge.exposeInMainWorld('portal', {
   fetchAllStatus: () => ipcRenderer.invoke('portfolio:fetchStatus'),
   onFetchAllProgress: fn => { const h = (_e, p) => fn(p); ipcRenderer.on('portfolio:fetch', h); return () => ipcRenderer.removeListener('portfolio:fetch', h); },
   onPortfolioProgress: fn => { const h = (_e, p) => fn(p); ipcRenderer.on('portfolio:progress', h); return () => ipcRenderer.removeListener('portfolio:progress', h); },
+});
+
+// QBR builder (src/main/qbr/index.js). Every call names the client the page shows, so a switch can't cross clients.
+const qbr = channel => p => ipcRenderer.invoke(`qbr:${channel}`, p);
+contextBridge.exposeInMainWorld('qbr', {
+  state: qbr('state'), start: qbr('start'), save: qbr('save'), discard: qbr('discard'), finish: qbr('finish'), reopen: qbr('reopen'),
+  open: qbr('open'), setup: qbr('setup'), pdf: qbr('pdf'), pptx: qbr('pptx'), fullscreen: qbr('fullscreen'),
 });
 
 // Compliance Reports (built in since 0.11.0): window.lgcr has one named function per Compliance Reports IPC channel.
