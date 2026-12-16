@@ -1,7 +1,7 @@
 {
   "note": "Unified app: Compliance Reports scores with the Ops Portal engine in src/main itself (no vendored copy). These hashes let About check the engine files are the ones this version shipped; scripts/reports/engine-hashes.js rewrites them.",
   "source": "src/main",
-  "opsPortalVersion": "0.11.0",
+  "opsPortalVersion": "0.12.0",
   "commit": "unified",
   "algorithm": "sha256",
   "files": {
@@ -11,7 +11,7 @@
     },
     "catalog.js": {
       "source": "src/main/catalog.js",
-      "sha256": "2ae3e117d6df575fdccf6f4970af3ea1df20d5ab20acc7c90a34320d05397bb9"
+      "sha256": "326583a2af03a5ca0406761754306188a67af4b4f68a65798de072f121f0055a"
     },
     "compliance-rules.js": {
       "source": "src/main/compliance-rules.js",
@@ -71,19 +71,19 @@
     },
     "metric-signals.js": {
       "source": "src/main/metric-signals.js",
-      "sha256": "e09c3ffaace1fa6ff97f9fd42fb400760bdca026b3f9fc0523af405d7dbdbb49"
+      "sha256": "d802e61706d1beb3868e62ab257ede8b659ba77c53a0a6b9e6b271b54879d8ea"
     },
     "panels/compliance.js": {
       "source": "src/main/panels/compliance.js",
-      "sha256": "8c103f28ce209b0740bf9f840978660e682fb231c12a9e2f9f4ed4b5437e7716"
+      "sha256": "2f68b1d5c4347c1ad3a257fff58c5f0577d9ecbd51edf23715e5480bed8042ea"
     },
     "panels/coverage.js": {
       "source": "src/main/panels/coverage.js",
-      "sha256": "2811eebe5ccc567a520235a9a16bd5bcfcb17a2cefe4001c5172bd51c325725a"
+      "sha256": "d60296a1bae5595ecad3e48d6ddff30f648f5a91e8828ffb2ba4724cc6181350"
     },
     "panels/email.js": {
       "source": "src/main/panels/email.js",
-      "sha256": "eeb889182e3978ac87a33f4cce7159235ac319081947461acc2ef5e0bbae5054"
+      "sha256": "3f6429dea69e0f162837f8e685e684edf0a688c73bcf312e65488740e0e4e546"
     },
     "panels/identity.js": {
       "source": "src/main/panels/identity.js",
@@ -103,7 +103,7 @@
     },
     "panels/licences-rules.js": {
       "source": "src/main/panels/licences-rules.js",
-      "sha256": "bd9fcc998804757a51246dc19ab8cc5772e7263c1d0d390b4866faa5880d2b4b"
+      "sha256": "3d7199245f3ee6b547a27f09a49030bb45a865c8a6c09e1410ab269e06655379"
     },
     "panels/licences-seats.js": {
       "source": "src/main/panels/licences-seats.js",
@@ -111,11 +111,11 @@
     },
     "panels/licences.js": {
       "source": "src/main/panels/licences.js",
-      "sha256": "8d469dbb230fe38ec560290de3c1dc2dcdf1ecf5a59b8020edc6bdf25e7fcd5a"
+      "sha256": "539aeb2ec9918d1320e23b8519d68b8ed131b1b8161f4c597ff434f9b6dc304b"
     },
     "panels/network.js": {
       "source": "src/main/panels/network.js",
-      "sha256": "db288dc50776c6be0cac08b43d0a26dde79c006d897529780e38b18ee2a13daa"
+      "sha256": "17043f6d756e2c266814f4ab6dc689dd4de5b269a4940ed23b378b96f581b2b9"
     },
     "panels/user-devices.js": {
       "source": "src/main/panels/user-devices.js",
@@ -131,7 +131,7 @@
     },
     "stack.js": {
       "source": "src/main/stack.js",
-      "sha256": "c28444f8e21a46aebdaff6a14b5e6b7a6f23050916c6c0640d305c44e4524d4d"
+      "sha256": "211fbeea113df18a37722ee03df5fdcbbd82cf5648bb1115ba13bcb8faf9f61a"
     }
   }
 }
