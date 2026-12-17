@@ -1,13 +1,13 @@
 {
   "note": "Unified app: Compliance Reports scores with the Ops Portal engine in src/main itself (no vendored copy). These hashes let About check the engine files are the ones this version shipped; scripts/reports/engine-hashes.js rewrites them.",
   "source": "src/main",
-  "opsPortalVersion": "0.12.0",
+  "opsPortalVersion": "0.13.1",
   "commit": "unified",
   "algorithm": "sha256",
   "files": {
     "api.js": {
       "source": "src/main/api.js",
-      "sha256": "4417328b9acfbe087c170e41f69d611c84ccf982d37c04033e1ab7e0e812fee2"
+      "sha256": "7fdf7e667b7c7981bb7e066ca98587b3f437005a7c0507fe6034700428eab6bd"
     },
     "catalog.js": {
       "source": "src/main/catalog.js",
