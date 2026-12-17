@@ -26,11 +26,15 @@ contextBridge.exposeInMainWorld('portal', {
   addRemediation: items => ipcRenderer.invoke('remediation:add', items),
   updateRemediation: o => ipcRenderer.invoke('remediation:update', o),
   onRefreshProgress: fn => { const h = (_e, p) => fn(p); ipcRenderer.on('client:progress', h); return () => ipcRenderer.removeListener('client:progress', h); },
+  // Collecting a client's data: where it's got to, sent about once a second (names and counts only).
+  pullStatus: () => ipcRenderer.invoke('client:pullStatus'),
+  onPull: fn => { const h = (_e, p) => fn(p); ipcRenderer.on('client:pull', h); return () => ipcRenderer.removeListener('client:pull', h); },
   exportHtml: html => ipcRenderer.invoke('export:html', html),
   setMsp: m => ipcRenderer.invoke('msp:set', m),
   setCoveragePolicy: p => ipcRenderer.invoke('coverage:policy', p),
   exportPdf: o => ipcRenderer.invoke('export:pdf', o),
   exportFile: o => ipcRenderer.invoke('export:file', o),
+  exportActions: o => ipcRenderer.invoke('export:actions', o),   // the Action plan as a file for a SharePoint list
   exportCsv: o => ipcRenderer.invoke('export:csv', o),
   // All clients (Command Centre): built from caches on this computer only; never calls Liongard.
   portfolioSummary: (envs, opts) => ipcRenderer.invoke('portfolio:summary', { envs, peek: !!(opts && opts.peek) }),

@@ -72,6 +72,8 @@ function normaliseInstance(v) {
   return (m ? m[1] : t).toLowerCase();
 }
 
+// Set `api.stopped` to end a pull nobody is waiting for (the user switched client): requests not yet sent fail with this.
+const STOPPED = 'Stopped: this collection was no longer needed.';
 class LiongardApi {
   constructor({ instance, accessKey, accessSecret }) {
     instance = normaliseInstance(instance);
@@ -97,8 +99,10 @@ class LiongardApi {
     let res;
     for (let attempt = 0; ; attempt++) {
       let retryAfter = 0;
+      if (this.stopped) throw new Error(STOPPED);
       try {
         await throttle(this);
+        if (this.stopped) throw new Error(STOPPED);   // the wait for a turn can be long
         this.calls = (this.calls || 0) + 1;
         res = await sameHostFetch(this.base + path, {
           method,
@@ -111,6 +115,7 @@ class LiongardApi {
         retryAfter = (+res.headers.get('retry-after') || 0) * 1000;
         if (attempt >= 3) break;
       } catch (err) {
+        if (this.stopped) throw new Error(STOPPED);
         if (attempt >= 3) throw new Error(`${method} ${path.split('?')[0]} failed: ${err.name === 'TimeoutError' ? 'Liongard took too long to answer' : 'could not reach Liongard'} (${err.message}).`);
       }
       const pause = Math.min(30000, Math.max(retryAfter, 1000 * 2 ** attempt + Math.random() * 500));

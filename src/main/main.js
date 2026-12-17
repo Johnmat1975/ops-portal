@@ -112,6 +112,7 @@ const KEY_RE = /^[\x21-\x7e]{1,512}$/;
 async function saveKey({ instance, accessKey, accessSecret } = {}) {
   instance = normaliseInstance(instance);   // a pasted sign-in address ("https://acme.app.liongard.com/") is stored as "acme"
   if (!KEY_RE.test(typeof accessKey === 'string' ? accessKey : '') || !KEY_RE.test(typeof accessSecret === 'string' ? accessSecret : '')) throw new Error('Enter the access key and secret exactly as Liongard shows them.');
+  if (refreshing && refreshing.auto) await stopAuto();   // a background collection never blocks saving a key
   if (inFlight || (reports && (reports.jobs.running() || reports.jobs.isHalted()))) throw new Error('A pull from Liongard is still running. Wait for it to finish, then save the key.');
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure key storage (macOS Keychain or Windows DPAPI) is not available, so the key was not saved.');
   const test = new LiongardApi({ instance, accessKey, accessSecret });
@@ -141,6 +142,7 @@ let pullsHalted = false;
 async function haltPulls() {
   pullsHalted = true;
   if (fetchAll) fetchAll.stop = true;
+  if (refreshing && refreshing.auto) await stopAuto();
   for (let i = 0; inFlight && i < 1200; i++) await new Promise(r => setTimeout(r, 50));   // at most a minute: one API call's worth
 }
 // Client logos copied from the Brand screen (sealed there) go when that client's report data is deleted, or all of them.
@@ -173,7 +175,7 @@ handle('envs:list', async () => api().environments());
 
 // One client for the whole app: the Ops Portal pages and Compliance Reports (host.setEnv) both pick it here.
 function setEnv(env) { settings = { ...settings, env: env == null ? null : VALIDATE.envChoice(env) }; writeStore('settings.json', settings); return settings.env; }
-handle('env:select', (_e, env) => setEnv(env));
+handle('env:select', (_e, env) => { const picked = setEnv(env); collectMissing(); return picked; });   // a client with no data here starts collecting straight away
 
 // Which inspectors this MSP uses, discovered from the instance when the app connects and refreshed daily.
 const discovering = new Map();   // per instance, so a key saved for another instance never gets this one's profile
@@ -199,7 +201,7 @@ handle('icons:get', async () => {
     const list = prof && prof.icons ? prof.icons : (await api().inspectorCatalog()).map(i => ({ alias: i.Alias, url: i.Icon || i.Logo })).filter(x => x.alias && x.url);
     await ICONS.ensureIcons(userFile('icons.json'), list);
   })().catch(() => {}).finally(() => { iconsReady = null; });
-  await iconsReady;
+  await Promise.race([iconsReady, new Promise(r => setTimeout(r, 150))]);   // never hold a page up for icons: a blocked image host could take minutes. The rest show on the next page.
   return ICONS.iconMap(userFile('icons.json'));
 });
 
@@ -229,8 +231,30 @@ const PARTS = {
 // can never cache or record one client's data under another.
 let inFlight = 0;
 async function loadPanel(id, opts = {}) {
+  // The same page asked for twice while it's being collected (clicked away and back, or the background collection got
+  // there first) waits for the one already running, instead of starting it again.
+  const run = opts.batch && opts.batch.pages, k = `${id}|${opts.refresh ? 1 : 0}`;
+  if (run && run.has(k)) return run.get(k);
   inFlight++;
-  try { return await loadPanelPinned(id, opts); } finally { inFlight--; }
+  const p = loadPanelPinned(id, opts).finally(() => { inFlight--; if (run) run.delete(k); });
+  if (run) run.set(k, p);
+  return p;
+}
+// Is everything this page needs already on this computer? (Then opening it makes no Liongard calls.)
+function onDisk(id, { env, instance }) {
+  const cached = part => readCache(part, env.ID, instance), panel = PANELS[id], feed = STACK.FEEDS[id], parts = Object.values(PARTS[id] || {});
+  if ((id === 'stack' || panel.usesStack || (feed && !feed.none)) && !cached('stack')) return false;
+  return id === 'stack' || !!cached(id) || !!(panel.partsOnly && parts.length && parts.every(cached));
+}
+// Opening a page. Data already here is shown at once. If it isn't, the page joins this client's one shared collection
+// (started now if need be), so its requests are made once however many pages are opened while it runs.
+async function openPanel(id, { refresh } = {}) {
+  const ctx = { instance: settings.instance, env: settings.env };
+  if (refresh || !PANELS[id] || !credentials() || !ctx.env || pullsHalted || onDisk(id, ctx)) return loadPanel(id, { refresh });
+  collectMissing();
+  const key = statusKey(ctx), batch = sessions.get(key) || newSession(ctx);
+  batch.users++;
+  try { return await loadPanel(id, { batch }); } finally { batch.users--; endSession(key, batch); }
 }
 async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}) {
   const panel = PANELS[id];
@@ -267,7 +291,7 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
     if (stackRaw) return stackRaw;
     if (batch && batch.stack) return (stackRaw = batch.stack);
     stackRaw = !refresh && cached('stack');
-    if (!stackRaw) { const from = (client.truncated || []).length; stackRaw = { ...(await STACK.collectEnv(client, env)), ...meta() }; stackRaw.truncated = (client.truncated || []).slice(from); cache('stack', stackRaw); }
+    if (!stackRaw) { const from = (client.truncated || []).length; stackRaw = { ...(await STACK.collectEnv(client, env)), ...meta() }; if (client.stopped) throw new Error('Stopped: another client was picked.'); stackRaw.truncated = (client.truncated || []).slice(from); cache('stack', stackRaw); }
     if (batch) batch.stack = stackRaw;
     return stackRaw;
   };
@@ -283,6 +307,7 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
     // In a batch, a composite page's parts that were already pulled are reused rather than pulled again.
     const fresh = batch ? Object.fromEntries(Object.entries(parts).map(([k, part]) => [k, batch.raws[part]]).filter(([, v]) => v)) : {};
     const collected = await panel.collect(client, env, fresh);   // composite collectors skip the parts in `fresh`
+    if (client.stopped) throw new Error('Stopped: another client was picked.');   // never keep a half-read page
     raw = { ...collected, ...fresh, ...meta() };
     raw.truncated = [...new Set([...cutNow(), ...Object.values(fresh).flatMap(f => f.truncated || [])])];
     cache(id, raw);
@@ -342,7 +367,7 @@ async function loadPanelPinned(id, { refresh, batch, cachedOnly, ctx: pin } = {}
   return model;
 }
 
-handle('panel:load', (_e, { id, refresh } = {}) => loadPanel(id, { refresh }));
+handle('panel:load', (_e, { id, refresh } = {}) => openPanel(id, { refresh }));
 // A page's model from what's already cached on this computer, or null. Never calls Liongard (launcher badges, ribbon).
 handle('panel:cached', (_e, { id, envId } = {}) => {
   if (!PANELS[id] || !credentials()) return null;
@@ -665,24 +690,59 @@ handle('compliance:profile', (_e, p) => {
 // parts pulled once. Pages are done in an order that lets composite pages reuse what's already been pulled.
 const REFRESH_ORDER = ['identity', 'coverage', 'email', 'network', 'inspectors', 'changes', 'licences', 'lifecycle', 'ai', 'cyber', 'compliance', 'actions', 'overview', 'maintenance', 'wallboard', 'lookup', 'stack', 'register'];
 let refreshing = null, fetchAll = null;
+// One shared collection per client: one API client (so a request is made once, whichever page needs it first), one
+// timestamp, and the pages being collected now. Kept while something is using it.
+const sessions = new Map();   // statusKey → session
+function newSession(ctx) { const b = { client: api(), pulledOn: new Date().toISOString(), raws: {}, stack: null, ctx, pages: new Map(), users: 0, job: false }; sessions.set(statusKey(ctx), b); return b; }
+function endSession(key, b) { if (!b.users && !b.job && sessions.get(key) === b) sessions.delete(key); }
+const GIVE_UP_PAGES = 3;   // this many pages in a row with nothing back (key refused, Liongard down): stop and say so
+// Where the collection has got to, for the loading card and the top bar on every page. Names and counts only.
+const tellPull = x => { try { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('client:pull', x); } catch {} };
+const pullState = j => j && { envId: j.envId, name: j.name, id: j.id, n: j.done.length + j.failed.length, of: j.of, auto: j.auto, startedAt: j.startedAt, calls: j.batch.client.calls || 0, waitUntil: j.waitUntil > Date.now() ? j.waitUntil : null, ready: j.done.slice(), now: Date.now() };
+handle('client:pullStatus', () => pullState(refreshing));
 // One client's Refresh all, pinned to `ctx` (so switching client mid-pull can't file one client's data under another).
-function refreshClient(ctx, onPage) {
-  const batch = { client: api(), pulledOn: new Date().toISOString(), raws: {}, stack: null, ctx };
-  const done = [], failed = [], order = REFRESH_ORDER.filter(x => PANELS[x]);
+// auto: the first collection for a client, which only gets the pages that aren't on this computer yet.
+function refreshClient(ctx, onPage = () => {}, { auto = false } = {}) {
+  const key = statusKey(ctx), shared = auto && sessions.get(key), batch = shared || newSession(ctx);
+  const done = [], failed = [], order = REFRESH_ORDER.filter(x => PANELS[x] && !(auto && onDisk(x, ctx)));
+  const job = { key, name: (ctx.env && ctx.env.Name) || 'another client', envId: ctx.env && ctx.env.ID, auto, stop: false, batch, done, failed, of: order.length, id: order[0], startedAt: Date.now(), waitUntil: 0 };
+  batch.job = true;
+  batch.client.onPace = ({ waitMs }) => { job.waitUntil = Date.now() + waitMs; };
+  const beat = setInterval(() => tellPull(pullState(job)), 1000);   // a steady sign of life, even in a long page
+  if (beat.unref) beat.unref();
   const p = (async () => {
+    let inARow = 0, gaveUp = '';
     for (const id of order) {
-      if (pullsHalted) { failed.push({ id, error: 'Stopped: cached data was cleared.' }); continue; }
-      onPage({ id, n: done.length + failed.length, of: order.length });
-      try { await loadPanel(id, { refresh: true, batch }); done.push(id); } catch (err) { failed.push({ id, error: String(err.message || err) }); }
+      const why = pullsHalted ? 'Stopped: cached data was cleared.' : job.stop ? 'Stopped: another client was picked.' : gaveUp;
+      if (why) { failed.push({ id, error: why }); continue; }
+      job.id = id; onPage({ id, n: done.length + failed.length, of: order.length }); tellPull(pullState(job));
+      try { await loadPanel(id, { refresh: !auto, batch }); done.push(id); inARow = 0; }
+      catch (err) { const error = String(err.message || err); failed.push({ id, error }); if (++inARow >= GIVE_UP_PAGES && !done.length || /refused the API key/.test(error)) gaveUp = error; }
     }
-    return { pulledOn: batch.pulledOn, done, failed, calls: batch.client.calls || null, ms: Date.now() - Date.parse(batch.pulledOn) };
+    return { pulledOn: batch.pulledOn, done, failed, calls: batch.client.calls || null, ms: Date.now() - job.startedAt };
   })();
-  refreshing = { key: statusKey(ctx), name: (ctx.env && ctx.env.Name) || 'another client', p: p.finally(() => { refreshing = null; }) };
-  return refreshing.p;
+  job.p = p.finally(() => {
+    clearInterval(beat); batch.job = false; batch.client.onPace = null; endSession(key, batch); if (refreshing === job) refreshing = null;
+    tellPull({ ...pullState(job), end: true, stopped: job.stop, error: !done.length && failed.length ? failed[0].error : null, failed: failed.map(f => f.id) });
+    if (job.stop) setImmediate(collectMissing);   // the client picked meanwhile gets its turn
+  });
+  refreshing = job;
+  return job.p;
 }
+// Collect whatever the picked client has no data for yet, in the background. Does nothing when it's all here, or while
+// Refresh all or Fetch all clients is running. A background collection for a client you've left is stopped for this one.
+function collectMissing() {
+  const ctx = { instance: settings.instance, env: settings.env };
+  if (!ctx.env || pullsHalted || fetchAll || !credentials()) return;
+  if (refreshing) { if (refreshing.auto && refreshing.key !== statusKey(ctx)) stopAuto(); return; }
+  if (REFRESH_ORDER.some(x => PANELS[x] && !onDisk(x, ctx))) refreshClient(ctx, undefined, { auto: true }).catch(() => {});
+}
+// Stop a background collection (never a Refresh all someone asked for) and wait until it has ended.
+async function stopAuto() { const j = refreshing; if (!j || !j.auto) return; j.stop = true; j.batch.client.stopped = true; sessions.delete(j.key); await j.p.catch(() => {}); }
 handle('client:refreshAll', async e => {
   const ctx = { instance: settings.instance, env: settings.env };
   if (fetchAll) throw new Error('Fetch all clients is running. Wait for it to finish, or stop it on All clients.');
+  if (refreshing && refreshing.key !== statusKey(ctx)) await stopAuto();
   if (refreshing) {
     if (refreshing.key === statusKey(ctx)) return refreshing.p;
     throw new Error(`Still refreshing ${refreshing.name}. Try again when it finishes.`);
@@ -700,10 +760,12 @@ const FETCH_GIVE_UP = 3;   // this many clients in a row with nothing pulled (ke
 handle('portfolio:fetchAll', async e => {
   if (!credentials()) throw new Error('Connect to Liongard first: open the portal page and enter your API key.');
   if (fetchAll) throw new Error('Fetch all clients is already running.');
-  if (refreshing) throw new Error(`Still refreshing ${refreshing.name}. Try again when it finishes.`);
+  if (refreshing && !refreshing.auto) throw new Error(`Still refreshing ${refreshing.name}. Try again when it finishes.`);
+  const hadAuto = refreshing;
   const instance = settings.instance, run = fetchAll = { stop: false }, t0 = Date.now();
   const send = x => { x = { ...x, stopping: run.stop }; run.last = x; try { e.sender.send('portfolio:fetch', x); } catch {} };   // the window keeps getting these if its page changes
   try {
+    if (hadAuto) await stopAuto();
     const envs = (await api().environments()).map(VALIDATE.envChoice);
     const out = { of: envs.length, done: 0, partial: [], failed: [], calls: 0, stopped: false, gaveUp: false };
     let inARow = 0;
@@ -790,6 +852,26 @@ handle('export:csv', async (e, { name, csv } = {}) => {
   const { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${safeName(name, 'table')}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] });
   if (filePath) fs.writeFileSync(filePath, '\ufeff' + csv);   // BOM so Excel reads UTF-8
   return filePath || null;
+});
+
+// The Action plan as a file for a SharePoint list: this client, or every client whose pages are on this computer. Reads
+// saved pages only, so it never calls Liongard; the file goes where the user saves it and nowhere else.
+const ACTION_EXPORT = require('./action-export');
+handle('export:actions', async (e, { all, done, names } = {}) => {
+  if (!credentials() || (!all && !settings.env)) throw new Error('Pick a client first.');
+  const instance = settings.instance, list = all ? [...cachedEnvIds(instance)].sort((a, b) => a - b).map(ID => ({ ID, Name: ['actions', 'identity', 'overview', 'coverage'].map(p => ((readCache(p, ID, instance) || {}).environment || {}).Name).find(Boolean) || '' })) : [settings.env], opts = { done: !!done, names: !!names };
+  let rows = [], clients = 0, skipped = 0;
+  for (const env of list) {
+    const m = await loadPanel('actions', { cachedOnly: true, ctx: { instance, env } }).catch(() => null);
+    if (!m) { skipped++; continue; }
+    const r = ACTION_EXPORT.rows(m, opts); if (r.length) { clients++; rows = rows.concat(r); }
+    await new Promise(setImmediate);
+  }
+  if (!all && skipped) throw new Error('This client’s data is still being collected. Try again when the Action plan has loaded.');
+  if (!rows.length) return { rows: 0, clients: 0, skipped, path: null };
+  const name = all ? 'All-clients' : settings.env.Name, { filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { defaultPath: `${safeName(`Actions-for-SharePoint-${name}-${new Date().toISOString().slice(0, 10)}`, 'actions')}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] });
+  if (filePath) fs.writeFileSync(filePath, '\ufeff' + exportText(ACTION_EXPORT.csv(rows)));
+  return { rows: rows.length, clients, skipped, path: filePath ? path.basename(filePath) : null };
 });
 
 // The MSP's own domains and account names (also used by Import).
