@@ -556,7 +556,7 @@ button.cp-cell:hover,button.cp-cell:focus-visible{transform:scale(1.04);box-shad
 .seg button[aria-pressed=true]{background:var(--action-fill);color:var(--on-action-fill);font-weight:700}
 .page-settings .safe{display:flex;gap:8px;align-items:flex-start}
 .page-settings .safe svg{flex:none;width:16px;height:16px;stroke:var(--ok);fill:none;stroke-width:2;margin-top:2px}
-@media (max-width:900px){.st-wrap{grid-template-columns:1fr}.st-toc{position:static;flex-direction:row;flex-wrap:wrap}.st-row{grid-template-columns:1fr}.st-row .acts{grid-column:auto;justify-content:flex-start}}
+@media (max-width:900px){.st-wrap{grid-template-columns:minmax(0,1fr)}.st-toc{position:static;flex-direction:row;flex-wrap:wrap}.st-row{grid-template-columns:minmax(0,1fr)}.st-row .acts{grid-column:auto;justify-content:flex-start}}
 .st-tbl td,.st-tbl th{white-space:normal}
 .st-card{overflow-x:auto}
 
@@ -671,3 +671,11 @@ body.printing .print-cover.branded .pc-k{display:inline-block;padding:3px 8px;bo
 body.printing .print-cover .pc-pb{margin:2px 0 0;font-size:var(--fs-12);color:var(--text)}
 body.printing .mt-notes.empty{display:none}
 body.printing .card.summary,body.printing .sband .no-print{display:none!important}   /* In short / the band's verdict, Do first and About this data: screen only, never in a report */
+
+/* Export for SharePoint (action-export.js) */
+.sp-dlg{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 64px);overflow:auto;box-sizing:border-box;padding:22px 24px;border:1px solid var(--line-frame);border-radius:var(--radius-card);background:var(--surface-card);color:var(--text);box-shadow:var(--shadow-pop)}
+.sp-dlg::backdrop{background:rgba(12,23,34,.55)}
+.sp-dlg h2{margin:0 0 6px;font:700 var(--fs-20)/1.3 var(--f-body)}.sp-dlg p{margin:0 0 12px;font-size:var(--fs-14);line-height:1.5}
+.sp-dlg fieldset{margin:0 0 14px;padding:0;border:0}.sp-dlg legend{padding:0;margin-bottom:4px;font-weight:700}.sp-dlg label{display:flex;gap:8px;align-items:center;min-height:30px;font-size:var(--fs-14)}
+.sp-dlg .sub{margin:4px 0 0;font-size:var(--fs-13);color:var(--text-muted)}.sp-dlg summary{cursor:pointer;color:var(--link);font-size:var(--fs-14)}.sp-dlg ol{margin:8px 0 0;padding-left:20px;font-size:var(--fs-14);line-height:1.5}
+.sp-dlg .sp-msg{min-height:21px;margin:12px 0 0;font-weight:700}.sp-b{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}

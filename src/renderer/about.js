@@ -4,6 +4,7 @@
 // for support", release notes and licences sit in a footer.
 // Opens from Settings › About, the macOS app menu and Help › About on Windows. Works with no key saved.
 'use strict';
+const tipsOff = () => { try { return localStorage.getItem('lg-tips') === 'off'; } catch { return false; } };   // Settings › Tips and guides (help.js on())
 
 (function () {
   // Frameworks by where they apply (same grouping as reports/about.js). A pack not listed goes under International.
@@ -71,6 +72,8 @@
           ['Report', 'Build a quarterly review in the QBR builder, export a page as a branded PDF, or build a compliance report in Compliance reports.'],
           ['Keep it current', 'Refresh pulls the latest data; Change pulse and the drift report show what moved.']]
           .map(([t, d]) => `<li><b>${e(t)}</b>${e(d)}</li>`).join('')}</ol>`)}
+
+      ${section('abHelp', 'Learn as you go', null, tipsOff() ? '<p class="ab-last">Tips and guides are turned off on this computer.</p><p class="ab-more"><a class="btn ghost sm" href="settings.html#tips">Turn them on in Settings</a></p>' : `<p class="ab-last">Choose a <b>?</b> or an underlined term to see what it means. Pages also have <b>How this is worked out</b>. Choose <b>Show me around</b> at the top right of any page for a short guide. Guides only point things out: nothing in your work changes. You can turn all of this off in Settings.</p><p class="ab-more"><a class="btn ghost sm" href="qbr.html?tour=1">Take the QBR tour</a> <a class="btn ghost sm" href="settings.html#tips">Tips and guides setting</a></p>`)}
 
       ${section('abPages', 'Every page', 'The same pages as the side menu and Home.', pages())}
 

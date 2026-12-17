@@ -141,7 +141,7 @@ function queue(b) {
   const list = b.actions.filter(a => qMatch(a, qf));
   const chips = QF.map(([k, l]) => `<button type="button" class="chip-btn cc-qf${k === qf ? ' on' : ''}" data-qf="${k}" aria-pressed="${k === qf}">${l} (${b.actions.filter(a => qMatch(a, k)).length})</button>`).join('');
   const rows = list.slice(0, 500).map(a => `<tr><td data-csv="${esc(a.risk)} ${a.score}">${prio(a.risk, a.score)}</td><td>${go(a.envId, 'actions', a.search, esc(a.title), 'linkbtn cc-qt')}${a.isNew ? ' <span class="chip c-crit">New</span>' : ''}${a.quickWin ? ' <span class="chip c-ok">Quick win</span>' : ''}</td><td>${esc(a.name)}${a.clients > 1 ? ` <span class="sub">+${a.clients - 1} more</span>` : ''}</td><td>${esc(AREA_T(a.area))}</td><td class="${a.stale ? 'cc-stale-t' : 'sub'}">${esc(rowAge(a.envId))}</td><td>${esc({ open: 'Open', progress: 'In progress', ticketed: 'Ticketed' }[a.status] || a.status)}</td></tr>`).join('');
-  return `<div class="cc-row cc-chips" role="group" aria-label="Filter the Risk Queue">${chips}</div>
+  return `<div class="cc-row cc-chips" role="group" aria-label="Filter the Risk Queue">${chips}<button type="button" class="btn ghost sm" id="ccSp">Export for SharePoint</button></div>
     <p class="sub cc-kbd">In the table: <kbd class="kbd">J</kbd>/<kbd class="kbd">K</kbd> or the arrow keys move, <kbd class="kbd">Enter</kbd> opens it in that client’s Action plan, where its status is set.</p>
     <div class="card"><h3>${plural(list.length, 'open action')} <span class="sub cc-h-note">${b.counts.loaded} of ${known()} clients have data${b.counts.notLoaded + b.counts.partial ? `; the ${b.counts.notLoaded + b.counts.partial} not loaded aren’t included` : ''}</span></h3>
     <div class="tw"><table class="cc-qtable" id="ccQ"><thead><tr><th scope="col">Priority</th><th scope="col">Action</th><th scope="col">Client</th><th scope="col">Area</th><th scope="col">Data</th><th scope="col">Status</th></tr></thead><tbody>${rows || '<tr><td colspan="6">Nothing matches this filter.</td></tr>'}</tbody></table></div>
@@ -378,6 +378,8 @@ function draw(b) {
   addCsvButtons(body, `all-clients-${VIEW_ID}`);
   wireGrid($('ccHeat'), 'th button, td button');
   wireQueue();
+  if (window.Guides) Guides.mount(`cc-${VIEW_ID}`);
+  if ($('ccSp')) $('ccSp').addEventListener('click', () => ActionExport.open({ client: SETTINGS_CC && SETTINGS_CC.env ? SETTINGS_CC.env.Name : null, all: true, say: t => { $('statusLine').textContent = t; } }));
   if ($('ccClient')) $('ccClient').addEventListener('change', e => { location.href = `command.html?v=client&env=${encodeURIComponent(e.target.value)}`; });
   restorePlace();
 }
@@ -558,6 +560,8 @@ async function load() {
   $('fetchAllBtn').addEventListener('click', fetchAllClients);
   $('fetchStop').addEventListener('click', async () => { if ($('fetchStop').getAttribute('aria-disabled') === 'true') return; $('fetchStop').setAttribute('aria-disabled', 'true'); $('fetchStop').textContent = 'Stopping after this client…'; $('fetchSay').textContent = 'Stopping after this client.'; await window.portal.stopFetchAll(); });
   window.portal.onFetchAllProgress(fetchProgress);
+  // One client's data arrived while this page was open: show it (Fetch all clients reads the board again itself).
+  if (window.Pull) Pull.on(async x => { if (x.end && !x.stopped && !(await window.portal.fetchAllStatus().catch(() => null))) load(); });
   // Opened while a fetch is running (from another All clients view): show where it's got to.
   const running = await window.portal.fetchAllStatus().catch(() => null);
   if (running) fetchProgress({ n: 0, of: 0, name: '', ...running });

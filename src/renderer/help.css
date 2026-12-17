@@ -1,0 +1,33 @@
+/* "?" help and the QBR builder's tour (help.js). Never shown while presenting, printing or in a saved page. */
+.help-b{display:inline-grid;place-items:center;width:24px;height:24px;margin:0 0 0 6px;padding:0;border:1.5px solid var(--action);border-radius:50%;background:var(--surface-card);color:var(--link);font:700 var(--fs-12)/1 var(--f-body);cursor:pointer;vertical-align:middle;flex:none}
+.help-b:hover,.help-b[aria-expanded=true]{border-color:var(--action);color:var(--link)}
+.help-b:focus-visible,.help-w:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.help-t{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:8px 0 0;font-size:var(--fs-13);color:var(--text-muted)}
+.help-w{min-height:24px;padding:0;border:0;background:none;color:var(--link);font:400 var(--fs-13)/1.4 var(--f-body);text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+.qb-side .help-t{margin:0}
+.help-pop{position:fixed;z-index:90;width:max-content;max-width:min(320px,calc(100vw - 16px));box-sizing:border-box;padding:12px 14px;border:1px solid var(--line-frame);border-radius:var(--radius-card);background:var(--surface-card);color:var(--text);box-shadow:var(--shadow-pop);font:400 var(--fs-14)/1.5 var(--f-body)}
+.help-pop strong{display:block}.help-pop p{margin:4px 0 0;font-size:inherit;color:inherit}
+.tour{position:fixed;z-index:60;width:min(340px,calc(100vw - 16px));box-sizing:border-box;padding:16px 18px;border:2px solid var(--action);border-radius:var(--radius-card);background:var(--surface-card);color:var(--text);box-shadow:var(--shadow-pop)}
+.tour.mid{left:50%;top:30%;transform:translateX(-50%)}
+.tour h2{margin:2px 0 6px;font:700 var(--fs-16)/1.35 var(--f-body);color:var(--text)}.tour h2:focus{outline:none}
+.tour p{margin:0;font-size:var(--fs-14);line-height:1.5;color:var(--text)}.tour .tour-n{font-size:var(--fs-13);color:var(--text-muted)}
+.tour-b{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}.tour-b span{display:flex;gap:8px}
+.tour-on{outline:3px solid var(--action);outline-offset:4px;border-radius:var(--radius-card)}
+@media (prefers-reduced-motion:no-preference){.tour-in{animation:tourin .16s ease-out}@keyframes tourin{from{opacity:0}}}
+body.present .help-b,body.present .help-t,body.present .help-pop,body.present .tour,body.present .guide-b,body.present .guide-offer,body.printing .help-pop,body.printing .tour{display:none}
+@media print{.guide-b,.guide-offer,.help-b,.help-t,.help-pop,.tour{display:none}}
+/* The tour's own buttons: Compliance reports doesn't load the Ops pages' .btn styles. */
+.tour-b button{min-height:32px;padding:5px 12px;border:1px solid var(--action-fill);border-radius:var(--radius-control);background:var(--action-fill);color:var(--on-action-fill);font:700 var(--fs-13)/1.4 var(--f-body);cursor:pointer}
+.tour-b button.ghost{border-color:var(--line-input);background:var(--surface-card);color:var(--link)}
+.tour-b button.linkbtn{padding:5px 0;border-color:transparent;background:none;color:var(--link);font-weight:400;text-decoration:underline;text-underline-offset:3px}
+.tour-b button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* "Show me around" (top right on every page) and the one-time offer under the page header. */
+.guide-b{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 14px;border:1px solid var(--action);border-radius:var(--radius-control);background:var(--surface-card);color:var(--link);font:700 var(--fs-13)/1.4 var(--f-body);white-space:nowrap;cursor:pointer}
+.guide-b:hover{background:var(--action-tint,var(--surface-card));text-decoration:underline}
+.guide-offer{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;flex-basis:100%;margin:14px 0 0;padding:12px 16px;border:1px solid var(--action);border-left-width:5px;border-radius:var(--radius-card);background:var(--surface-card);color:var(--text)}
+.guide-offer p{margin:0;max-width:none;font-size:var(--fs-14);line-height:1.5;color:var(--text)}
+.guide-offer>span{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.guide-offer button{min-height:32px;padding:5px 12px;border:1px solid var(--line-input);border-radius:var(--radius-control);background:var(--surface-card);color:var(--link);font:700 var(--fs-13)/1.4 var(--f-body);cursor:pointer}
+.guide-offer button.go{border-color:var(--action-fill);background:var(--action-fill);color:var(--on-action-fill)}
+.guide-offer button.never{padding:5px 0;border-color:transparent;background:none;font-weight:400;text-decoration:underline;text-underline-offset:3px}
+.guide-b:focus-visible,.guide-offer button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}

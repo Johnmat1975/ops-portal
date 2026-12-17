@@ -71,6 +71,7 @@ function setMode(mode, s) {
   else $('sourceBar').querySelector('.bar-actions').prepend($('envWrap'));
 }
 
+let HOME_S = null;   // the settings this page last drew
 async function refreshSource() {
   const s = await paintHeader();
   // With no key the top bar says Ops Portal / Not connected, never the last client.
@@ -80,7 +81,10 @@ async function refreshSource() {
   // The "This client" band from the saved client straight away, so a slow or offline Liongard never leaves it saying
   // "none picked yet" under a top bar that names the client.
   $('bandClient').textContent = s.hasKey && s.env ? s.env.Name : 'none picked yet';
+  if (!HOME_S || !s.env || !HOME_S.env || +HOME_S.env.ID !== +s.env.ID) { if (homePull) homePull.remove(); homePull = null; }
+  HOME_S = s;
   setMode(!s.hasKey ? 'first' : !s.env ? 'pick' : 'ready', s);
+  if (s.ready && window.Guides) Guides.mount('home', { acts: '#sourceBar .bar-actions', head: '#sourceBar' });
   $('clearKey').hidden = !s.hasKey;
   $('clearCache').hidden = !s.hasKey;
   $('cacheNote').hidden = !s.hasKey && !(s.warnings || []).length;
@@ -253,5 +257,22 @@ function capChips(list) {
   return Object.keys(CAP_LABELS).filter(c => by[c]).map(c => `<span class="chip c-none" title="${esc(by[c].join(', '))}">${esc(CAP_LABELS[c])} · ${by[c].length}</span>`).join('');
 }
 const CAP_LABELS = { identity: 'Identity & access', email: 'Email & domains', security: 'Endpoint security', management: 'Device management', backup: 'Backup', network: 'Network', monitoring: 'Monitoring', servers: 'Servers', cloud: 'Cloud & SaaS', awareness: 'Training & dark web', ai: 'AI', business: 'PSA & docs', voice: 'Telephony', other: 'Other' };
+// A client picked for the first time is collected straight away: its card shows here, and each page's badge appears as
+// that page arrives. It ends with a plain result, and a way to try again if Liongard didn't answer.
+let homePull = null, homeReady = -1;
+const homeNote = (html, cls = '') => { const n = document.createElement('section'); n.className = `card flag ${cls} no-print`; n.setAttribute('role', 'status'); n.innerHTML = html; if (homePull) homePull.remove(); homePull = n; $('launcher').before(n); return n; };
+if (window.Pull) Pull.on(async x => {
+  if (MODE !== 'ready' || !HOME_S || !HOME_S.env || +x.envId !== +HOME_S.env.ID) return;
+  if (!x.end) {
+    if (!homePull || !homePull.classList.contains('pl-card')) { if (homePull) homePull.remove(); homePull = Pull.card({ envId: x.envId, client: x.name, note: 'You can open any page now. It fills in as its data arrives, and the labels below appear as each page is ready.' }); $('launcher').before(homePull); homeReady = -1; }
+    if (x.ready.length !== homeReady) { homeReady = x.ready.length; if (homeReady) paintBadges(HOME_S); }
+    return;
+  }
+  if (x.stopped) { if (homePull) homePull.remove(); homePull = null; return; }
+  const bad = x.failed || [], label = id => { const i = GROUPS.flatMap(g => g.items).find(y => y.id === id); return i ? i.t : id; };
+  const n = homeNote(x.error ? `<p style="margin:0"><b>Couldn’t collect ${esc(x.name)}’s data.</b> ${esc(cleanErr({ message: x.error }))}</p>` : bad.length ? `<p style="margin:0"><b>${esc(x.name)}’s data is here, except ${esc(bad.map(label).join(', '))}.</b></p>` : `<p style="margin:0"><b>${esc(x.name)}’s data is ready.</b> Every page is up to date.</p>`, x.error || bad.length ? 'warn' : 'info');
+  if (x.error || bad.length) { n.insertAdjacentHTML('beforeend', '<p style="margin:8px 0 0"><button type="button" class="btn sm" id="pullAgain">Try again</button></p>'); $('pullAgain').addEventListener('click', () => { $('pullAgain').disabled = true; window.portal.refreshAll().catch(err => { n.insertAdjacentHTML('beforeend', `<p>${esc(cleanErr(err))}</p>`); }); }); }
+  chromeSettings(HOME_S = await window.portal.settings()); paintBadges(HOME_S); paintCcBadges(HOME_S);
+});
 // First paint once the tool icons are in. Settings › Change or Replace key arrives with #change and opens the connection form.
 iconsLoaded.then(refreshSource).then(() => { if (location.hash === '#change' && MODE !== 'first') openChange(); });

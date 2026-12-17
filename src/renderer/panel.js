@@ -31,8 +31,11 @@ async function refreshAll() {
 async function load(refresh) {
   $('refreshBtn').disabled = true;
   if (refresh) $('statusLine').textContent = 'Pulling from Liongard…';
+  // Nothing on this computer yet: after a moment, say what's happening instead of showing grey blocks.
+  const slow = !CURRENT && window.Pull && SETTINGS.env ? setTimeout(() => $('panelBody').replaceChildren(Pull.card({ envId: SETTINGS.env.ID, client: SETTINGS.env.Name, page: PANEL_ID })), 250) : null;
   try {
     const m = await window.portal.panel(PANEL_ID, { refresh });
+    clearTimeout(slow);
     $('exportMenu').hidden = false;
     CURRENT = m;
     const ctx = { instance: m.instance || SETTINGS.instance, envId: (m.environment && m.environment.ID) || m.envId };
@@ -50,6 +53,8 @@ async function load(refresh) {
     const safe = (what, fn) => { try { fn(); } catch (err) { console.error(what, err); } };
     if (VIEW.after) safe('after', () => VIEW.after(m, ctx));
     safe('kpis', () => wireKpis(VIEW, m, ctx));
+    safe('help', () => { const at = document.querySelector('#panelBody [data-band]'); if (at && !at.querySelector('.help-t')) (at.querySelector('.sb-head') || at).insertAdjacentHTML('afterend', Help.terms(Help.PAGES[PANEL_ID])); });   // the words this page uses in a particular way, under its main status
+    safe('guide', () => Guides.mount(PANEL_ID));
     safe('hide', () => wireHide($('panelBody'), ctx));
     safe('chrome', () => chromeModel(PANEL_ID, m));   // freshness pill, this page's menu dot, Overview ribbon and deltas
     safe('csv', () => addCsvButtons($('panelBody'), `${m.environment.Name}-${VIEW.title}`));
@@ -65,6 +70,7 @@ async function load(refresh) {
     $('footer').textContent = `Built from the Liongard API for ${m.environment.Name}.`;
     $('footer').title = `Environment ID ${m.environment.ID}`;
   } catch (err) {
+    clearTimeout(slow);
     // A failed refresh keeps the last good page on screen (a wallboard on a desk TV must not go blank after one blip).
     if (refresh && CURRENT) {
       $('statusLine').textContent = `Last refresh failed at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${cleanErr(err)}). Showing data pulled ${fmtWhen(CURRENT.pulledOn)}.`;

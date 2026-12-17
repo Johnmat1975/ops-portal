@@ -50,6 +50,7 @@ function render() {
     ${row('Your account names', 'Shared admin accounts you use everywhere', tags(msp.names || [], 'names'))}
     ${row('Times', 'On screen and in reports', seg('tzSeg', ST_TZ, getLs('tz', 'utc')))}
     ${row('Appearance', 'Also in the top bar', seg('themeSeg', ST_THEMES, themePref(localStorage)))}
+    <span id="tips"></span>${row('Tips and guides', 'The “?” marks, explained terms and guides. Choosing On offers each guide again', seg('tipsSeg', [['on', 'On'], ['off', 'Off']], getLs('lg-tips', 'on')))}
     ${row('Table rows', 'Remembered on this computer', seg('densitySeg', ST_DENSITY, getLs('lg-density', 'comfortable')))}
   </section>
 
@@ -158,8 +159,10 @@ function wire() {
     box.querySelector('input').addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.value.trim()) return; e.preventDefault(); save([...list(), e.target.value.trim()]); });
   });
   const segOn = (id, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); fn(b.dataset.v); });
+  if (window.Guides) Guides.mount('settings');
   segOn('tzSeg', v => { setLs('tz', v); saved('Times'); });
   segOn('themeSeg', v => { setTheme(v); saved('Appearance'); });   // 'system' clears the override (chrome.js)
+  segOn('tipsSeg', v => { setLs('lg-tips', v === 'off' ? 'off' : ''); setLs('lg-guides-seen', ''); setLs('lg-tour-qbr', ''); if (v === 'off') document.querySelectorAll('#guideBtn, .guide-offer').forEach(n => n.remove()); else if (window.Guides) Guides.mount('settings', { with: { offer: false } }); saved('Tips and guides'); });   // help.js on(); either way, guides are offered afresh
   segOn('densitySeg', v => { setLs('lg-density', v === 'compact' ? 'compact' : ''); document.body.classList.toggle('compact', v === 'compact'); saved('Table rows'); });
   // Defaults
   const defaults = () => ({

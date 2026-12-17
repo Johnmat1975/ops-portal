@@ -134,3 +134,20 @@ body.nav-collapsed #sideNav .sec-body.closed{display:block}
 .hstrip [data-s="none"] i{background:var(--hatch);box-shadow:inset 0 0 0 1px var(--sev-none)}
 .hstrip .hs-t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hstrip .hs-s{color:var(--text-muted)}
+
+/* ---------- Collecting data (pull.js): the top bar indicator and the loading card ---------- */
+.pl-spin{display:inline-block;flex:none;width:16px;height:16px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:pl-spin .9s linear infinite}
+@keyframes pl-spin{to{transform:rotate(360deg)}}
+.pl-chip{display:inline-flex;align-items:center;gap:8px;flex:none;padding:5px 12px;border:1px solid var(--accent);border-radius:999px;color:#fff;font:700 var(--fs-13)/1.3 var(--f-body);white-space:nowrap}
+.pl-chip .pl-spin{color:var(--accent)}.pl-chip .pl-short{display:none}
+.card.pl-card{display:flex;flex-direction:row;gap:18px;align-items:flex-start;padding:22px 24px;border:1px solid var(--line-frame);border-left:5px solid var(--action);border-radius:var(--radius-card);background:var(--surface-card);color:var(--text);margin:0 0 16px}
+.pl-card>.pl-spin{width:34px;height:34px;border-width:4px;color:var(--action);margin-top:2px}
+.pl-t{flex:1 1 auto;min-width:0;max-width:70ch}.pl-t h3{margin:0 0 4px;font:700 var(--fs-16)/1.35 var(--f-body);color:var(--text)}.pl-t p{margin:0;font-size:var(--fs-14);line-height:1.5}
+.pl-t .pl-time{font-variant-numeric:tabular-nums;font-weight:700}.pl-t .sub{margin-top:8px;font-size:var(--fs-13);color:var(--text-muted)}
+.pl-bar{height:8px;margin:12px 0 8px;border-radius:4px;background:var(--action-tint);overflow:hidden}.pl-bar i{display:block;height:100%;border-radius:4px;background:var(--action);transition:width .4s}
+.pl-bar.any i{width:35%;animation:pl-any 1.4s ease-in-out infinite}@keyframes pl-any{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+@media (max-width:1100px){.pl-chip{padding:5px 9px}.pl-chip .pl-long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl-chip .pl-short{display:inline}}
+@media (max-width:640px){.card.pl-card{padding:16px;gap:12px}.pl-card>.pl-spin{width:24px;height:24px;border-width:3px}}
+@media (prefers-reduced-motion:reduce){.pl-spin{animation-duration:3s}.pl-bar i{transition:none}.pl-bar.any i{animation:none;width:100%;opacity:.5}}
+body.present .pl-chip,body.printing .pl-chip,body.printing .pl-card{display:none}
+@media print{.pl-chip,.pl-card{display:none}}

@@ -108,7 +108,7 @@ const bandAge = pulledOn => {
 function bandTop(p, tone) {
   const pill = BAND_TONE[tone];
   if (!p.verdict && !pill) return '';
-  return `<div class="sb-top no-print">${pill ? `<span class="chip sb-pill ${pill[0]}">${pill[1]}</span>` : ''}<p class="sb-v"${p.title && p.title !== p.verdict ? ` title="${esc(p.title)}"` : ''}>${esc(p.verdict)}</p>${p.rest ? `<p class="sb-rest" title="${esc(p.rest)}">${esc(p.rest)}</p>` : ''}</div>`;
+  return `<div class="sb-top no-print">${pill ? `<span class="chip sb-pill ${pill[0]}">${pill[1]}</span>${typeof helpBtn === 'function' ? helpBtn(tone, 'sb-help') : ''}` : ''}<p class="sb-v"${p.title && p.title !== p.verdict ? ` title="${esc(p.title)}"` : ''}>${esc(p.verdict)}</p>${p.rest ? `<p class="sb-rest" title="${esc(p.rest)}">${esc(p.rest)}</p>` : ''}</div>`;
 }
 function bandBoxes(p, opts, m) {
   const age = bandAge(m && m.pulledOn);
