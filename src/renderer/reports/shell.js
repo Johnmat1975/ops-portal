@@ -117,15 +117,19 @@
     const help = helpData && window.LGCR_GUIDE.helpFor ? window.LGCR_GUIDE.helpFor(id) : null;
     const how = help ? h('button', { type: 'button', class: 'app-link app-howlink', id: 'howLink', 'aria-controls': help.id, 'aria-expanded': String(!help.hidden) }, 'How this is worked out') : null;
     if (how) how.addEventListener('click', () => { const open = help.hidden; help.hidden = !open; how.setAttribute('aria-expanded', String(open)); window.LGCR_GUIDE.setHelpOpen(open); });
-    const acts = actions && actions.length ? actions : defaultActions(id);
+    const guide = window.LGCR_GUIDES ? window.LGCR_GUIDES.button(id) : null;   // this tab's own short guide
+    const terms = window.Help && window.Help.REPORTS[id] ? window.Help.termsEl(window.Help.REPORTS[id]) : null;   // the words this screen uses in a particular way
+    const acts = ((actions && actions.length ? actions : defaultActions(id)) || []).filter(Boolean);
+    if (guide) acts.splice(acts[0] && acts[0].classList && acts[0].classList.contains('status-line') ? 1 : 0, 0, guide);   // after the status text, as on every Ops page
     return h('header', { class: 'page-head app-head' },
       crumbs(id, title),
       h('div', { class: 'phead' },
         h('div', { class: 'phead-t app-head-t' },
           h('div', { class: 'ph-title' }, h('h1', { id: 'screenTitle', tabindex: '-1', text: title })),
           lead || how ? h('p', { class: 'app-headlead' }, lead ? h('span', { class: 'app-lead', text: lead }) : null, lead && how ? ' ' : null, how) : null,
-          help),
-        acts && acts.length ? h('div', { class: 'page-acts app-actions no-print' }, acts) : null));
+          help, terms),
+        acts && acts.length ? h('div', { class: 'page-acts app-actions no-print' }, acts) : null),
+      window.LGCR_GUIDES ? window.LGCR_GUIDES.offer(id) : null);
   }
   // Breadcrumb: <Client> › QBR & commercial › Compliance reports [› sub-screen]. The client links to its Overview, as
   // the client's pages do; "Compliance reports" goes to the Overview tab when it isn't the current page.
@@ -341,6 +345,7 @@
     let def = screens.get(id) || screens.get('missing');
     const redirect = gate(id, def, s, params);
     if (redirect) { id = redirect.id; params = redirect.params; def = screens.get(id); }
+    if (window.Help) window.Help.endTour(true);   // a guide belongs to one screen
     if (current && current.cleanup) { try { current.cleanup(); } catch {} }
     // U6: a different client clears the back stack and the wizard, so Back never lands on another client's screen.
     const envId = s.env ? s.env.ID : null;

@@ -20,6 +20,7 @@
 <!-- Wave 3: the Ops page template (page frame with no white panel, status band .sb-*), so this page and the Ops pages
      share one look; this section's own rules come after it. -->
 <link rel="stylesheet" href="../page.css">
+<link rel="stylesheet" href="../help.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -46,9 +47,12 @@
      their screen scripts after these and register 'builder', 'history', 'brand'; until then the shell shows a
      "later build" placeholder for those three. -->
 <script src="../shell.js"></script><!-- Wave 2c: the shared Ops shell (defines window.Shell only) -->
+<script src="../pull.js"></script><!-- "Collecting data" in the top bar -->
+<script src="../help.js"></script><!-- the "?" help, shared with the Ops pages -->
 <script src="status.js"></script>
 <script src="shell.js"></script>
-<script src="guide.js"></script><!-- 3 Dec: Getting started card and screen help -->
+<script src="guide.js"></script>
+<script src="guides.js"></script><!-- 3 Dec: Getting started card and screen help -->
 <script src="lang-picker.js"></script><!-- must-fix language-picker: the one report-language control -->
 <script src="connect.js"></script>
 <script src="home.js"></script>

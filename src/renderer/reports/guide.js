@@ -74,7 +74,7 @@
     brand: ['Your MSP name, logo, colour, disclaimer and sign-off defaults.', [
       'They print on every report. Your brand colour is checked for contrast; the result chips (PASS, FAIL, …) keep their fixed colours so they always mean the same thing.']],
     settings: ['The report data kept on this computer, how long it is kept, and the connection it uses.', [
-      'Everything is stored encrypted on this computer. Drafts never issued are removed after 30 days; issued reports are kept for the period you set here.']],
+      'Everything is stored encrypted on this computer. Evidence that was never issued is removed 30 days after it was collected (the draft and your text stay); issued reports are kept for the period you set here.']],
   });
 
   function helpFor(id) {
@@ -133,7 +133,7 @@
   }
 
   async function card(nav) {
-    if (hidden()) return null;
+    if (hidden() || (window.Help && !window.Help.on())) return null;   // hidden here, or tips and guides are off in Settings
     const { h, btn, icon } = App();
     const s = nav.settings;
     const p = await progressOf(s);

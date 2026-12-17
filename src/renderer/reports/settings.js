@@ -53,8 +53,9 @@
     }, { id: 'guideShow', disabled: window.LGCR_GUIDE && !window.LGCR_GUIDE.hidden() ? true : undefined });
     const guide = window.LGCR_GUIDE ? h('section', { class: 'app-card', 'aria-labelledby': 'setGuide' },
       h('h2', { id: 'setGuide', text: 'Help' }),
-      h('p', { class: 'app-hint', text: 'Every screen has a “What this screen does” panel under its title. The Getting started guide on Home walks through the steps to your first issued report and ticks them off as you go.' }),
-      h('div', { class: 'app-actions' }, guideBtn), guideStatus) : null;
+      h('p', { class: 'app-hint', text: 'Choose “Show me around” at the top right of any tab for a short guide, or an underlined term to see what it means. The Getting started guide on Home walks through the steps to your first issued report and ticks them off as you go.' }),
+      window.Help && !window.Help.on() ? h('p', { class: 'app-hint', id: 'tipsOff', text: 'Tips and guides are off, so none of these show. Turn them back on in Ops Portal Settings.' }) : null,
+      h('div', { class: 'app-actions' }, guideBtn, btn('Tips and guides setting', () => { location.href = '../settings.html#tips'; }, { id: 'openTips' })), guideStatus) : null;
     put(view, conn, look, guide, data, about);
     await paintData(dataSlot, s, nav);
   }
