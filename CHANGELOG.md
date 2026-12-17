@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.13.1
+
+One client's data now collects quickly and visibly, actions export to a SharePoint list, and every page has help and a short guide.
+
+### Export actions for SharePoint
+
+- **One file, ready for a SharePoint list**, for one client or every client with data on this computer. Each action is a row, with its client, reference, risk, status, owner, effort, due date, ticket and fix steps. Find it on the Action plan and the Risk Queue.
+- **Names are left out unless you tick them**, so the list can be shared more widely. The app saves a file; it doesn't send anything to SharePoint.
+
+### Collecting one client's data
+
+- **Pick a client and its data starts arriving.** You no longer need to open each page, or go to All clients, to get it going. Every page fills in by itself.
+- **Pages no longer stay empty when you click around.** Each page used to start its own collection, and opening it again started another, so a new client could take several minutes. All pages now share one collection.
+- **You can see it working.** A "Collecting data" count shows in the top bar of every page. A waiting page says what's being read, how long it's taken and how many requests it's made. It also says when it's pausing for Liongard's limit, or when Liongard is slow to answer.
+- **Switching client** stops collecting the one you left and starts the new one. If something couldn't be read, Portal home says what, with a Try again button.
+- A network that blocks Liongard's tool icons no longer holds pages up.
+
+### New
+
+- **Show me around.** A button at the top right of each page (except About) opens a short guide to what's on your screen. It covers Portal home, every client page, All clients, Compliance reports, the QBR builder and Settings. Each guide is offered once, the first time you open a page, and you can stop the offers. Guides only point things out: they change nothing.
+- **Help with the words.** Choose a "?" or an underlined term, such as Not covered, Managed or Quote first, to see what it means. In Compliance reports, every status word is explained in the same sentence its reports print.
+- **Turn it all off** in Settings, under Your MSP, Tips and guides.
+- Help works from the keyboard. It never shows while presenting, or in a PDF, web page or PowerPoint file.
+
+### Fixed
+
+- Report data said drafts you never issue are removed after 30 days. It's their evidence that is removed. The draft and your text stay.
+- Settings no longer runs off the side of a narrow window, and the QBR goals no longer get squashed in one.
+
 ## 0.12.0
 
 A QBR builder: turn a client's live data into a quarterly review you can present, share and follow up.

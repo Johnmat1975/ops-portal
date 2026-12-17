@@ -1,6 +1,6 @@
 {
   "name": "liongard-ops-portal",
-  "version": "0.12.0",
+  "version": "0.13.1",
   "private": true,
   "description": "Desktop Ops Portal with built-in Compliance Reports, on the Liongard API (no MCP credits).",
   "main": "src/main/main.js",
