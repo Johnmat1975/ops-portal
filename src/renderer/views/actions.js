@@ -23,7 +23,7 @@ window.VIEWS.actions = {
     'Quick wins': m => m.actions.filter(a => acOpen(a) && a.quickWin).map(acRow),
     'Completed': m => m.actions.filter(a => !acOpen(a)).map(a => ({ ...acRow(a), d: `${AC_STATUS[a.status]}${a.statusAt ? ` on ${fmtDate(a.statusAt, true)}` : ''} · ${a.owner}`, sev: '' })),
   },
-  exports: [{ label: 'PDF: client remediation plan', mode: 'review', title: 'Remediation plan', kicker: 'For client agreement' }],
+  exports: [{ label: 'PDF: client remediation plan', mode: 'review', title: 'Remediation plan', kicker: 'For client agreement' }, { label: 'CSV: actions for SharePoint', run: m => ActionExport.open({ client: m.environment.Name, say: t => { $('statusLine').textContent = t; } }) }],
   render(m) {
     const cats = [...new Set(m.actions.map(a => a.cat))].sort(), owners = [...new Set(m.actions.map(a => a.owner))].sort();
     return `
@@ -35,6 +35,7 @@ window.VIEWS.actions = {
         <select id="acOwner" class="msp" aria-label="Owner"><option value="">Any owner</option>${owners.map(o => `<option>${esc(o)}</option>`).join('')}</select>
         <div class="search" style="flex:1;min-width:200px;margin:0"><input id="acQ" placeholder="Search actions, people, devices" autocomplete="off" aria-label="Search actions"></div>
         <label class="toggle"><input type="checkbox" id="acShowDone"> Show completed</label>
+        <button type="button" class="btn ghost sm msp" id="acSp">Export for SharePoint</button>
       </div>
       <p class="sub" id="acCount"></p>
       <div class="tw"><table id="acTable" data-cols-off="5"></table></div>
@@ -111,6 +112,7 @@ window.VIEWS.actions = {
         : `<p class="sub">Nothing confirmed fixed since ${esc(fmtDate(since, true))}.</p>`)
         + (wait.length ? `<p class="sub msp">${wait.length} more marked done, waiting for the next data pull to confirm: ${wait.map(f => esc(f.title)).join('; ')}.</p>` : '');
     };
+    $('acSp').addEventListener('click', () => ActionExport.open({ client: m.environment.Name, say: t => { $('statusLine').textContent = t; } }));
     $('acSince').value = acSince();
     $('acSince').addEventListener('change', drawFixed);
     drawFixed();
