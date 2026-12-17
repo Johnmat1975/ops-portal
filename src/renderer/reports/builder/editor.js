@@ -91,9 +91,11 @@
   }
 
   // ---------- Headings ----------
-  function head(S, title, sub, chipEl) {
+  // helpEl: the "?" for the status beside the title. Outside the heading, so the heading still reads as the control's name.
+  function head(S, title, sub, chipEl, helpEl) {
     return h('div', { class: 'app-bld-ed-h' },
       B.fk(h('h2', { id: 'edTitle', class: 'app-bld-pane-t app-bld-ed-t', tabindex: '-1' }, h('span', { text: title }), chipEl ? ' ' : null, chipEl || null), 'ed:title'),
+      helpEl || null,
       sub ? h('p', { class: 'app-hint', text: sub }) : null);
   }
   const lockedBox = (title, ...kids) => h('section', { class: 'app-bld-locked', 'data-origin': 'liongard', 'aria-label': title },
@@ -310,7 +312,7 @@
       }, 0));
     });
     return [
-      head(S, `${c.id} ${c.name}`, `${fw.name || c.packKey} · ${(fw.groups && fw.groups[c.group]) || c.group}`, B.chipOf(c)),
+      head(S, `${c.id} ${c.name}`, `${fw.name || c.packKey} · ${(fw.groups && fw.groups[c.group]) || c.group}`, B.chipOf(c), B.helpOf(c)),
       c.hidden ? banner('info', 'This control’s group is hidden.', `It still prints, in Appendix D (${['fail', 'risk', 'partial', 'inpart'].includes(c.status) ? 'Open findings' : 'Excluded'}). Show the group again from the Control-by-control evidence section.`) : null,
       yourInput,
       evidence,

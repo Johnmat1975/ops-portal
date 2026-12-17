@@ -59,6 +59,12 @@
     return { word: c.word || base.word, tone: base.tone, glyph: base.glyph };
   };
   B.chipOf = c => ST.chip(document, B.statusOf(c));
+  // What this control's status means, then AGING or STALE when the word carries one.
+  B.helpOf = c => {
+    const H = window.Help; if (!H) return null;
+    const w = String(B.statusOf(c).word), keys = [c.noEvidence ? 'r_none' : H.STATUS[c.status] || 'r_notTested', /AGING/.test(w) ? 'r_aging' : null, /STALE/.test(w) ? 'r_stale' : null].filter(Boolean);
+    return H.termsEl(keys, 'What this means:');
+  };
 
   // Does a control pass the outline filters?
   B.matches = (S, c) => {
@@ -238,6 +244,7 @@
       h('ul', { class: 'app-bld-secs', 'aria-labelledby': 'secTitle' }, S.draft.sections.map(s => sectionRow(S, s, order))),
       h('p', { class: 'app-hint', text: 'Move body sections with the arrow buttons, or Alt+Up and Alt+Down.' }),
       h('h3', { class: 'app-bld-sub', id: 'ctlTitle', text: 'Controls' }),
+      window.Help ? window.Help.termsEl(['r_pass', 'r_part', 'r_fail', 'r_none', 'r_att', 'r_await', 'r_notTested', 'r_risk', 'r_aging', 'r_stale'], 'Status words:') : null,
       filterBar(S),
       controlList(S));
   };
