@@ -2,8 +2,8 @@
 
 // Tool categories, by Liongard inspector alias (case-insensitive substring match).
 const TOOL_CATEGORIES = [
-  { key: 'rmm', label: 'RMM', match: ['NinjaOne', 'Datto RMM', 'ConnectWise Automate', 'N-able', 'N-central', 'N-sight', 'Kaseya', 'Syncro', 'Atera', 'Continuum RMM', 'Pulseway', 'Action1', 'Intune'] },
-  { key: 'edr', label: 'EDR / AV', match: ['CrowdStrike', 'SentinelOne', 'Sophos', 'Huntress', 'Defender for Endpoint', 'ESET', 'Bitdefender', 'Webroot', 'Malwarebytes', 'Datto EDR', 'Cylance', 'Carbon Black', 'Trend Micro', 'Acronis Cyber', 'Blackpoint', 'SonicWall Capture Client'] },
+  { key: 'rmm', label: 'RMM', match: ['NinjaOne', 'Datto RMM', 'ConnectWise Automate', 'N-able', 'N-central', 'N-sight', 'Kaseya', 'Syncro', 'Atera', 'Continuum RMM', 'Pulseway', 'Action1', 'Intune', 'Mosyle'] },
+  { key: 'edr', label: 'EDR / AV', match: ['CrowdStrike', 'SentinelOne', 'Sophos', 'Huntress', 'Defender for Endpoint', 'ESET', 'Bitdefender', 'Webroot', 'Malwarebytes', 'Datto EDR', 'Cylance', 'Carbon Black', 'Trend Micro', 'Acronis Cyber', 'Blackpoint', 'SonicWall Capture Client', 'ThreatDown'] },
   { key: 'control', label: 'App control', match: ['ThreatLocker', 'AutoElevate', 'CyberFOX', 'Airlock'] },
   { key: 'hardening', label: 'Hardening', match: ['Senteon', 'CIS-CAT'] },
   { key: 'monitoring', label: 'Monitoring', match: ['LogicMonitor', 'PRTG', 'Domotz', 'Zabbix', 'Datadog'] },

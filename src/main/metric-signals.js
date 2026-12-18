@@ -3,16 +3,16 @@
 // rules work from the metric name and value shape. They are deliberately conservative: a metric only becomes a
 // finding when its name says what is wrong (threats, failures, missing MFA, stale devices) and its value shows it.
 
-const BAD = /threat|infect|malware|incident|compromis|stealer|breach|ransom|unwanted access|\bfail(ed|ure|ing|s)?\b|\berrors?\b|without (mfa|2fa|multi)|no (mfa|2fa)|(mfa|2fa) (not|disabled)|unhealthy|critical|violation|\bdown\b|offline|unprotected|infected/;
-const WARN = /stale|inactive|dormant|disused|no recent (login|sign|check)|not (checked|reporting|seen|protected|enrolled|activated|licen[cs]ed|encrypted|registered|compliant|configured|signed)|missing|pending|outdated|out of date|upgradable|vulnerab|expired|expiring|past due|overdue|end of (life|support)|unsupported|\bdisabled\b|bypass|never (logged|signed)|without (filevault|bitlocker|disk encryption|encryption|anti.?virus|edr|agent)|password never expires|unassigned|over.?licen|risky|exposed|exposure|open port|guest (accounts?|users?)|external forward|quarantin|deferred|reboot required/;
+const BAD = /threat|infect|malware|incident|compromis|stealer|breach|ransom|unwanted access|\bfail(ed|ure|ing|s)?\b|\berrors?\b|without (mfa|2fa|multi)|no (mfa|2fa)|(mfa|2fa) (not|disabled)|unhealthy|critical|violation|\bdown\b|offline|unprotected|infected|not backed up|not in any backup|known exploited|\bcisa\b|open detections?/;
+const WARN = /stale|inactive|dormant|disused|no recent (login|sign|check)|not (checked|reporting|seen|protected|enrolled|activated|licen[cs]ed|encrypted|registered|compliant|configured|signed)|missing|pending|outdated|out of date|upgradable|vulnerab|expired|expiring|past due|overdue|end of (life|support)|unsupported|\bdisabled\b|bypass|never (logged|signed)|without (filevault|bitlocker|disk encryption|encryption|anti.?virus|edr|agent)|password never expires|unassigned|over.?licen|risky|exposed|exposure|open port|guest (accounts?|users?)|external forward|quarantin|deferred|reboot required|requiring reboot|isolated (endpoint|device|host|machine|computer)s?|update available|not on recommended|old snapshots?|without expiry|stopped (core )?services?|empty (call )?queues?|invalid|replacement.?due|high.?risk|non.?compliant|\beox\b|without (an? |active )?(warranty|subscription)|suspended tenants?|weakened|below \d+% free/;
 const NOT_A_PROBLEM_COUNT = /total|capacity|bytes|\bsize\b|version|percent|%|ratio|days since|\bdays\b|memory|\bram\b|\bmb\b|\bgb\b|cpu|uptime|interval|threshold|limit|score/;
-const CONTROL = /\bmfa\b|2fa|two.?factor|multi.?factor|encrypt|bitlocker|filevault|firewall|intrusion|\bips\b|anti.?virus enabled|anti.?malware service enabled|real.?time protection|tamper|defender healthy|secure boot|dnssec|dmarc exists|both present|dkim found|security defaults|lockout|password complexity|gatekeeper/;
-const TRUE_IS_BAD = /expiring|expired|changes pending|out of date|outdated|vulnerable|anonymous|open relay|guest access enabled|public access enabled|exposed|smbv1 enabled|telnet enabled|legacy auth|(anydesk|teamviewer|screenconnect|splashtop|logmein|ammyy|vnc|rustdesk).*installed/;
+const CONTROL = /\bmfa\b|2fa|two.?factor|multi.?factor|encrypt|bitlocker|filevault|firewall|intrusion|\bips\b|anti.?virus enabled|anti.?malware service enabled|real.?time protection|tamper|defender healthy|secure boot|dnssec|dmarc exists|both present|dkim found|security defaults|gateway (av|anti.?virus)|content filter|two.?step|sso (required|enabled|enforced)|lockout|password complexity|gatekeeper/;
+const TRUE_IS_BAD = /end.?of.?life|expiring|expired|changes pending|out of date|outdated|vulnerable|anonymous|open relay|guest access enabled|public access enabled|exposed|smbv1 enabled|telnet enabled|legacy auth|(anydesk|teamviewer|screenconnect|splashtop|logmein|ammyy|vnc|rustdesk).*installed/;
 // Names that look like problems but describe a good state or a setting.
-const BENIGN = /without breach|count by user|reversible|missing (mac|hostname)|^disabled users|(count|number) of disabled users|\bdisabled users (count|list)|with(?!out)\b.*\benabled\b|(guest|legacy|smb\w*|telnet|autorun|remote)\b.*disabled|interface|purge|after delay|setting|policy count|polic(y|ies)$|\bgroups?\b count|failover|enabled count|online|(?<!un)healthy|\bactive (user|device|endpoint|computer)s?\b(?! with)/;
+const BENIGN = /without breach|count by user|reversible|missing (mac|hostname)|^disabled users|(count|number) of disabled users|\bdisabled users (count|list)|with(?!out)\b.*\benabled\b|(guest|legacy|smb\w*|telnet|autorun|remote)\b.*disabled|interface|purge|after delay|setting|policy count|polic(y|ies)$|\bgroups?\b count|failover|enabled count|online|(?<!un)healthy|\bactive (user|device|endpoint|computer)s?\b(?! with| over)/;
 // Features that are risky when on (so "… Disabled" is the good state).
 const RISKY = /legacy auth|smb ?v?1|telnet|guest access|autorun|anonymous|basic auth|remote registry/;
-const EXPIRY = /expir|renew|warranty|end of (life|support)|valid (until|to)|not after|support end/;
+const EXPIRY = /expir|renew|until due|trial end|warranty|end of (life|support)|valid (until|to)|not after|support end/;
 const VERSION = /firmware|software version|os version|agent version|\bversion\b|operating system$/;
 
 const isEmpty = v => v == null || v === '' || v === '-' || v === '--' || /^(null|undefined|none|n\/a|null\.null\.null|-)$/i.test(String(v).trim()) || (Array.isArray(v) && (!v.length || v.every(isEmpty)));
@@ -75,9 +75,10 @@ function classify(metric, now = new Date()) {
 
   // Counts and lists that name a problem.
   const window = /\([^)]*\bdays?\)|\b(last|in|within|over|past|>) ?\d+ days?\b/g;   // a time window, not a duration
-  if (count != null && count > 0 && !HANDLED(n) && !NOT_A_PROBLEM_COUNT.test(n.replace(/\bcount\b/, '').replace(window, ''))) {
+  if (count != null && count > 0 && !HANDLED(n) && !NOT_A_PROBLEM_COUNT.test(n.replace(/\bcount\b/, '').replace(window, '').replace(/below \d+% free/, 'low free'))) {
     let sev = BAD.test(n) ? 'bad' : WARN.test(n) ? 'warn' : null;
     if (sev === 'bad' && /printer|quarantin/.test(n)) sev = 'warn';   // offline printers and quarantined (already handled) threats are worth a look, not an alarm
+    if (sev === 'bad' && /offline/.test(n) && /endpoint|workstation|computer|laptop|phone/.test(n)) sev = 'warn';   // laptops and phones are often just switched off
     if (sev && !BENIGN.test(n)) {
       out.push({ kind: 'finding', sev, label, value: count, list: Array.isArray(raw) ? raw.filter(x => !isEmpty(x)).slice(0, 25) : null, stem: stem(name) });
     }
@@ -89,8 +90,11 @@ function classify(metric, now = new Date()) {
     // "<protection> Disabled" = true means the protection is off; "<risky feature> Disabled" = false means the risky feature is on.
     else if (v === true && /\bdisabled\b/.test(n) && CONTROL.test(n) && !RISKY.test(n)) out.push({ kind: 'finding', sev: 'warn', label, value: 'Yes', stem: stem(name) });
     else if (v === false && /\bdisabled\b/.test(n) && RISKY.test(n)) out.push({ kind: 'finding', sev: 'warn', label, value: 'No (still on)', stem: stem(name) });
+    else if (v === false && /quorate|has (a )?recent backup|licen[cs]e present/.test(n)) out.push({ kind: 'finding', sev: /quorate/.test(n) ? 'bad' : 'warn', label, value: 'No', stem: stem(name) });
     else if (v === true && TRUE_IS_BAD.test(n) && !/not installed|\bdisabled\b/.test(n)) out.push({ kind: 'finding', sev: /expired|vulnerable|anonymous|open relay|smbv1|telnet/.test(n) ? 'bad' : 'warn', label, value: 'Yes', stem: stem(name) });
   }
+  // A backup status sent as text ("Failed", "Missed").
+  if (typeof v === 'string' && /backup (status|result)/.test(n) && /\b(fail(ed|ure)?|error|missed)\b/i.test(v)) out.push({ kind: 'finding', sev: 'bad', label, value: v, stem: stem(name) });
   // Expiry dates (licences, warranties, subscriptions, certificates, domains).
   if (EXPIRY.test(n) && !/count|\blist\b|in \d+ days|or less|within/.test(n)) {
     let d = null;
@@ -99,7 +103,7 @@ function classify(metric, now = new Date()) {
     if (d) out.push({ kind: 'expiry', label, date: d.toISOString().slice(0, 10), days: Math.floor((d - now) / 864e5) });
   }
   // Versions, for drift across identical devices.
-  if (VERSION.test(n) && !/count|\blist\b|summary|distinct/.test(n) && (typeof v === 'string' || typeof v === 'number') && String(v).length < 60) {
+  if (VERSION.test(n) && !/count|\blist\b|summary|distinct|devices|available|recommended|outdated|end.?of.?life/.test(n) && (typeof v === 'string' || typeof v === 'number') && String(v).length < 60) {
     out.push({ kind: 'version', label, value: String(v) });
   }
   return out;

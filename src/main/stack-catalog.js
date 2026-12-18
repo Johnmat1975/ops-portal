@@ -1,5 +1,5 @@
 // What each Liongard inspector does for a client, so every page can work with any stack.
-// Each of the 117 inspectors in Liongard's catalogue (Oct 2026) maps to one or more capabilities.
+// Each of the 137 inspectors in Liongard's catalogue (Dec 2026) maps to one or more capabilities.
 // An inspector that isn't listed (a new one) falls back to its Liongard category, so it still shows up.
 
 const CAPABILITIES = [
@@ -31,6 +31,8 @@ const INSPECTORS = {
   'OneLogin': I(['identity'], 'SSO'),
   'CIPP': I(['identity', 'cloud'], 'M365 management'),
   'Admin by Request': I(['security', 'identity'], 'Privilege management'),
+  'Bitwarden': I(['identity'], 'Password manager'),
+  '1Password': I(['identity'], 'Password manager'),
   // Email & domains
   'Internet Domain/DNS': I(['email'], 'Domain & DNS'),
   'TLS/SSL': I(['email'], 'Certificates'),
@@ -38,6 +40,7 @@ const INSPECTORS = {
   'Cloudflare': I(['email', 'network'], 'DNS & edge'),
   'Vade': I(['email', 'security'], 'Email security'),
   'Barracuda Email Gateway Defense': I(['email', 'security'], 'Email security'),
+  'Proofpoint Essentials': I(['email', 'security'], 'Email security'),
   // Endpoint security
   'CrowdStrike EDR': I(['security'], 'EDR'),
   'SentinelOne': I(['security'], 'EDR'),
@@ -54,6 +57,10 @@ const INSPECTORS = {
   'Arctic Wolf': I(['security'], 'MDR'),
   'Qualys': I(['security'], 'Vulnerability scanning'),
   'Shodan': I(['security', 'monitoring'], 'External exposure'),
+  'ThreatDown OneView': I(['security'], 'EDR'),
+  'Blackpoint Cyber': I(['security'], 'MDR'),
+  'Palo Alto Prisma Browser': I(['security', 'ai'], 'Secure browser'),
+  'Fortinet FortiSIEM': I(['security', 'monitoring'], 'SIEM'),
   // Device management & patching
   'NinjaOne': I(['management'], 'RMM'),
   'Datto RMM': I(['management'], 'RMM'),
@@ -68,6 +75,8 @@ const INSPECTORS = {
   'Addigy (Legacy)': I(['management'], 'Mac MDM'),
   'Iru': I(['management'], 'Apple MDM'),
   'Jamf Pro': I(['management'], 'Apple MDM'),
+  'Mosyle': I(['management'], 'Apple MDM'),
+  'Microsoft Intune': I(['management', 'security'], 'MDM'),
   'ImmyBot': I(['management'], 'Deployment'),
   'Watchman Monitoring': I(['management', 'monitoring'], 'Device monitoring'),
   'Windows Workstation': I(['management', 'security'], 'Liongard agent'),
@@ -84,10 +93,15 @@ const INSPECTORS = {
   'Acronis Cyber Cloud': I(['backup', 'security'], 'Backup & protection'),
   'StorageCraft SPX': I(['backup'], 'Backup'),
   'Slide': I(['backup'], 'BCDR'),
+  'Axcient x360Cloud': I(['backup', 'cloud'], 'SaaS backup'),
+  'Redstor': I(['backup'], 'Backup'),
   // Firewall & network
   'SonicWall': I(['network'], 'Firewall'),
   'Fortinet Fortigate': I(['network'], 'Firewall'),
   'Fortinet FortiManager': I(['network'], 'Firewall management'),
+  'SonicWall NSM': I(['network'], 'Firewall management'),
+  'WatchGuard Cloud': I(['network', 'security'], 'Firewall management'),
+  'Fortinet FortiNAC': I(['network', 'security'], 'Network access control'),
   'Watchguard': I(['network'], 'Firewall'),
   'Palo Alto': I(['network'], 'Firewall'),
   'Palo Alto Panorama': I(['network'], 'Firewall management'),
@@ -105,6 +119,9 @@ const INSPECTORS = {
   'EnGenius': I(['network'], 'Switching & Wi-Fi'),
   'Ubiquiti Unifi': I(['network'], 'Switching & Wi-Fi'),
   'UniFi Cloud': I(['network'], 'Switching & Wi-Fi'),
+  'HPE Aruba Central': I(['network'], 'Switching & Wi-Fi'),
+  'Aruba EdgeConnect': I(['network'], 'SD-WAN'),
+  'Cisco Business Dashboard': I(['network'], 'Switching & Wi-Fi'),
   'Corero SmartWall': I(['network', 'security'], 'DDoS protection'),
   'Cisco Umbrella': I(['network', 'security'], 'DNS filtering'),
   'iboss': I(['network', 'security'], 'Web security'),
@@ -118,6 +135,7 @@ const INSPECTORS = {
   'Hyper-V': I(['servers'], 'Hypervisor'),
   'VMware ESXi': I(['servers'], 'Hypervisor'),
   'VMware vCenter': I(['servers'], 'Hypervisor management'),
+  'Proxmox VE': I(['servers'], 'Hypervisor'),
   'SQL Server': I(['servers'], 'Database'),
   'Synology NAS': I(['servers', 'backup'], 'Storage'),
   // Cloud & SaaS
@@ -147,10 +165,12 @@ const INSPECTORS = {
   'Lexful': I(['business'], 'Documentation'),
   'Pax8': I(['business'], 'Distribution & billing'),
   'ControlMap': I(['business'], 'Compliance management'),
+  'ScalePad Lifecycle Manager X': I(['business'], 'Lifecycle & warranty'),
   'Roar': I(['business'], 'Liongard platform'),
   // Telephony
   '3CX': I(['voice'], 'Phone system'),
   '3CX (Legacy)': I(['voice'], 'Phone system'),
+  'RingCentral': I(['voice'], 'Phone system'),
 };
 
 const FALLBACK = { cloud: 'cloud', network: 'network', endpoint: 'management', appservices: 'other' };

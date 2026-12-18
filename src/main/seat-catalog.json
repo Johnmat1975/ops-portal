@@ -872,5 +872,15 @@
     },
     "purchased": null,
     "caveat": "Counts managed Macs, for per-device pricing"
+  },
+  "ThreatDown OneView": {
+    "product": "ThreatDown (Malwarebytes) endpoint protection",
+    "unit": "device",
+    "used": {
+      "q": "summary.endpoints",
+      "metric": "ThreatDown OneView: Endpoints"
+    },
+    "purchased": null,
+    "caveat": "Counts endpoints on each customer site. The parent system (the whole OneView account) isn't counted"
   }
 }
