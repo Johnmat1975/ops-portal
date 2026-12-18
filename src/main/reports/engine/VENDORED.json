@@ -11,7 +11,7 @@
     },
     "catalog.js": {
       "source": "src/main/catalog.js",
-      "sha256": "326583a2af03a5ca0406761754306188a67af4b4f68a65798de072f121f0055a"
+      "sha256": "fae89edaaaf80bd2177f6560470f8adff8f477349ffc4feafb460f15395eb7b8"
     },
     "compliance-rules.js": {
       "source": "src/main/compliance-rules.js",
@@ -71,7 +71,7 @@
     },
     "metric-signals.js": {
       "source": "src/main/metric-signals.js",
-      "sha256": "d802e61706d1beb3868e62ab257ede8b659ba77c53a0a6b9e6b271b54879d8ea"
+      "sha256": "20bca6eed42479d83983b771dc4f80938a61a82fac229f5732a71ad00e20dff8"
     },
     "panels/compliance.js": {
       "source": "src/main/panels/compliance.js",
@@ -79,7 +79,7 @@
     },
     "panels/coverage.js": {
       "source": "src/main/panels/coverage.js",
-      "sha256": "d60296a1bae5595ecad3e48d6ddff30f648f5a91e8828ffb2ba4724cc6181350"
+      "sha256": "4280549ab86387f55c3fcc2bca5a30fa59bc1246d6ef5d5c25ebf7870123972b"
     },
     "panels/email.js": {
       "source": "src/main/panels/email.js",
@@ -119,15 +119,15 @@
     },
     "panels/user-devices.js": {
       "source": "src/main/panels/user-devices.js",
-      "sha256": "6adf29c9ae395898eb8464f19d62e607dd8f715c57e1b846055fcdfe23f6b49c"
+      "sha256": "61c24ddd7546b5386b26ea5fff64564dc7176455f9fca0b03ad3855ca54cfe0b"
     },
     "seat-catalog.json": {
       "source": "src/main/seat-catalog.json",
-      "sha256": "a9bceb7b8494aa5d40f680dbf2a87af40054bddf54211a6ae11c18130fd76709"
+      "sha256": "b29b6c7222c48a1db91b8bfa99ebff1da26037b9856a2c230eaa8e41f2b56d48"
     },
     "stack-catalog.js": {
       "source": "src/main/stack-catalog.js",
-      "sha256": "d3d42f4bfcfdc0e997b981735249588b7df46f8d6e069601d3ba44ef1ccc12d8"
+      "sha256": "2cdd33e6cbccce0fb9f43f9b951de9307c5ae5b614cf1fb38aafa6d77680c175"
     },
     "stack.js": {
       "source": "src/main/stack.js",
