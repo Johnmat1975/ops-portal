@@ -13,6 +13,7 @@ const LINKS = {
   'NinjaOne': { strength: 'last', query: 'Devices[].{host: systemName || dnsName, user: lastLoggedInUser, seen: lastContact}' },
   'Continuum RMM': { strength: 'last', query: 'Devices[].{host: machineName || hostName, user: lastLoginUser, seen: lastSeenOnline}' },
   'SentinelOne': { strength: 'last', query: 'Agents[].{host: computerName, user: lastLoggedInUserName || osUsername, seen: lastActiveDate}' },
+  'ThreatDown OneView': { strength: 'last', query: 'endpoints.results[].{host: hostName || displayName, user: lastUser, seen: lastSeen}' },   // verified Dec 2026
   'Sophos Central': { strength: 'last', query: 'Endpoints[].{host: hostname, user: associatedPerson.viaLogin || associatedPerson.name, seen: lastSeenAt}' },
 };
 

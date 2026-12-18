@@ -1,7 +1,7 @@
 // Stack coverage: every device the client has, whatever its Liongard review state, against the tools that should be on it.
 // Shows the actual RMM, AV/EDR and backup products per device, whether protection is really active, devices the tools
 // disagree about, and gaps against a per-client policy of what workstations and servers must have.
-// Tools are recognised through the capability map of all 117 Liongard inspectors (stack-catalog.js), so any vendor counts.
+// Tools are recognised through the capability map of all 137 Liongard inspectors (stack-catalog.js), so any vendor counts.
 const { pMap } = require('../api');
 const { osSupport } = require('../catalog');
 const { profileOf } = require('../stack-catalog');
@@ -10,11 +10,20 @@ const { SIGNALS, current } = require('../stack');
 const WIN_Q = '{name: SystemInfo.CSName, caption: SystemInfo.Caption, build: SystemInfo.BuildNumber, ' +
   'av: DefenderInfo.Status.AntivirusEnabled, rtp: DefenderInfo.Status.RealTimeProtectionEnabled, sigOld: DefenderInfo.Status.DefenderSignaturesOutOfDate, mode: DefenderInfo.Status.AMRunningMode, ' +
   'thirdPartyAv: AntivirusSoftware[].displayName, fw: Firewall.{d: Domain, p: Private, u: Public}, pending: AvailableUpdates[].Title}';
+// Tools whose devices don't reach Liongard's Asset Inventory: read their device names from the dataprint so Coverage can
+// still show the tool on each device. Field names verified against a live dataprint (Dec 2026).
+const DEVICE_READS = { 'ThreatDown OneView': 'endpoints.results[].hostName' };
 const DEFAULT_STALE_DAYS = 45;   // devices not seen for this long are stale, matching Liongard Asset Inventory (changeable in Settings)
 
 async function collect(api, env) {
   const [devices, sys, alerts] = await Promise.all([api.inventory('devices', env.ID), api.systems(env.ID), api.alerts(env.ID)]);
   const agents = sys.filter(s => s.enabled && s.systemDetailId && /^Windows (Workstation|Server)$/.test(s.inspector || ''));
+  const reads = sys.filter(s => s.enabled && s.systemDetailId && DEVICE_READS[s.inspector]);
+  const toolDevices = {};
+  await pMap(reads, 4, async s => {
+    const hosts = await api.evaluate(s.systemDetailId, DEVICE_READS[s.inspector]).catch(() => null);   // unreadable: the tool just isn't matched to devices
+    if (Array.isArray(hosts)) (toolDevices[s.inspector] || (toolDevices[s.inspector] = [])).push(...hosts.filter(Boolean).map(short));
+  });
   const windows = await pMap(agents, 6, async s => ({ systemId: s.systemId, systemDetailId: s.systemDetailId, inspectedOn: s.inspectedOn, ...(await api.evaluate(s.systemDetailId, WIN_Q).catch(err => ({ _error: String(err.message || err) }))) }));   // a failed read is unknown, never "off"
   return {
     environment: env,
@@ -25,6 +34,7 @@ async function collect(api, env) {
     deployed: [...new Set(sys.filter(s => s.enabled).map(s => s.inspector))],
     systems: sys.filter(s => s.enabled).map(s => ({ inspector: s.inspector, name: s.name, systemId: s.systemId, systemDetailId: s.systemDetailId, lpId: s.lpId, inspectorId: s.inspectorId })),
     windows,
+    toolDevices,
     bitlockerAlerts: alerts.filter(a => /bitlocker|not encrypted|encrypt/i.test(`${a.Name} ${a.Description || ''}`) && !/clos/i.test((a.Status && a.Status.Name) || ''))
       .map(a => ({ name: a.Name, system: alertTarget(a.Name), created: a.CreatedOn, id: a.ID })),
   };
@@ -57,7 +67,7 @@ const CATS = [
   { key: 'rmm', label: 'RMM / MDM', test: p => p.caps.includes('management') && !/Liongard agent|Printers/.test(p.role) },
   { key: 'edr', label: 'EDR / AV', test: p => /EDR|MDR|Antivirus|Backup & protection/.test(p.role) },
   { key: 'control', label: 'App control', test: p => /Application control|Privilege management|Hardening/.test(p.role) },
-  { key: 'backup', label: 'Backup', test: p => p.caps.includes('backup') && !/Storage/.test(p.role) },
+  { key: 'backup', label: 'Backup', test: p => p.caps.includes('backup') && !/Storage|SaaS backup/.test(p.role) },   // SaaS backup protects mailboxes, not devices
   { key: 'agent', label: 'Liongard agent', test: p => p.role === 'Liongard agent' },
 ];
 const catOf = alias => { const p = profileOf(alias); const c = CATS.find(c => c.test(p)); return c ? c.key : null; };
@@ -69,7 +79,7 @@ function vendor(name) {
   if (/defender for endpoint|\bmde\b|\bsense\b/i.test(s)) return 'Defender for Endpoint';
   if (/defender|windows security/i.test(s)) return 'Microsoft Defender';
   const known = [['crowdstrike', 'CrowdStrike'], ['sentinel', 'SentinelOne'], ['sophos', 'Sophos'], ['huntress', 'Huntress'], ['cylance', 'Cylance'], ['webroot', 'Webroot'], ['eset', 'ESET'], ['bitdefender', 'Bitdefender'],
-    ['malwarebytes', 'Malwarebytes'], ['trend', 'Trend Micro'], ['carbon black', 'Carbon Black'], ['symantec|norton', 'Symantec'], ['mcafee|trellix', 'Trellix (McAfee)'], ['kaspersky', 'Kaspersky'], ['acronis', 'Acronis'],
+    ['malwarebytes', 'Malwarebytes'], ['threatdown', 'ThreatDown'], ['trend', 'Trend Micro'], ['carbon black', 'Carbon Black'], ['symantec|norton', 'Symantec'], ['mcafee|trellix', 'Trellix (McAfee)'], ['kaspersky', 'Kaspersky'], ['acronis', 'Acronis'],
     ['capture client', 'SonicWall Capture Client'], ['withsecure|f-secure', 'WithSecure'], ['blackpoint', 'Blackpoint'], ['datto edr', 'Datto EDR'], ['avast', 'Avast'], ['\\bavg\\b', 'AVG']];
   const k = known.find(([re]) => new RegExp(re, 'i').test(s));
   return k ? k[1] : null;   // not a recognised AV/EDR product (device records sometimes list ordinary apps)
@@ -103,7 +113,8 @@ function compute(input) {
   const clientEdr = deployedBy('edr').filter(a => !/Defender/i.test(a));
   // Some inspectors don't link devices into Liongard's inventory. A device "missing" a category that includes one of them
   // is unconfirmed (it may be in that tool), not missing; a category with no device data at all can't be judged.
-  const lists = (input.stack && input.stack.deviceLists) || {};   // tools that list their devices in Liongard metrics
+  const lists = { ...((input.stack && input.stack.deviceLists) || {}) };   // tools that list their devices in Liongard metrics
+  for (const [alias, hosts] of Object.entries(input.toolDevices || {})) lists[alias] = [...new Set([...(lists[alias] || []), ...hosts])];   // and tools read directly (DEVICE_READS)
   const sysOf = alias => (input.systems || []).find(x => x.inspector === alias) || {};
   const linking = new Set([...input.devices.flatMap(d => d.inspectors.map(i => i.alias)), ...Object.keys(lists)]);
   const silent = k => deployedBy(k).filter(a => !linking.has(a));
