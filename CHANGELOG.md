@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.13.2
+
+The 20 inspectors Liongard released between October and December 2026 now show up properly. This version also includes everything in 0.13.1.
+
+### New inspectors
+
+- **Every new inspector has its place.** ThreatDown OneView, Blackpoint Cyber, Microsoft Intune, Mosyle, Proofpoint Essentials, SonicWall NSM, WatchGuard Cloud, Fortinet FortiNAC and FortiSIEM, HPE Aruba Central, Aruba EdgeConnect, Cisco Business Dashboard, Proxmox VE, Axcient x360Cloud, Redstor, ScalePad Lifecycle Manager X, Bitwarden, 1Password, Palo Alto Prisma Browser and RingCentral each appear under the job they do, instead of "Not mapped yet".
+- **Their findings come through.** Examples:
+  - Guests with no backup, failed backups, storage running low and old snapshots.
+  - End-of-life versions, end-of-sale notices and hardware without a warranty.
+  - Non-compliant Intune devices and a lapsed Intune licence.
+  - Security services or two-step login turned off.
+  - More users than licences.
+  - Isolated endpoints and endpoints waiting for a reboot.
+- **ThreatDown OneView** counts as the EDR on Stack coverage. It links each device to its last user, and has a row in Licences.
+
+### Changed
+
+- Vulnerabilities on CISA's known-exploited list are now shown as a problem, not a warning.
+- Offline laptops and phones are now a warning, not a problem, because they're often just switched off. Offline firewalls and servers are still a problem.
+- Non-compliant devices that Microsoft Entra reports are now flagged.
+- Microsoft 365 backup (Axcient x360Cloud), Proxmox and ScalePad no longer count as a device's backup or RMM tool on Stack coverage.
+
 ## 0.13.1
 
 One client's data now collects quickly and visibly, actions export to a SharePoint list, and every page has help and a short guide.
