@@ -118,7 +118,10 @@
     "gap": "Signature currency (5.3.1) and periodic scans (5.3.2) are not tested. Liongard does not know which systems are in the cardholder data environment (CDE); results cover every system Liongard sees, which the QSA must reconcile to the CDE.",
     "source": "PCI DSS v4.0.1, Requirement 5. https://www.pcisecuritystandards.org/document_library/ (PCI DSS v4.0.1, June 2024). Wording paraphrased; exact text Unverified (licence click-through).",
     "group": "5",
-    "level": "requirement"
+    "level": "requirement",
+    "cap": [
+      "dmarc"
+    ]
   },
   {
     "id": "5.2.1",
@@ -164,11 +167,14 @@
       "dmarc"
     ],
     "tested": "Inspected domains that are spoofable (no enforcing DMARC or failing SPF for sending domains; no reject policy and -all SPF for non-sending domains).",
-    "gap": "DMARC/SPF protect against spoofing of the client's own domains (commonly cited for 5.4.1); inbound mail filtering is not read. Not tested in this report.",
+    "gap": "DMARC and SPF stop others from sending as the client's own domains: one part of what 5.4.1 asks for. Inbound mail filtering, link and attachment protection, and the process for reported phishing are not read, so this result is IN PART at most, whichever way the domains test.",
     "source": "PCI DSS v4.0.1, Requirement 5.4.1. https://www.pcisecuritystandards.org/document_library/ (PCI DSS v4.0.1, June 2024). Wording paraphrased; exact text Unverified (licence click-through).",
     "group": "5",
     "level": "sub",
-    "parent": "5"
+    "parent": "5",
+    "cap": [
+      "dmarc"
+    ]
   },
   {
     "id": "6",
@@ -268,7 +274,7 @@
     "checks": [
       "leavers"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web).",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out).",
     "gap": "Cannot see termination dates, so \"immediately\" is not testable.",
     "source": "PCI DSS v4.0.1, Requirement 8.2.5. https://www.pcisecuritystandards.org/document_library/ (PCI DSS v4.0.1, June 2024). Wording paraphrased; exact text Unverified (licence click-through).",
     "group": "8",
@@ -416,7 +422,7 @@
     "checks": [
       "os"
     ],
-    "tested": "Supporting only: every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. It is input to the review; it does not show the review was done.",
+    "tested": "Supporting only: every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked. It is input to the review; it does not show the review was done.",
     "gap": "The review itself is an attestation: the client confirms that hardware and software technologies in use are reviewed at least every 12 months, including continued vendor support and end-of-life plans. Out-of-support endpoints Liongard sees are supporting input, not scored here. Liongard does not know which systems are in the cardholder data environment (CDE).",
     "source": "PCI DSS v4.0.1, Requirement 12.3.4. https://www.pcisecuritystandards.org/document_library/ (PCI DSS v4.0.1, June 2024). Wording paraphrased; exact text Unverified (licence click-through).",
     "group": "12",

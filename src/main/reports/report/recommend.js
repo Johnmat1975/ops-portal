@@ -1,4 +1,4 @@
-// Framework recommender and coverage preview (AC-06).
+// Framework recommender and coverage preview.
 // The rules are data (packs/recommend.json); this module only interprets them. There is no eval and no code in the
 // data: a condition is a small JSON tree (region, country, vertical, size, cert, yes, no, all, any, not, always).
 //
@@ -106,7 +106,7 @@ function evaluate(cond, env) {
   }
 }
 
-// ---------- Coverage preview (AC-06) ----------
+// ---------- Coverage preview ----------
 // The stack capabilities a control row's evidence needs: from its checks (legacy packs) or its LCCs (new packs).
 function rowCapabilities(row, idx) {
   const lccs = row.lccs || (row.checks || []).map(k => idx.checkToLcc.get(k)).filter(Boolean);
@@ -118,7 +118,7 @@ function rowCapabilities(row, idx) {
 // Before a pull (basis 'ceiling'): N counts only full or partial rows whose source capability the client has; without
 // capabilities (nothing known about the stack yet) n is null and `possible` is the ceiling over every capability. Either
 // way it is an upper bound ("at most").
-// FIX-A A16: after a pull (`evidenced` given, basis 'pull'), N is the number of controls the roll-up evidences from that
+// -A A16: after a pull (`evidenced` given, basis 'pull'), N is the number of controls the roll-up evidences from that
 // pull after its gates: the same rule and the same number as the report's "Liongard evidences N of M"
 // (model.js lockedOf → fw.<id>.evidenced). S4 said 10 of 37 while the report said 9 of 37 for the same pull.
 function coveragePreview(pack, capabilities, { commonIndex, settings, evidenced = null }) {
@@ -156,7 +156,7 @@ function cleanCapabilities(list) {
   return [...new Set(list.filter(c => typeof c === 'string' && CAP_IDS.has(c)))];
 }
 
-// FIX-A A16: pack id → controls evidenced by a pull, after the roll-up's gates (no MSP marks: an attestation is never
+// -A A16: pack id → controls evidenced by a pull, after the roll-up's gates (no MSP marks: an attestation is never
 // evidenced, and an accepted risk only relabels a fail, so marks can't change this count). null without a usable pull.
 function evidencedFrom(snapshot, loaded) {
   if (!snapshot || !Array.isArray(snapshot.checks)) return null;
@@ -178,10 +178,10 @@ const lower = s => /^[A-Z][A-Z0-9]/.test(s) ? s : s.charAt(0).toLowerCase() + s.
 //             availability: 'ready'|'unavailable'|'not-yet', availabilityLabel, pack: { id, version, reviewBy, unit } | null,
 //             coverage }],
 //   defaults: [packId] (L13 pre-selection, at most 4), cappedDefaults: [packId], alsoRelevantText }
-// L13: `confirm` is set only on the "possible" tier; a possible item's `because` is a conditional ("If the client …").
+// `confirm` is set only on the "possible" tier; a possible item's `because` is a conditional ("If the client …").
 // `loaded` is report/loader.js loadPacks output. A framework with no pack still appears ("Not available yet: …")
 // whenever the profile points to it; planned frameworks the profile doesn't point to are left out.
-// FIX-A A16: `snapshot` (the newest pull, optional) switches every ready pack's coverage to the pull basis.
+// -A A16: `snapshot` (the newest pull, optional) switches every ready pack's coverage to the pull basis.
 function recommend(profileInput, { loaded, capabilities = null, snapshot = null } = {}) {
   if (!loaded || !loaded.recommend) bad('The framework recommender data is unavailable.');
   const rec = loaded.recommend;
@@ -238,7 +238,7 @@ function recommend(profileInput, { loaded, capabilities = null, snapshot = null 
   for (const { fw, best: best0, reasons, blocked } of results.values()) {
     const cover = covered.get(fw.id) || null;
     const best = cover ? null : best0;
-    // L13: one baseline leads; any further (non-alongside) baseline is Recommended, so it never takes a pre-selected
+    // one baseline leads; any further (non-alongside) baseline is Recommended, so it never takes a pre-selected
     // slot from a "Likely required" framework (for example IE + GB: CE leads, CIS is Recommended, GDPR 32 is picked).
     const second = !!(best && best.tier === 'baseline' && fw.id !== primary && fw.id !== regionBaseline && !best.rule.alongside);
     const tier = best ? (second ? 'recommended' : best.tier) : 'notApplicable';
@@ -252,12 +252,12 @@ function recommend(profileInput, { loaded, capabilities = null, snapshot = null 
       const no = blocked.length ? blocked.flatMap(r => Object.values(r.unless)).filter(v => typeof v === 'string').map(f => question(rec, f).label) : [];
       because = no.length ? `You answered No to: ${[...new Set(no)].map(lower).join('; ')}.` : fw.notApplicable || 'Not indicated by this client’s profile.';
     } else if (tier === 'possible') {
-      // L13: an unanswered question is never stated as a fact: the reason is a conditional ("If the client …").
+      // an unanswered question is never stated as a fact: the reason is a conditional ("If the client …").
       const unsure = best.unsure.map(q => lower(question(rec, q).label));
       because = `Possibly applies: ${best.rule.possibly || `If the answer to ${unsure.join(' and ')} is yes: ${lower(best.rule.because)}`}`;
       confirm = best.rule.confirm || `Confirm: ${unsure.join('; ')}?`;
     } else {
-      // L13: "Confirm" only on the Possibly-applies tier; a Yes the MSP gave is named as their answer.
+      // "Confirm" only on the Possibly-applies tier; a Yes the MSP gave is named as their answer.
       const yes = Object.keys(best.rule.answered || {}).find(f => profile[f] === 'yes');
       because = yes ? best.rule.answered[yes] : best.rule.because;
       if (second) because = `${because} ${(rec.secondBaseline || '{lead} leads for this client.').replace('{lead}', fwName(regionBaseline || primary))}`;
@@ -266,7 +266,7 @@ function recommend(profileInput, { loaded, capabilities = null, snapshot = null 
       id: fw.id, name: fw.name, tier, tierLabel: tierLabel(tier), because, reasons: [...new Set(reasons)], confirm,
       unsure: best ? best.unsure : [], primary: fw.id === primary, alongside: !!(best && best.rule.alongside),
       secondBaseline: second, coveredBy: cover ? cover.by : null, override: cover ? cover.override || null : null,
-      // L13: a Recommended framework left out needs no reason; without one the report lists it neutrally.
+      // a Recommended framework left out needs no reason; without one the report lists it neutrally.
       reasonOptional: tier === 'recommended',
       availability, wave: fw.wave || null,
       availabilityLabel: availability === 'ready' ? null : availability === 'unavailable' ? `Unavailable: ${fw.name}` : `Not available yet: ${fw.name}`,
@@ -279,7 +279,7 @@ function recommend(profileInput, { loaded, capabilities = null, snapshot = null 
   return { profile, regions: env.regions, primaryBaseline: primary, tiers, items, defaults, cappedDefaults, alsoRelevantText: rec.alsoRelevant || null };
 }
 
-// L13: the app's pre-selected frameworks, in order: the lead baseline, then every "Likely required" one, then any
+// the app's pre-selected frameworks, in order: the lead baseline, then every "Likely required" one, then any
 // further Baseline (one offered alongside, e.g. NIST CSF for a US client), at most MAX_FRAMEWORKS. Ready packs only.
 // → { defaults: [packId], cappedDefaults: [packId] } (cappedDefaults: would have been pre-selected but for the cap).
 const MAX_FRAMEWORKS = 4;

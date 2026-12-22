@@ -155,7 +155,10 @@
     "tested": "Inspected domains that are spoofable (no enforcing DMARC or failing SPF for sending domains; no reject policy and -all SPF for non-sending domains).",
     "gap": "Anti-spoofing for email is one technical element of information-transfer rules; the rules are a document.",
     "source": "ISO/IEC 27001:2022 Annex A, control 5.14 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
-    "group": "Organizational"
+    "group": "Organizational",
+    "cap": [
+      "dmarc"
+    ]
   },
   {
     "id": "5.15",
@@ -166,7 +169,7 @@
       "adminAcct",
       "leavers"
     ],
-    "tested": "Enabled personal accounts that hold a top-level admin role (global admin, super admin, owner, domain admin) instead of a separate admin account. Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web).",
+    "tested": "Enabled personal accounts that hold a top-level admin role (global admin, super admin, owner, domain admin) instead of a separate admin account. Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out).",
     "gap": "Policy is a document.",
     "source": "ISO/IEC 27001:2022 Annex A, control 5.15 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
     "group": "Organizational"
@@ -180,7 +183,7 @@
       "stale",
       "leavers"
     ],
-    "tested": "Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed. Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web).",
+    "tested": "Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed. Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out).",
     "gap": "Identity lifecycle hygiene only.",
     "source": "ISO/IEC 27001:2022 Annex A, control 5.16 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
     "group": "Organizational"
@@ -205,7 +208,7 @@
       "leavers",
       "stale"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed.",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed.",
     "gap": "Provisioning approval and reviews are attested.",
     "source": "ISO/IEC 27001:2022 Annex A, control 5.18 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
     "group": "Organizational"
@@ -473,7 +476,7 @@
     "checks": [
       "leavers"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web).",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out).",
     "gap": "Shows access removal after leaving; responsibilities are contractual.",
     "source": "ISO/IEC 27001:2022 Annex A, control 6.5 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
     "group": "People"
@@ -675,8 +678,8 @@
       "hostFw",
       "encrypt"
     ],
-    "tested": "Managed endpoints (Windows agent, RMM or EDR seen) with an EDR product reported, or Microsoft Defender antivirus and real-time protection on. Fails on any endpoint where protection is off or absent. Windows Firewall on for the domain, private and public profiles on agent-reporting Windows endpoints. Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert counts as encrypted.",
-    "gap": "Not tested in this report; endpoint protection, firewall and encryption are the core of user endpoint device security.",
+    "tested": "Managed endpoints (Windows agent, RMM or EDR seen) with an EDR product reported, or Microsoft Defender antivirus and real-time protection on. Fails on any endpoint where protection is off or absent. Windows Firewall on for the domain, private and public profiles on agent-reporting Windows endpoints. Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert is not proof of encryption, so this counts in part at most.",
+    "gap": "Policies, mobile devices and remote wipe are not tested. Endpoint protection, firewall and encryption are the core of user endpoint device security.",
     "source": "ISO/IEC 27001:2022 Annex A, control 8.1 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
     "group": "Technological"
   },
@@ -769,7 +772,7 @@
       "patch",
       "os"
     ],
-    "tested": "Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware. Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date.",
+    "tested": "Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware. Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked.",
     "gap": "No severity, age or CVE data.",
     "source": "ISO/IEC 27001:2022 Annex A, control 8.8 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
     "group": "Technological"
@@ -906,7 +909,7 @@
       "boundary",
       "hostFw"
     ],
-    "tested": "Firewall inspectors that could be read, failed if any row is \"bad\" (for example support or security subscription expired, HA not configured, health errors, warranty ended). It does not read rules, admin exposure or admin credentials. Windows Firewall on for the domain, private and public profiles on agent-reporting Windows endpoints.",
+    "tested": "Firewalls Liongard could read. Ended support, firmware updates or security subscriptions, and protection turned off, fail; high availability, health and warranty findings alone count in part. It does not read rules, admin exposure or admin credentials. Windows Firewall on for the domain, private and public profiles on agent-reporting Windows endpoints.",
     "gap": "Presence and support status only.",
     "source": "ISO/IEC 27001:2022 Annex A, control 8.20 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
     "group": "Technological"
@@ -952,7 +955,7 @@
     "checks": [
       "encrypt"
     ],
-    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert counts as encrypted.",
+    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert is not proof of encryption, so this counts in part at most.",
     "gap": "Disk encryption, alert-based; key management not seen.",
     "source": "ISO/IEC 27001:2022 Annex A, control 8.24 (titles as in ISO/IEC 27002:2022). https://www.iso.org/standard/27001 ; licensed text not reproduced, titles Unverified against a licensed copy.",
     "group": "Technological"

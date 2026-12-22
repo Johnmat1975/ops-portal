@@ -49,7 +49,7 @@ function createCreds({ safeStorage, store, platform = process.platform }) {
 // required lazily so it is never loaded, or packaged, in an installed copy (build.files is src/** only).
 const SYNTH_PATH = path.join(__dirname, '../../../../test/reports/helpers/synth-api.js');
 
-// FIX-A A1 (security S1): the API key must never follow a redirect. The vendored client
+// -A A1 (security S1): the API key must never follow a redirect. The vendored client
 // sends the key in a header and calls the global fetch, which follows 30x by default, so a redirect from Liongard (or
 // anything answering for its host) to another host would carry X-ROAR-API-KEY there. We can't edit the client, so this
 // wraps globalThis.fetch once: every request to https://<instance>.app.liongard.com is sent with `redirect: 'manual'`

@@ -3,7 +3,7 @@
 //
 // Both lists are built from a ReportModel only (pure; no clock, no snapshot), so the CSV of an issued version is
 // rebuilt from its frozen model.json and always matches what was issued. Statuses and counts are read from
-// model.locked (GR-1); MSP text (findings, recommendations, commentary) is labelled as the MSP's in its own column.
+// model.locked; MSP text (findings, recommendations, commentary) is labelled as the MSP's in its own column.
 //
 //   remediationCsv(model) → string   one row per failing or in-part Liongard check, then each open
 //                                    MSP finding, then each MSP recommendation not tied to a check
@@ -56,7 +56,7 @@ const stateOf = (m, t = I18N.EN()) => (m.meta.draft ? t('csv.draft') : t('csv.is
 
 // Live should-fix L24 (ticket-ready CSV): a Client column; the D16 word split into Status (PASS / IN PART / FAIL / …)
 // and Freshness (Current / Aging / Stale / Unknown), so a PSA import can filter on either; Priority pre-filled from
-// severity unless the MSP's recommendation sets one. Still count-only (L8).
+// severity unless the MSP's recommendation sets one. Still count-only.
 const FRESH_IDS = Object.freeze({ current: 'current', aging: 'aging', stale: 'stale', unknown: 'unknown' });
 const MOD_FRESH_IDS = Object.freeze({ AGING: 'aging', STALE: 'stale' });
 const freshWords = t => [Object.freeze(Object.fromEntries(Object.entries(FRESH_IDS).map(([k, id]) => [k, t(`csv.fresh.${id}`)]))), Object.freeze(Object.fromEntries(Object.entries(MOD_FRESH_IDS).map(([k, id]) => [k, t(`csv.fresh.${id}`)])))];
@@ -76,7 +76,9 @@ const REMEDIATION_COLS = Object.freeze(['report', 'version', 'client', 'type', '
   'frameworks', 'controlsAffected', 'suggestedFix', 'raisedBy', 'priority', 'effort', 'targetQuarter', 'owner', 'due', 'price',
   // Framework-native S19 (model-lint), appended so earlier columns keep their places: the framework requirement(s) as
   // "<packId> <group>" (the row ID where a pack has no groups), and who delivers an MSP recommendation.
-  'requirement', 'delivery']);
+  'requirement', 'delivery',
+  // 22 Dec 2026, appended: the MSP's own business risk rating (blank unless they set it).
+  'likelihood', 'impact']);
 const headOf = (cols, t) => cols.map(id => t(`csv.col.${id}`));
 const REMEDIATION_HEAD = headOf(REMEDIATION_COLS, I18N.EN());
 // "<packId> <group>" per affected control, de-duplicated in order (PCI: "pci 8"; CE: "ce A7"; E8: "e8 E8-MFA").
@@ -84,7 +86,7 @@ const requirementOf = (m, keys) => list([...new Set((keys || []).map(k => m.lock
   .map(c => `${c.packId} ${c.group != null && c.group !== '' ? c.group : c.id}`))]);
 const deliveryOf = (r, t = I18N.EN()) => (r && r.delivery ? (Object.hasOwn(MODEL.DELIVERY, r.delivery) ? t(`model.delivery.${r.delivery}`) : '') : '');
 
-// remediationCsv(model): the "fix once, improve many" list (D21). A recommendation tied to a check sits on that
+// remediationCsv(model): the "fix once, improve many" list. A recommendation tied to a check sits on that
 // check's row(s); one tied to no failing check gets its own row. Price prints only when the template shows it.
 // Must-fix report-content: NOT ASSESSED prints as "NOT TESTED BY LIONGARD" (the model keeps the word).
 const statusText = (w, t) => (w === 'NOT ASSESSED' ? t('render.status.notTested') : t.status(w));
@@ -101,14 +103,14 @@ function remediationCsv(model) {
   const findings = sectionOf(m, 'findings');
   for (const c of (findings && findings.checks) || []) {
     const ck = m.locked.checks[c.key] || {};
-    const plan = recsFor(c.key);
+    const plan = recsFor(c.key), pl = (m.plan || {})[c.key] || {};
     const lines = plan.length ? plan : [null];
     for (const r of lines) {
       if (r) used.add(r.id);
       rows.push([...base, t('csv.type.check'), c.key, c.name, sw(splitWord(c.word)[0]), freshnessOf(c.word, ck.band, t), sevOf(c.severity, t), fact(m, c.affected), c.population || '',
         list((c.frameworks || []).map(id => fwName(m, id))), list((c.controls || []).map(k => ctlRef(m, k))), ck.fix || '',
-        r ? t('model.label.recommendation', { who: by }) : t('csv.liongard'), (r && r.priority) || priorityOf(c.severity), r ? r.effort : '', r ? r.quarter : '', r ? r.owner : '', '',
-        r && m.meta.showPrice ? r.price : '', requirementOf(m, c.controls), deliveryOf(r, t)]);
+        r ? t('model.label.recommendation', { who: by }) : t('csv.liongard'), (r && r.priority) || priorityOf(c.severity), r ? r.effort : '', (r && r.quarter) || pl.dueText || '', (r && r.owner) || pl.owner || '', pl.due || '',
+        r && m.meta.showPrice ? r.price : '', requirementOf(m, c.controls), deliveryOf(r, t), sevOf(pl.likelihood, t), sevOf(pl.impact, t)]);
     }
   }
   for (const f of m.findings || []) {
@@ -118,13 +120,13 @@ function remediationCsv(model) {
     rows.push([...base, t('csv.type.finding'), f.id, f.title, [...new Set(words.map(w => sw(splitWord(w)[0])))].join('; '),
       [...new Set(words.map(w => MF[splitWord(w)[1]]).filter(Boolean))].join('; '), sevOf(f.severity, t), '', '',
       '', list((f.controls || []).map(k => ctlRef(m, k))), f.recommendation || '', t('model.label.finding', { who: by }), priorityOf(f.severity), '', '', f.owner || '', f.due || '', '',
-      requirementOf(m, f.controls), '']);
+      requirementOf(m, f.controls), '', '', '']);
   }
   for (const r of recs) {
     if (used.has(r.id)) continue;
     rows.push([...base, t('csv.type.recommendation'), r.id, r.title, '', '', '', '', '', '', list(r.checks), r.text || '', t('model.label.recommendation', { who: by }),
       r.priority || '', r.effort || '', r.quarter || '', r.owner || '', '', m.meta.showPrice ? r.price || '' : '',
-      requirementOf(m, (r.checks || []).flatMap(k => (m.locked.checks[k] && m.locked.checks[k].controls) || [])), deliveryOf(r, t)]);
+      requirementOf(m, (r.checks || []).flatMap(k => (m.locked.checks[k] && m.locked.checks[k].controls) || [])), deliveryOf(r, t), '', '']);
   }
   // Must-fix one-report-per-framework: with one report per framework, the CSV stays one file (the Frameworks column says
   // which reports a row belongs to) and gains a Remediation ID column: the ID each framework's report prints for that
@@ -181,7 +183,7 @@ function check(model) {
   return countOnly(model);
 }
 
-// L8: CSVs are count-only. A model already in the client edition is used as it is; any other is redacted with the
+// CSVs are count-only. A model already in the client edition is used as it is; any other is redacted with the
 // same editions.apply the client report uses (never mutating the input).
 function countOnly(model) {
   if (!model || model.kind !== 'lgcr-report' || !model.locked) throw new Error('This is not a report model.');

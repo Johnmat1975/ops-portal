@@ -9,7 +9,7 @@
 //   "text {name}"                       named parameters; a number parameter is formatted for the report locale
 //   { "one": "…", "other": "…" }         plural forms chosen by Intl.PluralRules on params.count (or params[$count])
 //   [ "…", "…" ]                         a list (lint.claims, basis points, method rules): t.list(key)
-// Nothing here reads a clock: dates are ISO strings from the model, formatted with Intl.DateTimeFormat in UTC (AC-25).
+// Nothing here reads a clock: dates are ISO strings from the model, formatted with Intl.DateTimeFormat in UTC.
 //
 // Exports
 //   translator(language) → t            t(key, params) plus t.list, t.has, t.data, t.src, t.date, t.num, t.status,

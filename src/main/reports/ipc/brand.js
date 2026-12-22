@@ -1,7 +1,7 @@
-// brand group (WP13): the MSP's brand (screen S9) and the picked client's logo.
+// brand group: the MSP's brand (screen S9) and the picked client's logo.
 //   brand:get       { color? } → BrandView. With `color`, the brand slot (live contrast ratios, collision warning) is
 //                   worked out for that colour instead of the saved one, and nothing is saved: the Brand screen's
-//                   live preview uses the same report/brand.js maths the report does (AC-18).
+//                   live preview uses the same report/brand.js maths the report does.
 //   brand:save      { name?, color?, logoAlt?, logoDecorative?, disclaimer?, preparedBy?: { name, role }, pageSize?,
 //                     language?, region?, removeLogo?: true, removeClientLogo?: true } → BrandView. A partial update:
 //                   only the fields sent change. Text is stored as typed; the report escapes it (and the disclaimer
@@ -137,7 +137,7 @@ function viewOf(ctx, { color } = {}) {
     client = { envId: pin.envId, name: pin.envName, logo: null, error: null };
     try { client.logo = readClient(ctx, pin); } catch (err) { client.error = String((err && err.message) || err); }
   }
-  // The same rule the issue pre-flight blocks on (GR-12): an image needs alt text or the decorative flag.
+  // The same rule the issue pre-flight blocks on: an image needs alt text or the decorative flag.
   const issues = [];
   if (brand.logo && !brand.logo.decorative && !brand.logo.alt.trim()) {
     issues.push({ code: 'imageAlt', message: 'Your logo has no alt text. Describe it (for example "Acme IT logo"), or mark it as decorative. Reports can’t be issued until you do.' });

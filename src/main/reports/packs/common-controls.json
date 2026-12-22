@@ -7,7 +7,7 @@
     { "id": "LCC-ID-02", "kind": "technical", "name": "MFA on every account with admin rights", "checks": ["privMfa"], "sources": ["identity"], "population": "accounts with admin rights" },
     { "id": "LCC-ID-04", "kind": "technical", "name": "Separate admin accounts for admin work", "checks": ["adminAcct"], "sources": ["identity"], "population": "accounts with admin roles" },
     { "id": "LCC-ID-06", "kind": "technical", "name": "Unused accounts disabled", "checks": ["stale"], "sources": ["identity"], "population": "enabled accounts" },
-    { "id": "LCC-ID-07", "kind": "technical", "name": "Leavers removed from every system", "checks": ["leavers"], "sources": ["identity"], "population": "disabled accounts" },
+    { "id": "LCC-ID-07", "kind": "technical", "name": "Leavers removed from the systems compared", "checks": ["leavers"], "sources": ["identity"], "population": "disabled accounts" },
     { "id": "LCC-EP-01", "kind": "technical", "name": "Every endpoint on the network is managed", "checks": ["assets"], "sources": ["management", "network"], "population": "endpoints seen" },
     { "id": "LCC-EP-02", "kind": "technical", "name": "Anti-malware active on managed endpoints", "checks": ["malware"], "sources": ["security", "management"], "population": "managed endpoints" },
     { "id": "LCC-EP-03", "kind": "technical", "name": "EDR on every managed endpoint", "checks": ["edrAll"], "sources": ["security"], "population": "managed endpoints" },

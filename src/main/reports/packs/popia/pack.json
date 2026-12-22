@@ -176,6 +176,24 @@
       "why": "Re-check 2 Dec 2026: coverage wording; Liongard tests part of a framework, it does not evidence it."
     },
     {
+      "ref": "C29",
+      "control": "19(1)(b)",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "19(2)(b)",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
       "ref": "N1",
       "control": "s20",
       "fields": [

@@ -254,6 +254,15 @@
       "why": "Spec S26 (E8): ML1 text checked against the maturity model (verification.md §3c, V10)."
     },
     {
+      "ref": "C29",
+      "control": "E8-PO",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
       "ref": "M6",
       "control": "E8-MFA",
       "fields": [

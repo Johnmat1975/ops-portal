@@ -1,7 +1,7 @@
 // Evidence: pull one client's technical-control evidence from Liongard and score it against every framework.
 // The engine in ./engine is the Ops Portal's compliance engine (vendored from MSP_Ops_Portal_App; version and commit in engine/VENDORED.json),
 // so the two apps give the same answer for the same data. Edit the framework catalogues in engine/frameworks, not MAP.
-// Live fixes (1 Dec 2026): four engine files carry local patches ahead of the Ops Portal (L1, L2, L5, L6, L7), each
+// Live fixes (1 Dec 2026): four engine files carry local patches ahead of the Ops Portal, each
 // recorded in engine/PATCHES.md and VENDORED.json ("localPatches") until the Ops Portal takes them. The should-fix round
 // added L16 (engine/api.js pacing hook and counters, never-read launchpoints not looked up; panels/licences.js parallel
 // reads and `seats: false`), under "Added after the first Ops Portal port" in PATCHES.md.

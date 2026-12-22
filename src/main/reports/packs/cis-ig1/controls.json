@@ -52,7 +52,7 @@
     "checks": [
       "os"
     ],
-    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date.",
+    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked.",
     "gap": "Operating systems only. Application support state needs an end-of-life feed Liongard does not carry. Insider Preview and Evaluation editions should also fail.",
     "source": "CIS Critical Security Controls v8.1 (June 2024), Safeguard 2.2, IG1. https://www.cisecurity.org/controls/v8-1",
     "group": "2",
@@ -138,7 +138,7 @@
     "checks": [
       "encrypt"
     ],
-    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert counts as encrypted.",
+    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert is not proof of encryption, so this counts in part at most.",
     "gap": "Absence of an alert is treated as encrypted, so a device with no alert rule or a Windows Home edition passes silently. Liongard holds the real state (Windows Drives[].BitlockerStatus / ProtectionStatus, macOS File Vault Encryption Status) which would make this full.",
     "source": "CIS Critical Security Controls v8.1 (June 2024), Safeguard 3.6, IG1. https://www.cisecurity.org/controls/v8-1",
     "group": "3",
@@ -323,7 +323,7 @@
     "checks": [
       "leavers"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web).",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out).",
     "gap": "Evidences revocation hygiene (the consequence), not the process.",
     "source": "CIS Critical Security Controls v8.1 (June 2024), Safeguard 6.2, IG1. https://www.cisecurity.org/controls/v8-1",
     "group": "6"
@@ -610,8 +610,8 @@
     "checks": [
       "boundary"
     ],
-    "tested": "Firewalls whose support, firmware-update or security subscriptions have ended fail the boundary check. Firewall inspectors that could be read, failed if any row is \"bad\" (for example support or security subscription expired, HA not configured, health errors, warranty ended). It does not read rules, admin exposure or admin credentials.",
-    "gap": "Firmware version currency (installed against available) is not tested; switches and access points are not in the check. Until Liongard separates firmware and support status from health findings, HA and health errors on a firewall also count here.",
+    "tested": "Firewalls Liongard could read. Ended support, firmware updates or security subscriptions fail. High availability, health and warranty findings alone count in part, because they don't show the software is out of date.",
+    "gap": "Firmware version currency (installed against latest) and the monthly review are not tested. Switches and access points are read only where a network tool reports them.",
     "source": "CIS Critical Security Controls v8.1 (June 2024), Safeguard 12.1, IG1. https://www.cisecurity.org/controls/v8-1",
     "group": "12",
     "proposedChecks": [

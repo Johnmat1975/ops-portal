@@ -1,5 +1,6 @@
 {
   "_about": "Review state per report language (owner decision 2). Every translation is machine-drafted and stays reviewed:false until a native speaker signs it off: set reviewed:true with the reviewer's name and the date (YYYY-MM-DD). Until then the app and the report's About page say \"machine-translated, not yet reviewed\". English (en.json) is the source and needs no entry.",
+  "_unsure": "Added 22 Dec 2026, machine-drafted, and the ones to check first in every language: src.rollup.capped, src.engine.*, model.enforce.* (Microsoft product terms: security defaults, Conditional Access), render.plan.rating, csv.col.likelihood, csv.col.impact.",
   "fr": { "reviewed": false, "reviewer": null, "date": null, "machine": true, "drafted": "2026-12-01" },
   "de": { "reviewed": false, "machine": true, "reviewer": null, "date": null, "drafted": "2026-12-01" },
   "es": { "reviewed": false, "reviewer": null, "date": null, "machine": true, "drafted": "2026-12-01" },

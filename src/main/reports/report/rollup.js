@@ -9,20 +9,20 @@
 //     Liongard tests only in part makes it "partial" or "inpart" (IN PART, never a plain pass); no data at all is
 //     "na" with a reason (NO EVIDENCE). Attest-rated controls wait for the MSP ("awaiting"); not_assessed are "na".
 //   - STRICT "all" rules (pack.strict: CE, CE+, PCI, E8 MFA): a partial MFA check fails the control.
-//   - MSP marks never change a Liongard result (GR-1, GR-3): an attestation only fills a control Liongard has no
+//   - MSP marks never change a Liongard result: an attestation only fills a control Liongard has no
 //     result for, and never counts as a pass; an accepted risk keeps the failure (status "risk", counted in `fail`).
 //
 // Additions over the vendored roll-up, each one a switch in `gates` (all on by default) and each logged in
-// src/main/packs/CHANGELOG.md ("Roll-up rules"), so the parity test (AC-10) can allow exactly these and nothing else:
+// src/main/packs/CHANGELOG.md ("Roll-up rules"), so the parity test can allow exactly these and nothing else:
 //   recency          D4 (report/recency.js): a source over 90 days old (or never run) makes its checks No evidence ·
 //                    STALE; 31-90 days labels them AGING; a passing backup check is capped at IN PART
 //                    ("job recency not verified") unless its jobs' last success is known and within 2 days.
 //   strictPopulation R1: under a STRICT rule, a check the engine passes while its own population shows a gap is a
-//                    fail. The engine passes "MFA for all users" at 98%, and 46 of 47 rounds to 98% (AC-09).
+//                    fail. The engine passes "MFA for all users" at 98%, and 46 of 47 rounds to 98%.
 //   zeroPopulation   R2: a pass over a population of 0 evaluated is no evidence, not a pass (GR-2: "0 of 0").
 //   attestCap        R3: an attestation expires 12 months after it was recorded (or at its own `until`, if sooner),
-//                    measured from the report clock `now`, not the pull date (GR-3). The engine only reads `until`.
-//                    FIX-A A5: an accepted risk is capped the same way, 12 months after it was accepted.
+//                    measured from the report clock `now`, not the pull date. The engine only reads `until`.
+//                    -A A5: an accepted risk is capped the same way, 12 months after it was accepted.
 //   coverage         R4 (live fix L3, owner decision Q5): a check whose population read fewer items than were in scope
 //                    (evaluated < inScope, or the engine's own no-data count) is never a plain pass: a PASS becomes IN
 //                    PART with the reason "not every <device> could be read". A FAIL or IN PART keeps its status; every
@@ -40,15 +40,18 @@
 //                    unmanagedDevices). Every device check, os included, carries the in-scope population (`estate`:
 //                    seen, managed, unmanaged, evaluated, notChecked) for the report. Never raises a result.
 //
+//   cap         22 Dec 2026: a check listed in a row's `cap` can leave the control in part, never fail it. Always on.
+//
 // Marks use the vendored keys so the same marks give the same answer in both apps:
 //   `c:<pack.key>:<controlId>` → { state: 'attested'|'recorded'|'exception', at, until?, ... }
 //   `q:<policyKey>`            → { state: 'yes'|'partly'|'no' } (governance questions, for the `policy` counts)
 //
-// Pure: the clock is passed in (`now`, default the snapshot's pulledOn). No argument-less Date (AC-25).
+// Pure: the clock is passed in (`now`, default the snapshot's pulledOn). No argument-less Date.
 const RECENCY = require('./recency');
 
 const DAY = 864e5;
 // Statuses that count as "evidenced" (Liongard has a result), and how they read (vendored CW keys).
+const notEnforced = c => c.status === 'partial' && !!c.reason && c.reason.code === 'mfaNotEnforced';   // as in compliance-rules.js
 const EVIDENCED = new Set(['pass', 'partial', 'inpart', 'fail', 'risk']);
 const GATES = Object.freeze({ recency: true, strictPopulation: true, zeroPopulation: true, attestCap: true, coverage: true, patchAge: true, estate: true });
 // i18n: the English sentences are en.json "src.rollup.*" (the renderer prints them in the report language through
@@ -60,14 +63,17 @@ const WHY = Object.freeze({
   stale: EN()('src.rollup.stale'),
   assessor: EN()('src.rollup.assessor'),
   zero: EN()('src.rollup.zero'),
-  // R4 (L3): the PM's wording, with the population's own noun.
+  nothing: EN()('src.rollup.nothing'),   // nobody is disabled: nothing to compare
+  // the PM's wording, with the population's own noun.
   coverage: noun => EN()('src.rollup.coverage', { noun }),
-  // R5 (L17): the cyber specialist's wording.
+  // the cyber specialist's wording.
   patchAge: EN()('src.rollup.patchAge'),
-  // R6: the in-scope endpoints the managed-only device checks never saw.
+  // the in-scope endpoints the managed-only device checks never saw.
+  // a check in the row's `cap` covers one part of the control, so it can't fail it by itself.
+  capped: EN()('src.rollup.capped'),
   unmanaged: (n, of) => EN()('src.rollup.unmanaged', { n, of }),
 });
-// R6: device checks whose population is managed endpoints only, and the one whose population is every endpoint seen.
+// device checks whose population is managed endpoints only, and the one whose population is every endpoint seen.
 const DEVICE_MANAGED = Object.freeze(['malware', 'edrAll', 'patch', 'hostFw', 'encrypt']);
 const DEVICE_ALL = Object.freeze(['os']);
 const ATTEST_MONTHS = 12;
@@ -97,12 +103,12 @@ function plusMonths(iso, months) {
 function expiryOf(mk, gates) {
   const until = mk.until ? Date.parse(mk.until) : NaN;
   let end = Number.isFinite(until) ? until : Infinity;
-  // R3: an attestation lasts at most 12 months from when it was recorded; with no readable record date it has expired.
+  // an attestation lasts at most 12 months from when it was recorded; with no readable record date it has expired.
   if (gates.attestCap && (mk.state === 'attested' || mk.state === 'recorded')) {
     const cap = mk.at ? plusMonths(mk.at, ATTEST_MONTHS) : NaN;
     end = Math.min(end, Number.isFinite(cap) ? cap : -Infinity);
   }
-  // FIX-A A5: an accepted risk has the same 12-month horizon from when it was accepted, whatever its `until` says (a
+  // -A A5: an accepted risk has the same 12-month horizon from when it was accepted, whatever its `until` says (a
   // register written before the edit rule existed can hold a later date). With no readable `at`, its own `until` stands.
   if (gates.attestCap && mk.state === 'exception' && mk.at) {
     const cap = plusMonths(mk.at, ATTEST_MONTHS);
@@ -112,11 +118,11 @@ function expiryOf(mk, gates) {
 }
 
 // The checks as the roll-up sees them: the snapshot's checks with the recency gate and R2 applied. Every
-// framework reads this one list, so a check has the same status wherever it is cited (AC-11).
+// framework reads this one list, so a check has the same status wherever it is cited.
 function effectiveChecks(snapshot, { gates, limits }) {
   const checks = RECENCY.apply(snapshot.checks || [], {
     pulledOn: snapshot.pulledOn, limits, sourceGate: gates.recency, factGate: gates.recency,
-    sources: gates.recency ? snapshot.sources || null : null,   // FIX-A A6: age from evidence sources only
+    sources: gates.recency ? snapshot.sources || null : null,   // -A A6: age from evidence sources only
   });
   if (gates.zeroPopulation) for (const c of checks) {
     if (c.status === 'pass' && !c.unread && c.pop && c.pop.evaluated === 0) {
@@ -126,13 +132,13 @@ function effectiveChecks(snapshot, { gates, limits }) {
       c.reasons.push(WHY.zero);
     }
   }
-  // R5 (L17): patch results without an age signal are capped at IN PART (FAIL → partial), with the reason.
+  // patch results without an age signal are capped at IN PART (FAIL → partial), with the reason.
   if (gates.patchAge) for (const c of checks) {
     if (c.key !== 'patch' || c.unread || !['fail', 'partial'].includes(c.status) || pastWindow(c.pop)) continue;
     if (c.status === 'fail') { c.was = c.was || c.status; c.status = 'partial'; c.patchCap = true; }
     c.reasons = [...(c.reasons || []), WHY.patchAge];
   }
-  // R4 (L3): unread in-scope items cap a pass at IN PART; every result carries the unread count.
+  // unread in-scope items cap a pass at IN PART; every result carries the unread count.
   if (gates.coverage) for (const c of checks) {
     if (c.unread || c.status === 'none') continue;
     const n = unreadItems(c.pop);
@@ -145,7 +151,7 @@ function effectiveChecks(snapshot, { gates, limits }) {
       c.reasons.push(WHY.coverage(nounOf(c.pop && c.pop.unit)));
     }
   }
-  // R6: the estate the managed-only device checks never saw. From the assets check AFTER recency (a stale or
+  // the estate the managed-only device checks never saw. From the assets check AFTER recency (a stale or
   // unread assets check gives no estate, and nothing is capped on it).
   if (gates.estate) {
     const est = unmanagedOf(checks);
@@ -163,7 +169,7 @@ function effectiveChecks(snapshot, { gates, limits }) {
   return checks;
 }
 
-// R6: endpoints seen, managed and unmanaged, from the assets check (in scope = every endpoint seen, passing =
+// endpoints seen, managed and unmanaged, from the assets check (in scope = every endpoint seen, passing =
 // managed). null when the assets check has no current result.
 function unmanagedOf(checks) {
   const a = (checks || []).find(c => c && c.key === 'assets');
@@ -173,7 +179,7 @@ function unmanagedOf(checks) {
   return { seen, managed, unmanaged: Math.max(0, seen - managed) };
 }
 
-// R5: the engine's age signal for the patch check, when it has one (collect-engine): endpoints with an update waiting
+// the engine's age signal for the patch check, when it has one (collect-engine): endpoints with an update waiting
 // longer than the framework window. Absent today, so every patch FAIL is capped.
 const pastWindow = pop => !!pop && Number.isFinite(pop.pastWindow) && pop.pastWindow > 0;
 
@@ -201,26 +207,28 @@ function nounOf(unit) {
 function controlsOf(pack, checks, { marks, now, gates, commonIndex }) {
   const strictKeys = new Set(pack.strict || []);
   const byKey = new Map(checks.map(c => [c.key, c]));
-  // R1: a strict check whose own population shows a gap counts as partial, so the strict rule then fails it.
+  // a strict check whose own population shows a gap counts as partial, so the strict rule then fails it.
   const popGap = c => gates.strictPopulation && c.status === 'pass' && c.pop && c.pop.evaluated > 0 && c.pop.passing < c.pop.evaluated;
-  // R4 (L3): a pass capped only because some items couldn't be read stays IN PART under a strict rule (unknown is not a
-  // failure, L5); a gap in what WAS read still fails it (R1).
-  const capGap = c => c.coverageCap && gates.strictPopulation && c.pop && c.pop.evaluated > 0 && c.pop.passing < c.pop.evaluated;
-  const st = c => {
+  // a pass capped only because some items couldn't be read stays IN PART under a strict rule (unknown is not a
+  // failure, L5); a gap in what WAS read still fails it.
+  const capGap = c => (c.coverageCap || notEnforced(c)) && gates.strictPopulation && c.pop && c.pop.evaluated > 0 && c.pop.passing < c.pop.evaluated;
+  const raw = c => {
     const v = c.unread ? 'none' : c.status;
-    if (strictKeys.has(c.key) && c.coverageCap) return capGap(c) ? 'fail' : v;
+    if (strictKeys.has(c.key) && (c.coverageCap || notEnforced(c))) return capGap(c) ? 'fail' : v;
     if (strictKeys.has(c.key) && (v === 'partial' || (v === 'pass' && popGap(c)))) return 'fail';
     return v;
   };
   return pack.controls.map(ct => {
     const keys = checksOfRow(ct, commonIndex);
+    const isCapped = c => (ct.cap || []).includes(c.key);
+    const st = c => { const v = raw(c); return isCapped(c) && v === 'fail' ? 'partial' : v; };
     const mk = marks[`c:${pack.key}:${ct.id}`] || null;
     const res = keys.map(k => byKey.get(k)).filter(Boolean);
     const withData = ['full', 'partial'].includes(ct.rating) ? res.filter(c => st(c) !== 'none') : [];
     let status, why = '';
     if (ct.rating === 'attest') status = 'awaiting';
     else if (ct.rating === 'not_assessed') { status = 'na'; if (ct.assessorTest) why = WHY.assessor; }
-    else if (!withData.length) { status = 'na'; why = res.some(c => c.staleSource) ? WHY.stale : res.some(c => c.zeroPop) ? WHY.zero : WHY.noData; }
+    else if (!withData.length) { status = 'na'; why = res.length && res.every(c => c.neutral) ? WHY.nothing : res.some(c => c.staleSource) ? WHY.stale : res.some(c => c.zeroPop) ? WHY.zero : WHY.noData; }
     else if (withData.some(c => st(c) === 'fail')) status = 'fail';
     else if (withData.some(c => st(c) === 'partial')) status = 'partial';
     else status = ct.rating === 'full' && withData.length === res.length ? 'pass' : 'inpart';
@@ -237,8 +245,8 @@ function controlsOf(pack, checks, { marks, now, gates, commonIndex }) {
     const noEvidence = status === 'na' && ['full', 'partial'].includes(ct.rating);
     const band = withData.some(c => c.band === 'aging') ? 'aging' : withData.some(c => c.band === 'current') ? 'current'
       : noEvidence && res.some(c => c.staleSource) ? 'stale' : 'unknown';
-    const reasons = [...new Set(withData.flatMap(c => c.reasons || []))];
-    // R6: the control's in-scope device population: the fewest endpoints any of its device checks evaluated.
+    const reasons = [...new Set([...withData.flatMap(c => c.reasons || []), ...(withData.some(c => isCapped(c) && raw(c) === 'fail') ? [WHY.capped] : [])])];
+    // the control's in-scope device population: the fewest endpoints any of its device checks evaluated.
     const dev = withData.filter(c => c.estate);
     const estate = dev.length ? (() => {
       const e = dev[0].estate, evaluated = Math.min(...dev.map(c => c.estate.evaluated));
@@ -248,7 +256,7 @@ function controlsOf(pack, checks, { marks, now, gates, commonIndex }) {
       id: ct.id, key: `c:${pack.key}:${ct.id}`, name: ct.name, summary: ct.summary || '', rating: ct.rating, group: ct.group == null ? '' : ct.group,
       ra: ct.ra || null, tested: ct.tested || '', gap: ct.gap || '', source: ct.source || '',
       checks: withData.length ? withData.map(c => c.key) : keys, status, why, mark,
-      strict: res.some(c => strictKeys.has(c.key) && (c.coverageCap ? capGap(c) : (c.status === 'partial' || popGap(c)))),
+      strict: res.some(c => strictKeys.has(c.key) && (c.coverageCap || notEnforced(c) ? capGap(c) : (c.status === 'partial' || popGap(c)))),
       noEvidence, assessorTest: !!ct.assessorTest, band, modifier: RECENCY.modifierOf(band), reasons, estate,
     };
   });
@@ -280,7 +288,7 @@ function frameworkOf(pack, checks, ctx) {
     attested: cnt('attested'), recorded: cnt('recorded'), awaiting: cnt('awaiting'), expired: cnt('expired'), na,
     noEvidence, notAssessed: na - noEvidence, aging: ev.filter(c => c.band === 'aging').length,
     provisional: unread > 0, unread,
-    // L19: `stale` counts CONTROLS (the framework's unit, like `aging`) that show NO EVIDENCE · STALE; `staleChecks` is
+    // `stale` counts CONTROLS (the framework's unit, like `aging`) that show NO EVIDENCE · STALE; `staleChecks` is
     // the number of checks behind them whose evidence is stale (a different unit, never printed under a controls table).
     stale: controls.filter(c => c.band === 'stale').length, staleChecks: rel.filter(c => c.staleSource).length,
     checks: rel.map(c => ({ key: c.key, name: c.name, status: c.status, ref: refs.get(c.key).join(', '), band: c.band, modifier: c.modifier })),

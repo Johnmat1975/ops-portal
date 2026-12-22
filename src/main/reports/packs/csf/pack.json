@@ -324,6 +324,51 @@
       "why": "Spec S26 (CSF): row names checked against CSWP 29 and the CSF 2.0 Reference Tool (verification.md §4, V12, V13)."
     },
     {
+      "ref": "C29",
+      "control": "ID.AM-08",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "PR.AA-01",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "PR.DS-01",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "PR.PS-02",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "PR.IR-01",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
       "ref": "M6",
       "control": "PR.AA-03",
       "fields": [

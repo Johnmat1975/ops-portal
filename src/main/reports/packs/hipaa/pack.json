@@ -24,7 +24,7 @@
     "164.316": "Policies and documentation (164.316)"
   },
   "strict": [],
-  "banner": "Security Rule NPRM not final: the 2025 proposed amendments are not in force, and this pack does not score them.",
+  "banner": "Security Rule NPRM not final: the amendments proposed on 6 January 2025 are not in force, and this pack does not score them. The US regulatory agenda (reginfo.gov, RIN 0945-AA22, checked 22 December 2026) lists them as a long-term action, with final action projected for July 2027.",
   "report": {
     "view": "table",
     "rowNoun": "Standard or specification",
@@ -251,6 +251,24 @@
       ],
       "affectsStatus": false,
       "why": "Plain assessor language: a note written for the Ops Portal's developers (its page, source files or launchpoints) was rewritten or removed."
+    },
+    {
+      "ref": "C29",
+      "control": "164.308(a)(3)(ii)(C)",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "164.312(a)(2)(iv)",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
     },
     {
       "ref": "M6",

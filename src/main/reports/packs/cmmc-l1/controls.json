@@ -10,7 +10,7 @@
       "LCC-ID-07",
       "LCC-EP-01"
     ],
-    "tested": "Enabled accounts that have not signed in for 90 days or are reported stale; disabled accounts still present in other tools; endpoints on the network with no RMM, EDR or agent.",
+    "tested": "Enabled accounts that have not signed in for 90 days or are reported stale; disabled accounts still active in another system; endpoints on the network with no RMM, EDR or agent.",
     "gap": "Not tested: whether each account is authorised (there is no list of authorised users to compare with), service and process accounts, device authentication to the network (for example 802.1X), and systems that don’t report to Liongard. Liongard can’t tell which systems process Federal Contract Information (FCI); the client declares the assessment scope.",
     "source": "FAR 52.204-21(b)(1)(i) (clause dated Nov 2021); CMMC identifier and NIST SP 800-171 r2 3.1.1 from 32 CFR 170.15(c)(1)(ii), Table 2. https://www.ecfr.gov/current/title-48/chapter-1/subchapter-H/part-52/subpart-52.2/section-52.204-21 and https://www.ecfr.gov/current/title-32/subtitle-A/chapter-I/subchapter-G/part-170 (both checked 4 Dec 2026, eCFR current to 2 Dec 2026)",
     "group": "AC"
@@ -151,7 +151,7 @@
     "lccs": [
       "LCC-NW-01"
     ],
-    "tested": "Network devices Liongard inspects (firewalls, and also switches, access points and network monitors): critical findings such as expired security subscriptions or firmware. Firewall rules aren’t read.",
+    "tested": "Network devices Liongard inspects (firewalls, and also switches, access points and network monitors): ended support, firmware updates or security subscriptions, with high availability, health and warranty findings counted in part. Firewall rules aren’t read.",
     "gap": "Not tested: the firewall rules themselves, key internal boundaries, cloud network controls, and boundaries Liongard doesn’t inspect.",
     "source": "FAR 52.204-21(b)(1)(x) (clause dated Nov 2021); CMMC identifier and NIST SP 800-171 r2 3.13.1 from 32 CFR 170.15(c)(1)(ii), Table 2. https://www.ecfr.gov/current/title-48/chapter-1/subchapter-H/part-52/subpart-52.2/section-52.204-21 and https://www.ecfr.gov/current/title-32/subtitle-A/chapter-I/subchapter-G/part-170 (both checked 4 Dec 2026, eCFR current to 2 Dec 2026)",
     "group": "SC"

@@ -8,7 +8,7 @@
 //   annexCsv(docs) → CSV text, one row per item per check, for every framework doc given
 //
 // The annex names people, devices and accounts on every page: it is always a names file.
-// "NO EVIDENCE" for an item means it was in scope but Liongard had no reading for it: never a pass (GR-1).
+// "NO EVIDENCE" for an item means it was in scope but Liongard had no reading for it: never a pass.
 const I18N = require('./i18n');
 const RH = require('./render-html');
 const ANNEX = require('./annex');

@@ -14,7 +14,7 @@
 //     counts           totals for the summary
 //
 // Pure: reads only the two snapshots (and models); never the clock. "Fixed" is only claimed when the check had evidence
-// both times: an item that drops off a list because Liongard lost sight of it is coverage, never a fix (GR-3).
+// both times: an item that drops off a list because Liongard lost sight of it is coverage, never a fix.
 const DIFF = require('./diff');
 
 const RANK = { fail: 0, partial: 1, inpart: 1, pass: 2 };

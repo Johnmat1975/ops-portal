@@ -12,7 +12,15 @@
     "proposedChecks": [
       "mspMfa"
     ],
-    "ratingWithProposed": "partial"
+    "ratingWithProposed": "partial",
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-09",
@@ -25,7 +33,15 @@
     "tested": "Inspected domains that are spoofable (no enforcing DMARC or failing SPF for sending domains; no reject policy and -all SPF for non-sending domains).",
     "gap": "DKIM not tested. Only domains with an Internet Domain/DNS inspector are checked.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
-    "group": "email"
+    "group": "email",
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-01",
@@ -42,6 +58,14 @@
     "proposedChecks": [
       "condAccess"
     ],
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "No, not for every user",
+      "fail": "No, not for every user",
+      "risk": "No (explain the accepted risk)",
+      "other": "Client to answer"
+    },
     "caveats": [
       "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
     ]
@@ -61,6 +85,14 @@
     "proposedChecks": [
       "fwAdminMfa"
     ],
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "No, not for every admin account",
+      "fail": "No, not for every admin account",
+      "risk": "No (explain the accepted risk)",
+      "other": "Client to answer"
+    },
     "caveats": [
       "MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read."
     ]
@@ -76,7 +108,15 @@
     "tested": "Enabled personal accounts that hold a top-level admin role (global admin, super admin, owner, domain admin) instead of a separate admin account.",
     "gap": "Top-level roles only.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
-    "group": "priv"
+    "group": "priv",
+    "answers": {
+      "clean": "Yes, on what Liongard tested",
+      "unread": "Client to answer",
+      "gap": "No, not for every admin",
+      "fail": "No, not for every admin",
+      "risk": "No (explain the accepted risk)",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-14",
@@ -87,10 +127,19 @@
       "leavers",
       "stale"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed.",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed.",
     "gap": "Leaver dates unknown.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
-    "group": "priv"
+    "group": "priv",
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "No, not for every leaver",
+      "fail": "No, not for every leaver",
+      "risk": "No (explain the accepted risk)",
+      "other": "Client to answer",
+      "check": "leavers"
+    }
   },
   {
     "id": "INS-04",
@@ -103,7 +152,16 @@
     "tested": "Managed endpoints with a non-Defender EDR product reported. Devices whose EDR tool does not list devices are \"to confirm\".",
     "gap": "Managed Windows endpoints; \"to confirm\" devices are not proof. 24x7 monitoring (MDR) is a separate question.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
-    "group": "endpoint"
+    "group": "endpoint",
+    "answers": {
+      "clean": "Yes, on what Liongard tested",
+      "unread": "Client to answer",
+      "gap": "No, not on every endpoint",
+      "fail": "No, not on every endpoint",
+      "risk": "No (explain the accepted risk)",
+      "other": "Client to answer",
+      "needs": "assets"
+    }
   },
   {
     "id": "INS-05",
@@ -116,7 +174,16 @@
     "tested": "Managed endpoints (Windows agent, RMM or EDR seen) with an EDR product reported, or Microsoft Defender antivirus and real-time protection on. Fails on any endpoint where protection is off or absent.",
     "gap": "Managed Windows endpoints only; macOS, Linux, mobile and unmanaged devices not tested.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
-    "group": "endpoint"
+    "group": "endpoint",
+    "answers": {
+      "clean": "Yes, on what Liongard tested",
+      "unread": "Client to answer",
+      "gap": "No, not on every endpoint",
+      "fail": "No, not on every endpoint",
+      "risk": "No (explain the accepted risk)",
+      "other": "Client to answer",
+      "needs": "assets"
+    }
   },
   {
     "id": "INS-12",
@@ -126,14 +193,22 @@
     "checks": [
       "encrypt"
     ],
-    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert counts as encrypted.",
+    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert is not proof of encryption, so this counts in part at most.",
     "gap": "Alert-based.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
     "group": "endpoint",
     "proposedChecks": [
       "encryptStatus"
     ],
-    "ratingWithProposed": "full"
+    "ratingWithProposed": "full",
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-16",
@@ -147,7 +222,15 @@
     "group": "endpoint",
     "proposedChecks": [
       "siemHealth"
-    ]
+    ],
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-02",
@@ -163,7 +246,15 @@
       "vpnMfa",
       "rdpExposed"
     ],
-    "ratingWithProposed": "partial"
+    "ratingWithProposed": "partial",
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-13",
@@ -173,10 +264,18 @@
     "checks": [
       "boundary"
     ],
-    "tested": "Firewall inspectors that could be read, failed if any row is \"bad\" (for example support or security subscription expired, HA not configured, health errors, warranty ended). It does not read rules, admin exposure or admin credentials.",
+    "tested": "Firewalls Liongard could read. Ended support, firmware updates or security subscriptions, and protection turned off, fail; high availability, health and warranty findings alone count in part. It does not read rules, admin exposure or admin credentials.",
     "gap": "Presence and support state; rules not tested.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
-    "group": "remote"
+    "group": "remote",
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-07",
@@ -192,7 +291,15 @@
     "group": "patch",
     "proposedChecks": [
       "critPatch14d"
-    ]
+    ],
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-08",
@@ -202,10 +309,18 @@
     "checks": [
       "os"
     ],
-    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date.",
+    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked.",
     "gap": "Operating systems only.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
-    "group": "patch"
+    "group": "patch",
+    "answers": {
+      "clean": "None found on what Liongard tested",
+      "unread": "Client to answer",
+      "gap": "Yes",
+      "fail": "Yes",
+      "risk": "Yes (explain the accepted risk)",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-06",
@@ -222,7 +337,15 @@
     "proposedChecks": [
       "backupOffsite",
       "backupRecency"
-    ]
+    ],
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-15",
@@ -233,7 +356,15 @@
     "tested": "Answered as a governance question in this report.",
     "gap": "Document.",
     "source": "No single standard. Items reflect controls commonly asked in SMB cyber insurance applications and broker guidance (for example Marsh McLennan, \"Cyber hygiene: 12 key controls\"). Insurer wording varies; Unverified against any specific carrier form.",
-    "group": "ir"
+    "group": "ir",
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   },
   {
     "id": "INS-10",
@@ -249,6 +380,14 @@
     "group": "training",
     "proposedChecks": [
       "phishSim"
-    ]
+    ],
+    "answers": {
+      "clean": "Client to answer",
+      "unread": "Client to answer",
+      "gap": "Client to answer",
+      "fail": "Client to answer",
+      "risk": "Client to answer",
+      "other": "Client to answer"
+    }
   }
 ]

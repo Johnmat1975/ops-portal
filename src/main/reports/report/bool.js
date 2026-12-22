@@ -2,7 +2,7 @@
 // Liongard dataprint and metric fields that look boolean are often strings: "True", "false", "Yes", "Enabled", "0".
 // In JavaScript every non-empty string is truthy, so `rows.filter(r => r.mfaEnabled)` silently keeps "False" too
 // (memory: "Liongard JMESPath string booleans"). Every report-side read of a yes/no field goes through toBool,
-// which answers true, false or null. null means "we can't tell", and "can't tell" is never a pass (GR-2).
+// which answers true, false or null. null means "we can't tell", and "can't tell" is never a pass.
 //
 // No clock and no I/O here: pure functions only.
 

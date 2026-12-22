@@ -32,6 +32,9 @@ function systemOf() {
   return `${name} ${ver}`;
 }
 
+// A newer version, if the daily check found one: { on, checkedAt, available: '0.14.0' | null }.
+const updateOf = ctx => { try { const { url, ...u } = ctx.host.update(); return u; } catch { return { on: false, checkedAt: null, available: null }; } };
+
 // AboutView: everything the screen needs. packs come from the loaded pack set (name, version, review date).
 function viewOf(ctx) {
   const s = ctx.settings();
@@ -52,17 +55,20 @@ function viewOf(ctx) {
     packs,
     instance: synth ? 'synthetic data (development)' : (s.instance ? `${s.instance}.app.liongard.com` : null),
     releaseNotes: `${RELEASES}/tag/v${ctx.app.getVersion()}`,
+    update: updateOf(ctx),
   };
 }
 
 // The text "Copy details for support" puts on the clipboard. Plain text, no client or report data.
-function detailsText(v) {
+// `more`: lines from the Ops Portal's own diagnostics (errors, data ages, retries), already free of names, IDs and keys.
+function detailsText(v, more = []) {
   return [
     `${v.product} ${v.version}${v.pilot ? ' (pilot)' : ''}${v.packaged ? '' : ' (development build)'}`,
     `${v.system} · ${v.arch}${v.electron ? ` · Electron ${v.electron}` : ''}`,
     `Engine: Ops Portal ${v.engine.opsPortalVersion} (${v.engine.commit}), integrity ${v.engine.intact ? 'OK' : 'FAILED'}`,
     `Packs: ${v.packs.map(p => `${p.id} ${p.version}`).join(', ')}`,
     `Instance: ${v.instance || 'not connected'}`,
+    ...more,
     '(No access key, client data or report content is included.)',
   ].join('\n');
 }
@@ -80,13 +86,15 @@ function register(handle, ctx) {
   const electron = ctx.electron || (() => { try { return require('electron'); } catch { return {}; } })();
   handle('app:about', () => viewOf(ctx));
   handle('app:copyDetails', () => {
-    const text = detailsText(viewOf(ctx));
+    let more = []; try { more = ctx.host.diagnostics(); } catch { /* the basics are still worth copying */ }
+    const text = detailsText(viewOf(ctx), more);
     electron.clipboard.writeText(text);
     return { ok: true, text };
   });
   handle('app:open', async p => {
     const target = p && p.target;
     if (target === 'releaseNotes') { await electron.shell.openExternal(viewOf(ctx).releaseNotes); return { ok: true }; }
+    if (target === 'update') { const u = ctx.host && ctx.host.update && ctx.host.update(); if (!u || !u.url) return { ok: false, message: 'You have the latest version.' }; await electron.shell.openExternal(u.url); return { ok: true }; }
     if (target === 'licences') {
       const f = licenceFile(ctx);
       if (!f) return { ok: false, message: 'The full licence list ships with the installed app; this development copy doesn’t have it.' };

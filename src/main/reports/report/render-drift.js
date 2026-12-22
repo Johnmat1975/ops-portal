@@ -9,7 +9,7 @@
 //
 // Names rule (L9, same as the report): the client edition carries counts only; device and account names print only
 // in the technical edition, capped per check. Coverage is never called a fix: "Liongard can now see it" is its own
-// list (GR-3), and the framework change set keeps diff.js's four buckets.
+// list, and the framework change set keeps diff.js's four buckets.
 const I18N = require('./i18n');
 const RH = require('./render-html');
 const { html, raw, esc } = require('./html');

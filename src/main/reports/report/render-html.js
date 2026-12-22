@@ -10,19 +10,19 @@
 // How the rules are kept here:
 //   - Every Liongard or MSP string goes through html`` (report/html.js), which escapes it. MSP prose goes through md
 //Images are only the MSP and client logos, as validated PNG/JPEG data:
-//     URIs; anything else is dropped (AC-16).
+//     URIs; anything else is dropped.
 //   - MSP text prints only inside an element marked data-origin="msp", with a visible label saying whose it is
-//     ("Commentary from <MSP>", "Finding raised by <MSP>", "Attested by <name>") (GR-6). Liongard results carry
-//     data-origin="liongard". Statuses and counts are read only from model.locked (GR-1); nothing here computes one.
+//     ("Commentary from <MSP>", "Finding raised by <MSP>", "Attested by <name>"). Liongard results carry
+//     data-origin="liongard". Statuses and counts are read only from model.locked; nothing here computes one.
 //   - Status chips: fixed word + glyph + pattern (glyphs.js, report.css). The MSP brand colour only fills the
 //     --r-brand* tokens (brand.js), which no status rule reads.
 //   - Locked content is always printed: the cover's "Not a certification" box and coverage lines, the Compliance basis
 //     (always second), results, controls, Appendices A and B, the provenance line, pack versions, evidence dates and
-//     the report ID and version (AC-15). A DRAFT watermark prints on every page until the report is issued.
-//   - Accessibility (AC-24): <html lang>, <title>, one h1 (the cover title), h2 per section, h3/h4/h5 below with no
+//     the report ID and version. A DRAFT watermark prints on every page until the report is issued.
+//   - Accessibility: <html lang>, <title>, one h1 (the cover title), h2 per section, h3/h4/h5 below with no
 //     skipped level, tables with <caption> and th scope, every img with alt, every status cell with its word, a skip
 //     link and contents (screen only), DOM order = reading order.
-//   - No percentage anywhere in a result (GR-5): bars and meters size by flex counts, and every number prints with its
+//   - No percentage anywhere in a result: bars and meters size by flex counts, and every number prints with its
 //     denominator.
 //   - i18n (foundation, 1 Dec 2026): every word this file prints comes from report/i18n/<code>.json for
 //     model.meta.language (x.t). Status words stay English in the model and print through x.t.status with their exact
@@ -45,7 +45,7 @@ const FONTS = [
 ];
 // The export's own policy (spec "Exports"): no script, no network, only inline styles, data: images and fonts.
 const CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
-// WP0: these margins match the printToPDF options, so the HTML printed from a browser paginates the same way.
+// these margins match the printToPDF options, so the HTML printed from a browser paginates the same way.
 const PAGE_MARGIN = '0.6in 0.55in 0.7in';
 
 // Static assets, read once (bundled with the app under src/, so they are in the installer).
@@ -67,7 +67,7 @@ const dateOf = (iso, lang = 'en-GB') => I18N.translator(lang === 'en-US' ? 'en-U
 const VERTICALS = ['healthcare', 'finance', 'retail', 'publicSector', 'criticalInfra', 'legal', 'education', 'defence', 'general'];
 const SYSTEMS = ['endpoints', 'identity', 'network', 'domains', 'cloud'];
 const BUCKETS = ['real', 'coverage', 'framework', 'msp'];
-// FIX-A A8: inspector health (vendored engine/panels/inspectors.js words) → Appendix A "Schedule" words. The vendored
+// -A A8: inspector health (vendored engine/panels/inspectors.js words) → Appendix A "Schedule" words. The vendored
 // file is frozen, so the mapping lives here. A launchpoint with no schedule reads "Not scheduled" whatever its health.
 // The ids print through i18n (render.schedule.<id>); SCHEDULE and scheduleWord keep the English words for callers.
 const SCHEDULE_ID = Object.freeze({ Fresh: 'onSchedule', Due: 'overdue', Stale: 'overdue', Failing: 'failing', Inactive: 'notScheduled' });
@@ -159,9 +159,9 @@ function officialRow(t, c) {
 const sameText = s => String(s || '').replace(/[\s.;:,]+$/u, '').trim().toLowerCase();
 
 // ---------- Framework-native presentation (spec 2026-12-01 S1-S19; package render) ----------
-// Everything here reads `report` (pack.report carried by the model) and its `view`, never a pack id (G8). A framework
+// Everything here reads `report` (pack.report carried by the model) and its `view`, never a pack id. A framework
 // whose pack has no report block gets none of it and prints as before. Statuses still come only from model.locked
-// (GR-1): these helpers print words the model already holds.
+//: these helpers print words the model already holds.
 const repOf = (x, packId) => (x.fw(packId) || {}).report || null;
 // i18n-qa (hard rule): the pack's "Not an official <form>" line, translated faithfully (pack.<id>.notOfficial). In the
 // pack box (About this report) the pack's English line follows the translation (the English is the reference); the
@@ -190,17 +190,17 @@ function headersOf(x, rep, view) {
   if (view === 'profile') return [t('render.col.identifier'), noun, RESULT_HEADER(x), t('render.col.practices')];
   return [t('render.col.id'), noun, RESULT_HEADER(x), t('render.col.detail')];
 }
-// Q7: client-to-complete fields (blank) only where the template asks for them (auditor), never in the client PDF.
+// client-to-complete fields (blank) only where the template asks for them (auditor), never in the client PDF.
 const TEMPLATE_FLAGS = Object.freeze({ qbr: require('./templates/qbr.json'), auditor: require('./templates/auditor.json') });
 const clientColumnsOn = m => !!(TEMPLATE_FLAGS[m.meta.template] || {}).clientColumns;
 const clientColumnsOf = (x, view) => ((require('./model').CLIENT_COLUMN_KEYS || {})[view] || []).map(k => x.t(`model.clientColumn.${k}`));
 
 // ---------- Shared pieces ----------
 // The control's ID with its framework, e.g. "A7.R4" in Cyber Essentials. A pack's display prefix (ISO "A.") applies
-// to the printed ID only; keys and the stored ID are unchanged (S4, S10).
+// to the printed ID only; keys and the stored ID are unchanged.
 const idText = c => (c ? c.displayId || c.id : '');
 const idOf = c => html`<span class="rpt-id">${idText(c)}</span>`;
-// S4: the framework's own reference and badge under the ID, in mono small type (keeps the 4-column A4 table).
+// the framework's own reference and badge under the ID, in mono small type (keeps the 4-column A4 table).
 const refLine = c => (c && (c.xref || c.badge)
   ? html`<span class="rpt-xref">${c.badge ? html`<span class="rpt-badge">${BADGE[c.badge] || c.badge}</span>` : ''}${c.badge && c.xref ? ' ' : ''}${c.xref || ''}</span>` : '');
 const idCell = c => html`${idOf(c)}${refLine(c)}`;
@@ -209,13 +209,13 @@ const idCell = c => html`${idOf(c)}${refLine(c)}`;
 function chipNotes(x, rep, c) {
   if (!rep) return '';
   const out = [];
-  if (c.suggested && rep.vocab && rep.vocab.owner === 'client' && c.suggested.term) out.push(html`<span class="rpt-suggest">${c.suggested.label}: ${c.suggested.term}</span>`);
+  if (c.suggested && rep.vocab && rep.vocab.owner === 'client' && c.suggested.term) out.push(html`<span class="rpt-suggest">${c.suggested.label}: ${c.suggested.term}${c.suggested.found ? html`. ${c.suggested.found}` : ''}</span>`);
   if (c.checkRating && c.checkRating.text) out.push(html`<span class="rpt-rating">${x.t('render.rating', { text: c.checkRating.text })}</span>`);
   if (c.indicative) out.push(html`<span class="rpt-indic">${c.indicative}</span>`);
   if (c.autoFailText) out.push(html`<span class="rpt-autofail">${c.autoFailText}</span>`);
   return out;
 }
-// The result cell: the chips, or for a principal requirement with sub-requirements "see sub-requirements" (S8, Q4).
+// The result cell: the chips, or for a principal requirement with sub-requirements "see sub-requirements".
 function resultCell(x, rep, c, size) {
   if (rep && c.subRows && c.subRows.length && c.principalText) return html`<span class="rpt-seesub">${c.principalText}</span>`;
   return html`<span class="rpt-chips">${x.chips(c, size ? { size } : {})}</span>${chipNotes(x, rep, c)}`;
@@ -230,7 +230,7 @@ function prepList(x, rep, c) {
   if (!rep || !(c.prep || []).length) return '';
   return html`<div class="rpt-prep"><p class="rpt-prep-h">${x.t('render.prepLabel')}</p><ul>${c.prep.map(p => html`<li>${p}</li>`)}</ul></div>`;
 }
-// Control references grouped by framework: "Cyber Essentials v3.3: A7.R4, A7.R3 · CIS Controls v8.1 (IG1): 6.5".
+// Control references grouped by framework: "Cyber Essentials v3.3: A7.R4, A7.R3 · CIS Controls v8.1: 6.5".
 function refsByFramework(x, keys) {
   const by = new Map();
   for (const k of keys || []) { const c = x.ctl(k); if (!c) continue; if (!by.has(c.packId)) by.set(c.packId, []); by.get(c.packId).push(c); }
@@ -238,7 +238,7 @@ function refsByFramework(x, keys) {
   return join([...by].map(([id, cs]) => html`<span>${x.fw(id).name}: ${join(cs.map(c => idOf(c)), ', ')}</span>`), raw(' · '));
 }
 
-// An MSP text block (GR-6): labelled, attributed, inside data-origin="msp". A template block (the rule-written starter)
+// An MSP text block: labelled, attributed, inside data-origin="msp". A template block (the rule-written starter)
 // is labelled as such and is not MSP text.
 function textBlock(x, b, { heading = null } = {}) {
   if (!b || !b.text) return '';
@@ -280,7 +280,7 @@ function detailLines(x, c, { full = false, noWhy = false, techRows = false } = {
       const k2 = x.chk(k);
       if (!k2) continue;
       const age = full && x.model.meta.evidenceTimestamps && Number.isFinite(k2.days) ? html`${t('render.detail.age', { count: k2.days })}${k2.tools.length ? html` (${k2.tools.join(', ')})` : ''}` : '';
-      // L6: a partial check whose count shows nothing failing prints its reason here, control by control.
+      // a partial check whose count shows nothing failing prints its reason here, control by control.
       const why = k2.reason || k2.reasonText;   // Must-fix: the engine's reason text (e.g. unmanaged devices)
       out.push(html`<p>${k2.name}: ${k2.population || x.sw(k2.word)}${age}${why ? html`${x.sep}${why}` : ''}</p>`);
     }
@@ -382,7 +382,7 @@ function cover(x, s) {
   const [lead, rest] = s.notCertification === `${nl} ${nr}` ? [nl, nr] : (([a, ...r]) => [`${a}.`, r.join('. ')])(String(s.notCertification).split('. '));
   const supersedes = s.supersedes ? html`${t('render.cover.supersedes', { version: s.supersedes.version })}${s.supersedes.reason ? html`: <span data-origin="msp">${s.supersedes.reason}</span>` : ''}${t('render.cover.supersedesEnd')}` : '';
   const names = m.meta.names ? html`<p class="rpt-warn">${m.meta.names.warning} ${t('render.cover.personalData')}</p>` : '';
-  // L12: the cover is always one page. 3 or more frameworks get the compact cover (2-column coverage list, report.css).
+  // the cover is always one page. 3 or more frameworks get the compact cover (2-column coverage list, report.css).
   const nfw = s.frameworks.length;
   // S2b: a cover that prints "Mapped to … terms" lines is set a little tighter (report.css rpt-cover--native).
   const native = s.frameworks.some(f => { const r = repOf(x, f.packId); return r && r.notOfficial; });
@@ -452,7 +452,7 @@ function languageNotes(x) {
 function scopeCards(x) {
   const B = x.L.basis;
   const t = x.t;
-  // S2: a pack with a report block opens its box with notOfficial, says "Formal assessment by" (no framework here is
+  // a pack with a report block opens its box with notOfficial, says "Formal assessment by" (no framework here is
   // certified by this report, and most have no certification at all) and lists its disclaimers. A pack without one
   // prints as before.
   return B.packs.map(p => {
@@ -491,7 +491,7 @@ function basis(x, s) {
     ...(B.truncated || []).map(tr => html`<li>${t('render.basis.gapCut', { text: x.src(tr) })}</li>`),
     ...(B.deadline && B.deadline.hit ? [html`<li>${t('render.basis.gapDeadline')}</li>`] : []),
   ];
-  // FIX-A A6: an AGING or STALE line names the inspector the age comes from.
+  // -A A6: an AGING or STALE line names the inspector the age comes from.
   const ageLine = k => { const c = x.chk(k) || { name: k }; return c.ageSource ? t('render.basis.ageLine', { name: c.name, source: c.ageSource, when: Number.isFinite(c.days) ? t('render.daysAgo', { count: c.days }) : t('render.never') }) : c.name; };
   return section(x, s, html`
 <p class="rpt-lede">${B.statement}</p>
@@ -520,7 +520,7 @@ function legendTable(x, legend, caption) {
 }
 
 // S5b/c: the legend's "nearest term" column, one small table per framework with a vocabulary (a single wide legend
-// would not fit A4 with four frameworks), with the footnote and the notes. Assessor vocabularies print only here (G6).
+// would not fit A4 with four frameworks), with the footnote and the notes. Assessor vocabularies print only here.
 function vocabTables(x, vocab) {
   return (vocab || []).map(v => html`<div class="rpt-vocab" data-origin="liongard"><table><caption>${v.name}: ${v.label}</caption><thead><tr><th scope="col" class="rpt-col-res">${x.t('render.legend.liongardStatus')}</th><th scope="col">${v.label}</th></tr></thead><tbody>${(v.rows || []).filter(r => r.term).map(r => html`<tr><td>${x.chip(r.word, { size: 'sm' })}</td><td>${r.term}</td></tr>`)}</tbody></table>
 <p class="rpt-small rpt-muted">${v.footnote}</p>${(v.notes || []).length ? html`<ul class="rpt-small rpt-vocab-notes">${v.notes.map(n => html`<li><strong>${x.sw(n.word)}.</strong> ${n.text}</li>`)}</ul>` : ''}</div>`);
@@ -529,7 +529,7 @@ function vocabTables(x, vocab) {
 // ---------- 3. Executive summary ----------
 // The locked closing sentence (model.js TEXT.closing), in the report language.
 const CLOSING = x => x.t('model.closing');
-// The rule-written starter without its closing paragraph (L18). MSP text is never edited: only a template block loses
+// The rule-written starter without its closing paragraph. MSP text is never edited: only a template block loses
 // the sentence, which the locked panel prints instead.
 function starterWithoutClosing(x, b) {
   if (!b || b.origin !== 'template' || typeof b.text !== 'string') return b;
@@ -559,7 +559,7 @@ function summary(x, s) {
   const ready = s.readiness ? html`<div class="rpt-locked rpt-readybox" data-origin="liongard"><span class="rpt-label">${t('render.summary.readyLabel')}</span><p>${t('render.summary.readyText')}</p>${x.L.frameworks.map(f => coverageLines(x, f.monitoring))}</div>` : '';
   const plan = s.plan && m.blocks[s.plan] ? textBlock(x, m.blocks[s.plan]) : '';
   const ask = s.ask && s.ask.text ? html`<p class="rpt-note" data-origin="liongard"><strong>${s.ask.label || t('model.askLabel')}.</strong> ${s.ask.text}</p>` : '';
-  // L18: the closing sentence ("This is evidence of technical controls Liongard can see…") is a locked statement. It
+  // the closing sentence ("This is evidence of technical controls Liongard can see…") is a locked statement. It
   // prints inside the At a glance panel, never as the last paragraph of the starter summary, where a page break could
   // leave it alone on a page (found on a live client PDF).
   const nar = s.narrative ? starterWithoutClosing(x, m.blocks.narrative) : null;
@@ -679,7 +679,7 @@ function gridTable(x, r) {
 <p class="rpt-small rpt-muted">${t('render.grid.note', { noun: lower })}</p>`;
 }
 
-// L9: the names a fix applies to, listed apart from the fix sentence (technical edition only; the client edition's
+// the names a fix applies to, listed apart from the fix sentence (technical edition only; the client edition's
 // model carries no `affected`).
 function affectedLine(x, c, { para = false } = {}) {
   const a = c && c.affected;
@@ -688,7 +688,7 @@ function affectedLine(x, c, { para = false } = {}) {
   return para ? html`<p class="rpt-small"><strong>${x.t('render.affected.labelDot')}</strong> ${text}</p>` : html`<dt>${x.t('render.affected.label')}</dt><dd>${text}</dd>`;
 }
 
-// S12: a key finding behind a flagged row says which rows and repeats the row's marker (the model puts it first).
+// a key finding behind a flagged row says which rows and repeats the row's marker (the model puts it first).
 function autoFailFact(x, f) {
   const rows = (f.autoFail || []).map(k => x.ctl(k)).filter(Boolean);
   if (!rows.length) return '';
@@ -729,17 +729,26 @@ function recommendations(x, s) {
   const byId = new Map(m.recommendations.map(r => [r.id, r]));
   const rec = r => html`<div class="rpt-msp" data-origin="msp"><span class="rpt-label">${r.label}${r.carried ? html` <span class="rpt-carried">${r.carried.label}</span>` : ''}</span><h4>${r.title}</h4>${md(r.text)}
 <dl class="rpt-facts">${r.priority ? html`<dt>${t('render.rec.priority')}</dt><dd>${r.priority}</dd>` : ''}${r.effort ? html`<dt>${t('render.rec.effort')}</dt><dd>${['S', 'M', 'L'].includes(r.effort) ? t(`render.rec.effort${r.effort}`) : r.effort}</dd>` : ''}${r.quarter ? html`<dt>${t('render.rec.target')}</dt><dd>${r.quarter}</dd>` : ''}${r.owner ? html`<dt>${t('render.owner')}</dt><dd>${r.owner}</dd>` : ''}${r.retestOn ? html`<dt>${t('render.rec.retest')}</dt><dd>${x.date(r.retestOn)}</dd>` : ''}${r.deliveryLabel ? html`<dt>${t('render.rec.delivery')}</dt><dd>${r.deliveryLabel}</dd>` : ''}${s.showPrice && r.price ? html`<dt>${t('render.rec.price')}</dt><dd>${r.price}</dd>` : ''}</dl>${r.resources ? html`<p class="rpt-small"><strong>${t('render.rec.resources')}</strong></p>${md(r.resources)}` : ''}</div>`;
-  // S19: in a report whose primary framework has a report block, an action that framework does not ask for (backup in
+  // in a report whose primary framework has a report block, an action that framework does not ask for (backup in
   // a Cyber Essentials-primary report) prints under the advisory heading, after the rest; numbering runs on.
   const all = s.groups || [];
   const main = s.advisoryLabel ? all.filter(g => !g.advisory) : all;
   const adv = s.advisoryLabel ? all.filter(g => g.advisory) : [];
+  // Owner and target date print for every failed item, "Not set" included, so a gap in the plan can't be missed.
+  const planLine = (g, c) => {
+    const p = (m.plan || {})[g.check];
+    if (!p) return '';   // a report issued before plan lines existed
+    const none = t('render.plan.notSet'), rated = p.likelihood || p.impact, level = v => (v ? t(`render.sev.${v}`) : none);
+    const show = p.owner || p.due || p.dueText || String(c.word || '').startsWith('FAIL');
+    return html`${show ? html`<dl class="rpt-facts" data-origin="msp"><dt>${t('render.owner')}</dt><dd>${p.owner || none}</dd><dt>${t('render.plan.due')}</dt><dd>${p.due ? html`${x.date(p.due)}${p.overdue ? t('render.plan.overdue') : ''}` : p.dueText || none}</dd></dl>` : ''}
+${rated ? html`<div class="rpt-msp" data-origin="msp"><span class="rpt-label">${t('render.plan.rating', { who: x.who })}</span><p>${t('render.plan.levels', { likelihood: level(p.likelihood), impact: level(p.impact) })}</p></div>` : ''}`;
+  };
   const groupOf = (g, i) => {
     const c = x.chk(g.check) || {};
     const fws = (g.frameworks || []).map(id => x.fw(id).name);
     return html`<div class="rpt-item"><div class="rpt-item-head"><h3>${x.num(i + 1)}. ${g.name}</h3>${c.word ? x.chip(c.word, { size: 'sm' }) : ''}</div>
 <p class="rpt-refs" data-origin="liongard">${g.improves ? t(fws.length ? 'render.rec.improvesIn' : 'render.rec.improves', { count: g.improves, frameworks: fws.join(', ') }) : t('render.rec.keepsCurrent')}</p>
-<p data-origin="liongard"><strong>${t('render.rec.suggestedAction')}</strong> ${c.fix || ''}</p>${affectedLine(x, c, { para: true })}${(g.recs || []).map(id => byId.get(id)).filter(Boolean).map(rec)}</div>`;
+<p data-origin="liongard"><strong>${t('render.rec.suggestedAction')}</strong> ${c.fix || ''}</p>${affectedLine(x, c, { para: true })}${planLine(g, c)}${(g.recs || []).map(id => byId.get(id)).filter(Boolean).map(rec)}</div>`;
   };
   const groups = [...main.map((g, i) => groupOf(g, i)), ...(adv.length ? [html`<h3 class="rpt-advisory">${s.advisoryLabel}</h3>`, ...adv.map((g, i) => groupOf(g, main.length + i))] : [])];
   const other = (s.other || []).map(id => byId.get(id)).filter(Boolean);
@@ -754,7 +763,7 @@ function working(x, s) {
   const items = (s.checks || []).map(w => {
     const c = x.chk(w.key) || {};
     return html`<div class="rpt-item" data-origin="liongard"><div class="rpt-item-head"><h3>${w.name}</h3>${x.chip(w.word || c.word, { size: 'sm' })}</div>
-<dl class="rpt-facts">${w.population ? html`<dt>${t('render.evidence')}</dt><dd>${w.population}</dd>` : ''}<dt>${t('render.working.supports')}</dt><dd>${refsByFramework(x, w.controls)}</dd></dl></div>`;
+<dl class="rpt-facts">${w.population ? html`<dt>${t('render.evidence')}</dt><dd>${w.population}</dd>` : ''}<dt>${t('render.working.supports')}</dt><dd>${refsByFramework(x, w.controls)}</dd></dl>${(w.caveats || []).map(v => html`<p class="rpt-caveat rpt-small"><strong>${t('render.ctl.caveat')}</strong> ${v}</p>`)}</div>`;
   });
   return section(x, s, html`${items.length ? items : html`<p data-origin="liongard">${s.empty || ''}</p>`}`, { intro: s.line || null });
 }
@@ -801,7 +810,7 @@ function outsideSection(x, s) {
       const o = c.outside || {};
       // The status line only where it adds something (who attested, when): the chip already says awaiting or needed.
       const status = o.state === 'attested' || o.state === 'expired' ? markLine(x, c) : '';
-      // FIX-A A4: a control waiting on several governance statements says how many are recorded.
+      // -A A4: a control waiting on several governance statements says how many are recorded.
       const stm = c.statements ? html`<span class="rpt-outstate">${x.t('render.detail.statements', { text: c.statements.text, lccs: c.statements.lccs.join(', ') })}</span>` : '';
       const line2 = html`<p class="rpt-outev">${o.typeLabel ? html`${o.typeLabel} · ` : ''}${t('render.out.supply')}: ${o.evidence || ''}</p>${tech && o.why ? html`<p class="rpt-outev rpt-outwhy"><strong>${t('render.out.why')}:</strong> ${o.why}</p>` : ''}${m.meta.readiness ? prepList(x, repOf(x, f.packId), c) : ''}`;
       return html`<tr class="rpt-out" data-out="${c.key}"><th scope="row"><span class="rpt-outhead">${idCell(c)} <span class="rpt-outname">${x.cname(c)}</span></span>${line2}</th><td><span class="rpt-pill rpt-pill--owner">${o.ownerLabel || ''}</span></td><td><span class="rpt-chips">${x.chips(c, { size: 'sm' })}</span>${status}${stm}${commentary(c)}</td></tr>`;
@@ -817,7 +826,7 @@ function outsideSection(x, s) {
 }
 
 // ---------- 9. Control-by-control evidence ----------
-const KEEP_ROWS = 6;   // L18: a control group this short is never split across pages
+const KEEP_ROWS = 6;   // a control group this short is never split across pages
 function controls(x, s) {
   const m = x.model;
   const t = x.t;
@@ -848,13 +857,13 @@ function controls(x, s) {
       const rows = [...all.filter(shown), ...all.filter(isOut)].map(k => x.ctl(k)).filter(Boolean);
       return html`${open}<h3>${mo.title}</h3>${coverageLines(x, mo)}<p class="rpt-warn">${mo.warning}</p>${connectList(x, mo)}${rows.length ? html`<table class="rpt-readytab"><caption>${t('render.ready.caption', { name: f.name })}</caption><thead><tr><th scope="col">${t('render.col.id')}</th><th scope="col">${nounOf(x, f.packId)}</th><th scope="col">${t('render.col.result')}</th></tr></thead><tbody>${rows.map(c => html`<tr data-ctl="${c.key}"${c.monitored === false ? raw(' class="rpt-out"') : ''}><th scope="row">${idOf(c)}</th><td>${x.cname(c)}</td><td><span class="rpt-chips">${x.chips(c, { size: 'sm' })}</span>${c.monitored === false ? '' : html`${prepList(x, rep, c)}${markLine(x, c)}${commentary(c)}`}</td></tr>`)}</tbody></table>` : ''}</div>`;
     }
-    // S6: super-group headings (PCI goals, insurance topics) sit above the groups, which move down one level.
+    // super-group headings (PCI goals, insurance topics) sit above the groups, which move down one level.
     const supers = new Map();
     for (const sg of (rep && rep.superGroups) || []) for (const g of sg.groups || []) supers.set(String(g), sg.title);
     const hG = supers.size ? 'h5' : 'h4', hC = supers.size ? 'h6' : 'h5';
-    // S9: a strategy view prints each row as a block with ASD's four prompts, in every template.
+    // a strategy view prints each row as a block with ASD's four prompts, in every template.
     const blocksView = expanded || view === 'strategy';
-    // Q7: the client-to-complete fields (blank), auditor template only.
+    // the client-to-complete fields (blank), auditor template only.
     const toComplete = rep && clientColumnsOn(m) ? clientColumnsOf(x, view) : [];
     const heads = headersOf(x, rep, view);
     const title = VIEW_TITLE[view] ? html`${f.name}: ${t(VIEW_TITLE[view])}` : html`${f.name}`;
@@ -870,13 +879,13 @@ function controls(x, s) {
       const sup = supers.get(String(g.group)) || null;
       const supHead = sup && sup !== lastSuper ? html`<h4 class="rpt-supergroup">${sup}</h4>` : '';
       lastSuper = sup;
-      // S10: the theme line "N of M controls with technical evidence" (Annex A view).
+      // the theme line "N of M controls with technical evidence" (Annex A view).
       const line = view === 'soa' && g.line ? html`<p class="rpt-small rpt-muted rpt-groupline">${g.line}</p>` : '';
       // A pack with no groups has one untitled group: its (empty) heading prints as before, except in the strategy
       // view, whose blocks carry their own headings.
       const gHead = g.title || view !== 'strategy' ? html`<${raw(hG)} class="rpt-group">${g.title}</${raw(hG)}>${line}` : line;
       if (!blocksView) {
-        // L18: the heading, caption and table header never sit at a page foot with no row under them: a group of 6
+        // the heading, caption and table header never sit at a page foot with no row under them: a group of 6
         // rows or fewer is kept whole; a longer one keeps its heading with its first rows (report.css).
         const xref = rep && g.rows.some(k => { const c = x.ctl(k); return c && (c.xref || c.badge); });
         const cap = firstTable ? capNote : '';
@@ -896,7 +905,7 @@ function controls(x, s) {
         const c = x.ctl(k);
         if (!c) return '';
         // Re-check (UI N1): a not-monitored control is one line here too; its detail is in the outside-view section.
-        // The strategy view (E8) keeps ASD's four prompts on every row; the auditor template keeps its blank
+        // The strategy view keeps ASD's four prompts on every row; the auditor template keeps its blank
         // client-to-complete fields; a CE+ row keeps its preparation list.
         if (c.monitored === false && view !== 'strategy') {
           const fill0 = toComplete.length ? html`<div class="rpt-tocomplete"><span class="rpt-label">${t('render.ctl.toComplete')}</span><dl class="rpt-facts">${toComplete.map(f2 => html`<dt>${f2}</dt><dd class="rpt-blank"></dd>`)}</dl></div>` : '';
@@ -917,7 +926,7 @@ ${facts}${prepList(x, rep, c)}${fill}${markLine(x, c)}${commentary(c)}</div>`;
     return html`${open}<h3>${title}</h3>${coverageLines(x, mo)}${sub}${groups}</div>`;
   });
   const first = (s.frameworks || [])[0];
-  // Re-check: the intro says what is printed (N1) and the technical edition never mentions the auditor template (N5).
+  // Re-check: the intro says what is printed and the technical edition never mentions the auditor template.
   const intro = expanded ? t('render.ctl.introExpanded') : hasOut ? t('render.ctl.introCompact') : m.meta.edition === 'technical' ? t('render.ctl.introLine') : t('render.ctl.introCollapsed');
   return section(x, s, html`${body}`, { intro, head: first ? first.name : x.fwLabel });
 }
@@ -939,19 +948,19 @@ function appendixSources(x, s) {
   const m = x.model;
   const t = x.t;
   const src = x.L.sources || { kind: 'summary', rows: [] };
-  // FIX-A A8: the engine's inspector health words (Fresh, Due, Stale, Failing, Inactive) print as Schedule words, so
+  // -A A8: the engine's inspector health words (Fresh, Due, Stale, Failing, Inactive) print as Schedule words, so
   // "Stale" in this report only ever means the over-90-days evidence rule.
   const counted = (ids) => [...ids].map(([k, v]) => t(`render.scheduleCount.${k}`, { count: v })).join(', ');
   const counts = h => { const out = new Map(); for (const [k, v] of Object.entries(h || {})) { const w = scheduleId(k); out.set(w, (out.get(w) || 0) + v); } return out; };
   const health = h => counted(counts(h));
-  // L4: the client edition shows the evidence date and the systems counted by area only.
+  // the client edition shows the evidence date and the systems counted by area only.
   if (src.kind === 'areas') return appendixAreas(x, s);
   const never = t('render.never');
   const table = src.kind === 'named'
     ? html`<table class="rpt-srctab"><caption>${t('render.src.namedCaption')}</caption><colgroup><col style="width:30%"><col style="width:18%"><col style="width:16%"><col style="width:14%"><col style="width:12%"><col style="width:10%"></colgroup><thead><tr><th scope="col">${t('render.src.system')}</th><th scope="col">${t('render.src.inspector')}</th><th scope="col">${t('render.src.areas')}</th><th scope="col">${t('render.src.schedule')}</th><th scope="col">${t('render.src.lastGood')}</th><th scope="col" class="rpt-n">${t('render.src.ageDays')}</th></tr></thead><tbody>${src.rows.map(r => html`<tr><th scope="row">${r.name}</th><td>${r.inspector}</td><td>${(r.caps || []).join(', ')}</td><td>${t(`render.schedule.${scheduleId(r.health, r.every)}`)}</td><td class="rpt-date">${r.lastGood ? x.date(r.lastGood) : never}</td>${numCell(x, r.ageDays == null ? '–' : r.ageDays)}</tr>`)}</tbody></table>`
     : html`<table class="rpt-srctab"><caption>${t('render.src.summaryCaption')}</caption><colgroup><col style="width:24%"><col style="width:18%"><col style="width:9%"><col style="width:19%"><col style="width:12%"><col style="width:9%"><col style="width:9%"></colgroup><thead><tr><th scope="col">${t('render.src.inspector')}</th><th scope="col">${t('render.src.areas')}</th><th scope="col" class="rpt-n">${t('render.src.systems')}</th><th scope="col">${t('render.src.schedule')}</th><th scope="col">${t('render.src.newest')}</th><th scope="col" class="rpt-n">${t('render.src.oldestDays')}</th><th scope="col" class="rpt-n">${t('render.src.neverRead')}</th></tr></thead><tbody>${src.rows.map(r => html`<tr><th scope="row">${r.inspector}</th><td>${(r.caps || []).join(', ')}</td>${numCell(x, r.count)}<td>${health(r.health)}</td><td class="rpt-date">${r.newest ? x.date(r.newest) : never}</td>${numCell(x, r.oldestDays == null ? '–' : r.oldestDays)}${numCell(x, r.neverRead)}</tr>`)}</tbody></table>`;
   const ages = m.meta.evidenceTimestamps ? html`<h3>${t('render.src.agesHeading')}</h3><table><caption>${t('render.src.agesCaption')}</caption><thead><tr><th scope="col">${t('render.src.check')}</th><th scope="col">${t('render.col.result')}</th><th scope="col">${t('render.src.sources')}</th><th scope="col">${t('render.src.ageFrom')}</th><th scope="col" class="rpt-n">${t('render.src.ageDays')}</th></tr></thead><tbody>${Object.values(x.L.checks).filter(c => c.key !== 'evidence' || m.meta.edition === 'technical').map(c => html`<tr><th scope="row">${c.name}</th><td>${x.chip(c.word, { size: 'sm' })}</td><td>${(c.tools || []).join(', ') || '–'}</td><td>${c.ageSource || '–'}</td>${numCell(x, Number.isFinite(c.days) ? c.days : '–')}</tr>`)}</tbody></table>` : '';
-  // FIX-A A11: the inspector-freshness check is the MSP's own housekeeping: shown here only, never as a client finding.
+  // -A A11: the inspector-freshness check is the MSP's own housekeeping: shown here only, never as a client finding.
   const up = s.upkeep ? x.chk(s.upkeep) : null;
   // Counts by Schedule word over every source row (summary rows carry a health map, named rows one health word).
   const sched = new Map();
@@ -968,7 +977,7 @@ function appendixSources(x, s) {
 // Must-fix report-content: the framework scope cards, moved here from About this report.
 const scopeBlock = x => html`<h3>${x.t('render.basis.frameworksIn')}</h3>${scopeCards(x)}`;
 
-// S15: the evidence index. One reference per inspector type (no system names, so both editions print it); every
+// the evidence index. One reference per inspector type (no system names, so both editions print it); every
 // control's detail cites these refs.
 function evidenceIndex(x, s) {
   const t = x.t;
@@ -994,7 +1003,7 @@ ${risks.length ? html`<table><caption>${t('render.reg.risks')}</caption><thead><
 ${gov.length ? html`<table><caption>${t('render.reg.gov')}</caption><thead><tr><th scope="col">${t('render.col.reference')}</th><th scope="col">${t('render.reg.answer')}</th><th scope="col">${t('render.reg.answeredBy')}</th><th scope="col">${t('render.reg.date')}</th><th scope="col">${t('render.reg.expires')}</th></tr></thead><tbody>${gov.map(([k, g]) => html`<tr><th scope="row" class="rpt-id">${k}</th><td>${['yes', 'partly', 'no'].includes(g.answer) ? t(`render.reg.answer.${g.answer}`) : g.answer}</td><td>${g.who}${g.role ? html`, ${g.role}` : ''}${g.document ? html` (${g.document})` : ''}</td><td class="rpt-date">${x.date(g.date)}</td><td class="rpt-date">${x.date(g.expires)}</td></tr>`)}</tbody></table>` : ''}</div>` : html`<p>${t('render.reg.empty')}</p>`}`;
 }
 
-// L4: Appendix A in the client edition: when the evidence was collected and how many systems were counted in each
+// Appendix A in the client edition: when the evidence was collected and how many systems were counted in each
 // area. No per-inspector table, no schedule or health words (inspector upkeep is the IT provider's housekeeping).
 function appendixAreas(x, s) {
   const B = x.L.basis;
@@ -1057,7 +1066,7 @@ const RENDER = {
 };
 
 // The document <title> (→ the PDF's Info title, WP0): client, primary framework, date.
-// L21: the technical edition says so in the title (the PDF Info title email clients show) and in the footer of every
+// the technical edition says so in the title (the PDF Info title email clients show) and in the footer of every
 // page, so a printed or forwarded page that names people is never mistaken for the client report.
 const TECH_MARK = EN()('render.techMark');
 const techMark = (model, t = EN()) => (model.meta && model.meta.edition === 'technical' ? t('render.techMark') : '');
@@ -1199,7 +1208,7 @@ function footerTemplate(model) {
   // Must-fix one-report-per-framework: one framework's own report keeps its suffix ("Report 4825b0ac-ce v1").
   const id = model.meta.parentReportId ? `${String(model.meta.parentReportId).slice(0, 8)}-${model.meta.suffix || ''}` : String(model.meta.reportId || '').slice(0, 8);
   const left = `${model.provenance.line} · ${t('render.footer.short', { id, version: model.meta.version })}${model.meta.draft ? t('render.draftTag') : ''}`;
-  // L21: the technical mark never splits across lines (it wraps whole, under the provenance, when the line is long).
+  // the technical mark never splits across lines (it wraps whole, under the provenance, when the line is long).
   const mark = techMark(model, t) ? `<span style="white-space:nowrap;font-weight:bold;color:#14202E">${esc(techMark(model, t))}</span>` : '';
   const fonts = t.en ? 'Arial,Helvetica,sans-serif' : FOOTER_FONTS;
   const dir = t.en ? '' : `direction:${t.dir};`;

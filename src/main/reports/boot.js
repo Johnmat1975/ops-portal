@@ -20,9 +20,9 @@ const { createCreds, createApiFactory } = require('./secure/creds');
 
 const SUBDIR = 'reports';
 
-// host: { app, ipcMain, safeStorage, qa, getWin, hostSettings → { instance, env }, setEnv(env),
-//         credentials → { accessKey, accessSecret } | null, saveKey({ instance, accessKey, accessSecret }) → { environments },
-//         clearKey }
+// host: { app, ipcMain, safeStorage, qa, getWin(), hostSettings() → { instance, env }, setEnv(env),
+//         credentials() → { accessKey, accessSecret } | null, saveKey({ instance, accessKey, accessSecret }) → { environments },
+//         clearKey(), complianceMarks?({ instance, envId }) → that client's Compliance at a glance marks }
 function start(host) {
   const { app, ipcMain, qa } = host;
   const dir = path.join(app.getPath('userData'), SUBDIR);
@@ -161,4 +161,8 @@ async function onKeyChanged(ctx, { instanceChanged }) {
   if (ctx) await ctx.emit('keyChanged', { instanceChanged });
 }
 
-module.exports = { start, onClearKey, onKeyChanged, mirrorFromHost, SUBDIR };
+// One accepted-risk register: this client's risks accepted in a report, added to Compliance at a glance's own marks. The
+// other direction is host.complianceMarks({ instance, envId }), read by ipc/report.js. No reports store: marks unchanged.
+function marksForPage(ctx, pin, marks) { return ctx ? require('./ipc/report').marksForPage(ctx, pin, marks) : marks; }
+
+module.exports = { marksForPage, start, onClearKey, onKeyChanged, mirrorFromHost, SUBDIR };

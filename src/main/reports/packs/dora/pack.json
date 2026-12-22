@@ -224,6 +224,51 @@
       "why": "Plain assessor language: a note written for the Ops Portal's developers (its page, source files or launchpoints) was rewritten or removed."
     },
     {
+      "ref": "C29",
+      "control": "Art 7",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "Art 8(7)",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "Art 9(4)(b)",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "Art 9(4)(c)",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "Art 9(4)(d)",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
       "ref": "M6",
       "control": "Art 9(4)(d)",
       "fields": [

@@ -149,6 +149,16 @@
       "why": "Spec 2026-12-01 S2a: the basis box labelled this field \"Who certifies\", which is false for frameworks with no certification. Rewritten to say who carries out a formal assessment."
     },
     {
+      "ref": "C28",
+      "control": "12.1",
+      "fields": [
+        "tested",
+        "gap"
+      ],
+      "affectsStatus": false,
+      "why": "vCISO review 22 Dec 2026: high availability, health and warranty findings no longer fail the boundary check by themselves, so the gap no longer says they count here."
+    },
+    {
       "ref": "C12",
       "control": "1.2",
       "fields": [
@@ -312,6 +322,33 @@
       ],
       "affectsStatus": false,
       "why": "Plain assessor language: a note written for the Ops Portal's developers (its page, source files or launchpoints) was rewritten or removed."
+    },
+    {
+      "ref": "C29",
+      "control": "2.2",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "3.6",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "6.2",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
     },
     {
       "ref": "M6",

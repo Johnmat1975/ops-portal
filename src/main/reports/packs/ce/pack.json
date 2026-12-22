@@ -570,6 +570,24 @@
       "why": "Spec S26 (CE): Danzell v16 question numbers checked (verification.md §1, V1-V3)."
     },
     {
+      "ref": "C29",
+      "control": "A6.R1",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "A7.R3",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
       "ref": "N1",
       "control": "A4.R2",
       "fields": [

@@ -47,11 +47,12 @@
     "vocab": {
       "label": "Suggested answer on an insurer’s form",
       "owner": "client",
+      "perRow": true,
       "map": {
-        "pass": "Yes, on what Liongard tested",
-        "inpart": "Partly",
-        "fail": "No",
-        "risk": "No (explain the accepted risk)",
+        "pass": "Depends on the question",
+        "inpart": "Depends on the question",
+        "fail": "Depends on the question",
+        "risk": "Depends on the question",
         "attested": "Client to answer",
         "awaiting": "Client to answer",
         "na": "Client to answer",
@@ -214,6 +215,42 @@
       ],
       "affectsStatus": false,
       "why": "Plain assessor language: a note written for the Ops Portal's developers (its page, source files or launchpoints) was rewritten or removed."
+    },
+    {
+      "ref": "C29",
+      "control": "INS-14",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "INS-12",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "INS-13",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
+    },
+    {
+      "ref": "C29",
+      "control": "INS-08",
+      "fields": [
+        "tested"
+      ],
+      "affectsStatus": false,
+      "why": "Wording brought in line with the checks (vCISO review 22 Dec 2026): unknown is not checked, no alert is not proof, firewall upkeep alone is in part, and leavers are compared between Active Directory and Microsoft 365."
     },
     {
       "ref": "M6",

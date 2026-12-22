@@ -1,7 +1,7 @@
 // Report model.
 //
 // build(snapshot, loaded, profile, edits, clock, opts) → ReportModel. Pure: the same inputs and clock give the same
-// model, byte for byte (the issued version stores it; AC-19). The renderer (WP9) turns it into HTML; nothing else
+// model, byte for byte (the issued version stores it; AC-19). The renderer turns it into HTML; nothing else
 // decides what a report says.
 //
 // How the honesty rules are kept:
@@ -10,15 +10,15 @@
 //     check keys); MSP text is kept apart in `blocks`, `findings` and `recommendations`, each labelled with its origin
 //     and author. Nothing an MSP writes is read when `locked` is built (GR-1; test: 1,000 random edit sets).
 //   - The only MSP-driven overlays are RISK ACCEPTED (still counted as a fail) and ATTESTED (never a pass, never
-//     evidenced), and the roll-up applies them, not this file (GR-1, GR-3).
+//     evidenced), and the roll-up applies them, not this file.
 //   - Every control of every chosen framework appears exactly once: in its framework's control section, or (when the
-//     MSP hides its group) in Appendix D as an open finding or an exclusion with the MSP's reason (AC-14).
+//     MSP hides its group) in Appendix D as an open finding or an exclusion with the MSP's reason.
 //   - The cover's "Not a certification" box, the per-framework coverage line, the Compliance basis (always second)
 //     and the provenance line are fixed text plus locked values.
 //   - Names: the full detail is built into `detail` and editions.apply removes it for the client edition.
 //   - Carried-forward text (Run again) stays out of an export until confirmed.
 //
-// No argument-less Date anywhere (AC-25): the clock is an argument.
+// No argument-less Date anywhere: the clock is an argument.
 const { createHash } = require('node:crypto');
 const { rollup, wordOf, EVIDENCED } = require('./rollup');
 const RECENCY = require('./recency');
@@ -26,8 +26,9 @@ const loader = require('./loader');
 const EDITS = require('./edits');
 const EDITIONS = require('./editions');
 const DIFF = require('./diff');
-const { PARTS } = require('./snapshot');
+const { PARTS, RULES: SNAPSHOT_RULES } = require('./snapshot');
 const PAPER = require('./paper');
+const RISKS = require('./risks');       // one accepted-risk register (22 Dec 2026)
 const EXCL = require('./exclusions');   // L22 (mfa-exclusions package, additive)
 const I18N = require('./i18n');         // i18n foundation: the report language's wording
 // Must-fix engine-truth's coverage numbers (method / results / population). Optional: a missing or failing module
@@ -51,28 +52,28 @@ function textOf(t) {
     backup: t('model.backup'),
     closing: t('model.closing'),
     attested: t('model.attested'),
-    // L19: why passing checks don't make a passing control (printed under the summary tiles and in the starter summary).
+    // why passing checks don't make a passing control (printed under the summary tiles and in the starter summary).
     checksVsControls: t('model.checksVsControls'),
-    // L13: a Recommended framework left out with no reason of the MSP's.
+    // a Recommended framework left out with no reason of the MSP's.
     alsoRelevantLabel: t('model.alsoRelevantLabel'), alsoRelevant: t('model.alsoRelevant'),
-    // L19: one definition of the inspector count, used everywhere it prints.
+    // one definition of the inspector count, used everywhere it prints.
     inspectors: (configured, active) => t('model.inspectors', { count: configured, active }),
     inspectorsCurrent: (current, active, configured) => t('model.inspectorsCurrent', { current, active, configured }),
-    // FIX-A A9: the assessor sentences (cybersecurity-specialist §6), locked into the basis.
+    // -A A9: the assessor sentences (cybersecurity-specialist §6), locked into the basis.
     passMeans: date => t('model.passMeans', { date }),
     notAssessor: t('model.notAssessor'),
     notVerified: msp => t('model.notVerified', { msp: msp || t('model.theItProvider') }),
     scope: g => (g ? t(g.role ? 'model.scopeDeclaredRole' : 'model.scopeDeclared', { who: g.who, role: g.role, date: g.date }) : t('model.scopeNone')),
     // Framework-native (model-lint, spec 2026-12-01 S2d): the generic points an ICO-style report states, in our words.
     basisPoints: Object.freeze(t.list('model.basisPoints')),
-    // S15: one sentence per report.
+    // one sentence per report.
     noSampling: t('model.noSampling'),
     // S5a: the results column header in every control table.
     resultHeader: t('model.resultHeader'),
     legendFootnote: { assessor: t('model.legendFootnote.assessor'), client: t('model.legendFootnote.client') },
-    // S12: under the chip of a row the pack flags `autoFail` (wording accurate for all three CE rows; fw-pack-data notes).
+    // under the chip of a row the pack flags `autoFail` (wording accurate for all three CE rows; fw-pack-data notes).
     autoFail: t('model.autoFail'),
-    // S8: heading of the grid view's summary.
+    // heading of the grid view's summary.
     gridHeading: t('model.gridHeading'),
     seeSub: t('model.seeSub'),
     // S17
@@ -84,7 +85,7 @@ function textOf(t) {
 }
 const TEXT = textOf(I18N.EN());
 // Framework-native presentation (model-lint, S1-S19). Everything below is read from `pack.report` and the optional row
-// fields; nothing branches on a pack id (G8). A pack with no `report` block gets none of these keys.
+// fields; nothing branches on a pack id. A pack with no `report` block gets none of these keys.
 const ROW_FIELDS = ['xref', 'badge', 'autoFail', 'prep', 'milestone', 'superseded'];
 const EVIDENCE_TYPE_KEYS = Object.freeze(['auto', 'client', 'none', 'await', 'notTested']);
 const evidenceTypesOf = t => Object.freeze(Object.fromEntries(EVIDENCE_TYPE_KEYS.map(k => [k, t(`model.evidenceType.${k}`)])));
@@ -96,7 +97,7 @@ const vocabKey = c => ({ pass: 'pass', partial: 'inpart', inpart: 'inpart', fail
 const LEGEND_KEYS = Object.freeze([['PASS', 'pass'], ['IN PART', 'inpart'], ['FAIL', 'fail'], ['RISK ACCEPTED', 'risk'], ['ATTESTED', 'attested'], ['AWAITING ATTESTATION', 'awaiting'], ['NOT ASSESSED', 'na'], ['NO EVIDENCE', 'noEvidence']]);
 // Must-fix report-content (cybersecurity 2.3(3)): "Outside this report" is never used for an in-scope control. A pack's
 // nearest term that says so prints as "Not evidenced here: the client must answer" (a parenthesis after it is kept).
-// Matched on the term's words, never on a pack id (G8).
+// Matched on the term's words, never on a pack id.
 const OUTSIDE_TERM_RE = /^\s*outside this report\b/i;
 // A term with its own parenthesis (CE+: "(CE+ tests are the assessor's)") says who answers already, so it gets the short
 // form "Not evidenced here (…)", never "the client must answer" beside an assessor test.
@@ -106,7 +107,7 @@ const nearestTerm = (term, t = I18N.EN()) => (OUTSIDE_TERM_RE.test(term)
   ? term.replace(OUTSIDE_TERM_RE, t(/\(.*\)\s*$/.test(term.replace(OUTSIDE_TERM_RE, '')) ? 'model.vocab.notEvidencedShort' : 'model.vocab.notEvidenced'))
     .replace(ASSESSOR_TESTS_EN, () => t('model.vocab.assessorTests')) : term);
 const NOTE_WORDS = Object.freeze({ inpart: 'IN PART', risk: 'RISK ACCEPTED', attested: 'ATTESTED' });
-// S9: the `strategy` view's indicative line. Only these three forms ever print (owner Q2); never "achieved".
+// the `strategy` view's indicative line. Only these three forms ever print (owner Q2); never "achieved".
 // 'Maturity Level One' and 'ML1' are ASD's own terms (framework English); the sentences around them are translated.
 const strategyFor = tr => Object.freeze({
   target: 'Maturity Level One', short: 'ML1',
@@ -130,7 +131,7 @@ const LEGEND = legendOf(I18N.EN());
 const GLOSSARY_IDS = Object.freeze(['check', 'control', 'evidenced', 'inspector']);
 const glossaryOf = t => Object.freeze(GLOSSARY_IDS.map(id => ({ term: t(`model.glossary.${id}.term`), text: t(`model.glossary.${id}.text`) })));
 const GLOSSARY = glossaryOf(I18N.EN());
-// FIX-A A9: the method as it really is: this app's method, built on the vendored check engine, plus the rules it adds.
+// -A A9: the method as it really is: this app's method, built on the vendored check engine, plus the rules it adds.
 const methodName = (engine, t = I18N.EN()) => t('model.methodName', { version: METHOD_VERSION, engine: `${(engine && engine.version) || t('model.unknown')}${engine && engine.commit ? `, ${engine.commit}` : ''}` });
 const METHOD_RULES = Object.freeze(I18N.EN().list('model.methodRules'));
 const METHOD = (engine, t = I18N.EN()) => t('model.method', { method: methodName(engine, t) });
@@ -214,18 +215,19 @@ function lockedOf({ snapshot, loaded, packIds, r, primary, now, register, msp, t
       primary: f.id === primary, groups: f.groups, provisional: f.provisional, policy: f.policy,
       coverage: { line: t('model.coverage', { evidenced: f.evidenced, total: f.total, unit: t.unit(f.unit, f.total) }), evidenced: `fw.${f.id}.evidenced`, total: `fw.${f.id}.total` },
       controls: f.controls.map(c => c.key),
-      ...(pack.report ? { report: clone(pack.report) } : {}),   // S1: carried unchanged; absent when the pack has none
+      ...(pack.report ? { report: clone(pack.report) } : {}),   // carried unchanged; absent when the pack has none
     });
     const rows = new Map((pack.controls || []).map(row => [row.id, row]));
     for (const c of f.controls) {
       for (const k of c.checks) cited.add(k);
       controls[c.key] = {
-        // L9: pack texts generated from the vendored catalogues can name Ops Portal pages; they print without them.
+        // pack texts generated from the vendored catalogues can name Ops Portal pages; they print without them.
         key: c.key, packId: f.id, packKey: f.key, id: c.id, name: c.name, summary: EDITIONS.scrubPages(c.summary), group: c.group, rating: c.rating,
         status: c.status, word: wordOf(c), why: c.why, noEvidence: c.noEvidence, assessorTest: c.assessorTest, strict: c.strict,
         band: c.band, modifier: c.modifier, reasons: c.reasons, checks: c.checks, tested: EDITIONS.scrubPages(c.tested), gap: EDITIONS.scrubPages(c.gap), source: scrubSource(c.source),
         ra: c.ra, mark: markView(c), commentary: null,
-        ...rowFields(rows.get(c.id)),   // S1: xref, badge, autoFail, prep, milestone, superseded, only when the row has them
+        ...((rows.get(c.id) || {}).answers ? { citedChecks: [...((rows.get(c.id) || {}).checks || [])] } : {}),
+        ...rowFields(rows.get(c.id)),   // xref, badge, autoFail, prep, milestone, superseded, only when the row has them
         ...rowExtras(rows.get(c.id)),   // Must-fix report-content: `context` checks, `caveats` and an optional `outside` block
         ...(c.estate ? { estate: estateOf(c.estate) } : {}),
       };
@@ -235,6 +237,8 @@ function lockedOf({ snapshot, loaded, packIds, r, primary, now, register, msp, t
   const relevant = new Set(r.frameworks.flatMap(f => f.checks.map(c => c.key)));
   for (const k of cited) if (r.checks.some(c => c.key === k)) relevant.add(k);
   for (const c of Object.values(controls)) for (const k of c.context || []) if (r.checks.some(x => x.key === k)) relevant.add(k);   // context checks print beside their rows
+  // The one check a question also depends on (insurance: "every endpoint" needs to know every endpoint).
+  for (const f of r.frameworks) for (const row of loaded.packs[f.id].controls) if (row.answers && row.answers.needs) relevant.add(row.answers.needs);
   relevant.add('evidence');
   for (const c of r.checks) {
     if (!relevant.has(c.key)) continue;
@@ -243,7 +247,7 @@ function lockedOf({ snapshot, loaded, packIds, r, primary, now, register, msp, t
       key: c.key, name: t.data(`check.${c.key}.name`, c.name), status: c.status, word: checkWord(c), unread: c.unread, band: c.band, modifier: c.modifier,
       reasons: c.reasons, staleSource: !!c.staleSource, pop: c.pop, population: staleOrPop(c, t),
       tools: (c.sources && c.sources.tools) || [], days: c.sources ? c.sources.days : null,
-      // L3: in-scope items the population couldn't read (0 when none); `coverageCap` when that alone made a pass IN PART.
+      // in-scope items the population couldn't read (0 when none); `coverageCap` when that alone made a pass IN PART.
       unreadItems: c.unreadItems || 0, coverageCap: !!c.coverageCap,
       // Must-fix report-content: the endpoints seen beside a device check, and the cap the unmanaged
       // ones put on a PASS ("27 of 40 endpoints seen are not managed and were not checked"). null when absent.
@@ -252,7 +256,9 @@ function lockedOf({ snapshot, loaded, packIds, r, primary, now, register, msp, t
       // reason printed for a partial check whose count shows nothing failing (never empty for one: invariant test).
       engineReason: EDITIONS.engineReasonOf(c), cause: EDITIONS.engineCause(c), reason: null,
       noEvidence: c.noEvidence && typeof c.noEvidence === 'object' ? { cause: String(c.noEvidence.cause || ''), inspectors: [...(c.noEvidence.inspectors || [])], since: c.noEvidence.since || null, text: String(c.noEvidence.text || '') } : null,
-      // FIX-A A6: the inspector the age comes from, and the context-only sources left out of it.
+      // -A A6: the inspector the age comes from, and the context-only sources left out of it.
+      ...(c.neutral ? { neutral: true } : {}),
+      ...(c.enforcement && c.enforcement.state ? { enforcement: c.enforcement.state } : {}),   // MFA only
       ageSource: c.ageSource || null, ageBasis: c.ageBasis || null, excludedSources: (c.sources && c.sources.excluded) || [],
       controls: ctl.map(x => x.key), frameworks: [...new Set(ctl.map(x => x.packId))],
       severity: SEVERITY[c.key] || 'medium', evidence: '', fix: '', items: null, more: 0,
@@ -266,13 +272,13 @@ function lockedOf({ snapshot, loaded, packIds, r, primary, now, register, msp, t
       if (Number.isFinite(c.pop.noData)) facts[`check.${c.key}.noData`] = c.pop.noData;
     }
   }
-  const tech = Object.values(checks).filter(c => c.key !== 'evidence');
+  const tech = Object.values(checks).filter(c => c.key !== 'evidence'), noEv = c => (c.unread || c.status === 'none') && !c.neutral;   // neutral: nothing to compare, not missing evidence
   const n = s => tech.filter(c => !c.unread && c.status === s).length;
   Object.assign(facts, {
     'checks.total': tech.length, 'checks.read': tech.filter(c => !c.unread && c.status !== 'none').length,
-    'checks.pass': n('pass'), 'checks.part': n('partial'), 'checks.fail': n('fail'), 'checks.none': tech.filter(c => c.unread || c.status === 'none').length,
+    'checks.pass': n('pass'), 'checks.part': n('partial'), 'checks.fail': n('fail'), 'checks.none': tech.filter(noEv).length,
     'sources.count': (snapshot.sources || []).length,
-    // L19: one definition per inspector number. configured = every launchpoint; active = not Inactive (the engine's
+    // one definition per inspector number. configured = every launchpoint; active = not Inactive (the engine's
     // "live" set, the denominator of "Monitoring evidence is current"); current = active with Fresh or Due data.
     ...inspectorFacts(snapshot.sources),
   });
@@ -287,13 +293,13 @@ function lockedOf({ snapshot, loaded, packIds, r, primary, now, register, msp, t
       ...(f.report ? { notOfficial: f.report.notOfficial, disclaimers: [...(f.report.disclaimers || [])] } : {}) })),   // S2b/c
     missing: r.missing,
     systems: Object.fromEntries(['endpoints', 'identity', 'network', 'domains', 'cloud'].map(k => [k, Number.isFinite(sc[k]) ? `scope.${k}` : null])),
-    unread: tech.filter(c => c.unread || c.status === 'none').map(c => c.key),
+    unread: tech.filter(noEv).map(c => c.key),
     partErrors: { ...(snapshot.partErrors || {}) }, partLabels: PART_LABELS,
     truncated: [...(snapshot.truncated || [])], deadline: snapshot.deadline || null,
     staleChecks: tech.filter(c => c.staleSource).map(c => c.key), agingChecks: tech.filter(c => c.band === 'aging').map(c => c.key), unknownAge,
     recency: { ...r.limits, text: TX.recency(r.limits) }, thresholds: { ...(snapshot.thresholds || {}), text: TX.thresholds(snapshot.thresholds || { device: 45, account: 90 }) },
     backup: TX.backup, legend: t.en ? LEGEND : legendOf(t),
-    // FIX-A A9: the four assessor sentences, and the method's real name.
+    // -A A9: the four assessor sentences, and the method's real name.
     assessor: [TX.passMeans(to), TX.notAssessor, TX.notVerified(msp && msp.name), TX.scope(scopeOf(register, now))],
     method: methodName(snapshot.engine, t),
     inspectors: {
@@ -311,6 +317,7 @@ function lockedOf({ snapshot, loaded, packIds, r, primary, now, register, msp, t
   };
   const locked = { facts, frameworks, controls, checks, sources: null, basis, legend: basis.legend };
   nativeInto(locked, snapshot.sources, t);
+  enforcementInto(locked, t);
   // Must-fix report-content: engine reason text, every source behind a check (technical detail), and what Liongard
   // monitors per framework (three coverage numbers, the outside-view list, the readiness gate).
   for (const c of r.checks) {
@@ -332,7 +339,7 @@ const rowFields = row => {
 };
 const baseWord = w => String(w || '').split(' · ')[0];
 
-// S15: the evidence index. One reference per inspector type (no launchpoint or system names, so the client edition can
+// the evidence index. One reference per inspector type (no launchpoint or system names, so the client edition can
 // print it): "EV-01 Microsoft 365, data as of 2026-11-30, 3 systems". Disabled launchpoints are left out.
 function evidenceIndexOf(sources, t = I18N.EN()) {
   const by = new Map();
@@ -351,12 +358,49 @@ function evidenceIndexOf(sources, t = I18N.EN()) {
       line: `${ref} ${g.inspector}, ${g.asOf ? t('render.evindex.asOf', { date: g.asOf }) : t('render.evindex.noData')}, ${t('render.evindex.systems', { count: g.systems })}` };
   });
 }
-// S15: how a control's result was reached. Never "Configuration read" for a row without a Liongard result (GR-2, GR-3).
+// how a control's result was reached. Never "Configuration read" for a row without a Liongard result.
 // Must-fix report-content: AWAITING (a statement is needed) and NOT TESTED BY LIONGARD (evidence from another source) are
 // told apart; neither is ever "Not assessed" (cybersecurity review 2.2(3)).
 const evidenceTypeKey = c => (EVIDENCED.has(c.status) ? 'auto' : c.status === 'attested' || c.status === 'recorded' ? 'client' : c.noEvidence ? 'none'
   : c.status === 'awaiting' || c.status === 'expired' ? 'await' : 'notTested');
 const evidenceTypeOf = (c, t = I18N.EN()) => t(`model.evidenceType.${evidenceTypeKey(c)}`);
+
+// Which of a question's answers applies (packs/ins controls.json `answers`). The control's status alone isn't enough: IN
+// PART can mean "all fine, partly tested", "some couldn't be read" or "some fail", and those need different answers.
+function answerCase(L, c, answers) {
+  if (!EVIDENCED.has(c.status)) return 'other';
+  const want = answers.check ? [answers.check] : c.citedChecks || c.checks || [];
+  const cs = want.map(k => L.checks[k]).filter(Boolean), read = cs.filter(k => !k.unread && k.status !== 'none');
+  if (!read.length) return 'other';
+  const fail = read.some(k => k.status === 'fail'), gap = read.some(k => k.pop && k.pop.evaluated > 0 && k.pop.passing < k.pop.evaluated);
+  // Sign-in rules that ask everyone for MFA make "not registered yet" a different thing from "not enforced".
+  if ((fail || gap) && read.some(k => k.enforcement === 'enforced')) return 'unread';
+  if (fail || gap) return c.status === 'risk' ? 'risk' : fail ? 'fail' : 'gap';
+  const needs = answers.needs && L.checks[answers.needs];
+  if (answers.needs && !(needs && !needs.unread && needs.status === 'pass')) return 'unread';   // "every" can't be shown without the whole list
+  return read.length < want.length || read.some(k => k.status === 'partial' || k.unreadItems > 0) ? 'unread' : 'clean';
+}
+const CLIENT_TERM = 'Client to answer';
+function suggestedOf(L, c, label, t) {
+  const a = c.answers;
+  if (!a) return null;
+  const k = answerCase(L, c, a), term = a[k];
+  if (!term) return null;
+  // No direct answer: say what was found, so the client can answer it.
+  const found = term === CLIENT_TERM && k !== 'other' ? (c.checks || []).map(x => L.checks[x]).filter(x => x && !x.unread && x.status !== 'none' && x.population).map(x => `${x.name}: ${x.population}`) : [];
+  return { label, term, case: k, ...(found.length ? { found: t('model.suggest.found', { list: found.join('; ') }) } : {}) };
+}
+
+// The pack's caveat says enforcement isn't read. Where the tenant's sign-in settings were read, say what they show.
+const MFA_CAVEAT = 'MFA is read as registration reported by each source, not enforcement: Conditional Access and security defaults are not read.';
+function enforcementInto(L, t) {
+  for (const c of Object.values(L.controls)) {
+    const k = ['privMfa', 'mfa'].map(x => (c.checks || []).includes(x) && L.checks[x]).find(x => x && !x.unread && ['enforced', 'some', 'off'].includes(x.enforcement));
+    if (!k) continue;
+    if (c.caveats) c.caveats = c.caveats.map(v => (v === MFA_CAVEAT ? t(`model.enforce.${k.enforcement}`) : v));
+    if (c.gap && c.gap.includes(MFA_CAVEAT)) c.gap = c.gap.split(MFA_CAVEAT).join(I18N.EN()(`model.enforce.${k.enforcement}`));
+  }
+}
 
 function nativeInto(L, sources, t = I18N.EN()) {
   const TX = t.en ? TEXT : textOf(t);
@@ -380,10 +424,12 @@ function nativeInto(L, sources, t = I18N.EN()) {
     for (const k of keys) {
       const c = L.controls[k];
       if (rep.idPrefix) c.displayId = `${rep.idPrefix}${c.id}`;   // S4/S10: display only; keys and IDs unchanged
-      // S5d (G6): client-owned vocabulary only, per row, as "Suggested …". An assessor's term never prints on a row.
-      if (rep.vocab && rep.vocab.owner === 'client') c.suggested = { label: rep.vocab.label, term: nearestTerm(rep.vocab.map[vocabKey(c)] || '', t) };
+      // S5d: client-owned vocabulary only, per row, as "Suggested …". An assessor's term never prints on a row.
+      // Insurance (22 Dec 2026): each question has its own reviewed answers; without them nothing is suggested.
+      if (rep.vocab && rep.vocab.perRow) { const s = suggestedOf(L, c, rep.vocab.label, t); if (s) c.suggested = s; delete c.answers; delete c.citedChecks; }
+      else if (rep.vocab && rep.vocab.owner === 'client') c.suggested = { label: rep.vocab.label, term: nearestTerm(rep.vocab.map[vocabKey(c)] || '', t) };
       if (c.autoFail) c.autoFailText = TX.autoFail;
-      // S11 rating: checks passing "N of M", never a bare percentage (GR-5).
+      // S11 rating: checks passing "N of M", never a bare percentage.
       if (rep.view === 'profile') {
         const cs = (c.checks || []).map(x => L.checks[x]).filter(Boolean);
         // Lead: count only checks with current evidence; with none, say so (never "0 of 1" beside NO EVIDENCE, L23).
@@ -409,7 +455,7 @@ function nativeInto(L, sources, t = I18N.EN()) {
 // "Monitored by Liongard" = a control the pack rates full or partial (Liongard has a test for it). "Not monitored by
 // Liongard" (outside Liongard's view) = rated attest (a statement is needed) or not_assessed (evidence from another
 // source): ATTESTED, AWAITING ATTESTATION and NOT TESTED BY LIONGARD. NO EVIDENCE stays with the monitored controls: it
-// is an MSP action (connect or fix a source), not a client one. Nothing here changes a status (GR-1).
+// is an MSP action (connect or fix a source), not a client one. Nothing here changes a status.
 const MONITORED = new Set(['full', 'partial']);
 const BUCKETS = Object.freeze(['pass', 'part', 'fail', 'risk', 'attested', 'awaiting', 'noEvidence', 'notTested']);
 const bucketOf = c => ({ pass: 'pass', partial: 'part', inpart: 'part', fail: 'fail', risk: 'risk', attested: 'attested', recorded: 'attested', awaiting: 'awaiting', expired: 'awaiting' }[c.status]
@@ -444,6 +490,7 @@ const PHYSICAL_RE = /\bphysical|premises|\bfacilit(?:y|ies)\b|\bvisitors?\b|\bCC
 function rowExtras(row) {
   const out = {};
   if (!row) return out;
+  if (row.answers) out.answers = { ...row.answers };   // insurance: this question's own answers (removed again in nativeInto)
   if (Array.isArray(row.context) && row.context.length) out.context = row.context.map(String);
   // engine-truth M6: caveats the pack states on the row (e.g. MFA read as registration, not enforcement).
   if (Array.isArray(row.caveats) && row.caveats.length) out.caveats = row.caveats.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim());
@@ -585,7 +632,7 @@ function monitoringInto(L, snapshot, t = I18N.EN(), cov = null) {
       title: readiness === 'none' ? t('model.readiness.title', { name }) : name,
       tile: out.total ? { value: t('render.nOfM', { n: out.total, m: total }), text: t('model.cov.tile', { name: shortName(name), unit: unit(total), statement, other }) } : null,
       // The readiness gate's "connect these tools" list: checks behind this framework's tested controls with no current evidence.
-      connect: [...new Set(cs.filter(c => c.monitored).flatMap(c => c.checks || []))].filter(k => L.checks[k] && (L.checks[k].unread || L.checks[k].status === 'none')),
+      connect: [...new Set(cs.filter(c => c.monitored).flatMap(c => c.checks || []))].filter(k => L.checks[k] && (L.checks[k].unread || L.checks[k].status === 'none') && !L.checks[k].neutral),
     };
     // Re-check: the tool type to connect for each of those checks ("an endpoint protection platform such as …").
     for (const k of fw.monitoring.connect) if (!L.checks[k].toolType) L.checks[k].toolType = toolTypeOf(k, t);
@@ -594,7 +641,7 @@ function monitoringInto(L, snapshot, t = I18N.EN(), cov = null) {
   }
 }
 
-// S9: per strategy, and one overall line capped by the weakest strategy. Only the three qualified forms.
+// per strategy, and one overall line capped by the weakest strategy. Only the three qualified forms.
 const LEVEL = { notMet: 0, notShown: 1, indicated: 2 };
 function strategyOf(L, fw, keys, t = I18N.EN()) {
   const ST = t.en ? STRATEGY : strategyFor(t);
@@ -609,7 +656,7 @@ function strategyOf(L, fw, keys, t = I18N.EN()) {
   return { target: ST.target, short: ST.short, overall: ST[worst](ST.target), level: worst, rows };
 }
 
-// S8: a principal requirement with sub-requirements prints "see sub-requirements" instead of its own chip (owner Q4);
+// a principal requirement with sub-requirements prints "see sub-requirements" instead of its own chip (owner Q4);
 // the summary grid counts each requirement's rows per status word (every word that occurs; no roll-up word).
 function gridOf(L, fw, keys, t = I18N.EN()) {
   const ids = keys.map(k => L.controls[k]);
@@ -632,12 +679,12 @@ function gridOf(L, fw, keys, t = I18N.EN()) {
   return { heading: t('model.gridHeading'), words: LEGEND_KEYS.map(([w]) => w), rows: [...groups.values()] };
 }
 
-// L13: the frameworks screen sends a Recommended framework left out with no reason as the neutral scope line
+// the frameworks screen sends a Recommended framework left out with no reason as the neutral scope line
 // (packs/recommend.json `alsoRelevant`) or flags it `alsoRelevant: true`; an empty reason reads the same way.
 const ALSO_RELEVANT_RE = /^\s*(?:also relevant,? available on request\.?)?\s*$/i;
 const alsoRelevant = x => !!x && (x.alsoRelevant === true || ALSO_RELEVANT_RE.test(String(x.reason == null ? '' : x.reason)));
 
-// L19: inspector counts with one definition each (see TEXT.inspectors).
+// inspector counts with one definition each (see TEXT.inspectors).
 function inspectorFacts(sources) {
   const rows = (sources || []).filter(Boolean);
   const active = rows.filter(r => r.health !== 'Inactive');
@@ -678,11 +725,11 @@ function starterText(L, packIds, t = I18N.EN()) {
   const f = L.facts;
   const tech = Object.values(L.checks).filter(c => c.key !== 'evidence');
   const fails = tech.filter(c => !c.unread && c.status === 'fail');
-  const none = tech.filter(c => c.unread || c.status === 'none');
-  // L9: "connect a tool" only for checks no connected system covers; the others say their system hasn't reported.
+  const none = tech.filter(c => (c.unread || c.status === 'none') && !c.neutral);
+  // "connect a tool" only for checks no connected system covers; the others say their system hasn't reported.
   const noSource = none.filter(c => !EDITIONS.hasSource(c));
   const quiet = none.filter(c => EDITIONS.hasSource(c));
-  // L19: inline lists are de-duplicated and capped at 3 + "and N more"; every count names its unit.
+  // inline lists are de-duplicated and capped at 3 + "and N more"; every count names its unit.
   const list = cs => EDITIONS.capList(cs.map(c => c.name), { sep: '; ', t });
   // Re-check: an evidence readiness report says what it is and what to connect; no "0 of 0 checks pass".
   if (readyAll(L)) {
@@ -731,7 +778,7 @@ function blockView(b, { kind, label, model, controlKey = null, t = I18N.EN() }) 
 const exportable = b => !(b.carried && !b.carried.confirmed);
 
 // ---------- Sections ----------
-// L6: nothing to fix = an IN PART check whose population shows every counted item passing (its reason prints control
+// nothing to fix = an IN PART check whose population shows every counted item passing (its reason prints control
 // by control). A FAIL is always a finding.
 const nothingToFix = c => !!(c.status === 'partial' && c.pop && Number.isFinite(c.pop.evaluated) && c.pop.evaluated > 0 && c.pop.passing >= c.pop.evaluated);
 const STATUS_ORDER = { fail: 0, risk: 0, partial: 1 };
@@ -758,7 +805,7 @@ function findingsOf(L, t = I18N.EN()) {
     .sort(planOrder(L));
 }
 
-// S12: checks behind a FAIL, IN PART or RISK ACCEPTED row that the primary framework flags `autoFail` go first, in plan
+// checks behind a FAIL, IN PART or RISK ACCEPTED row that the primary framework flags `autoFail` go first, in plan
 // order; the rest keep plan order. Such a finding carries `autoFail: [controlKey]`. No flag in the primary: unchanged.
 function autoFailFirst(L, list) {
   const prim = L.frameworks.find(f => f.primary);
@@ -774,7 +821,7 @@ const shortName = n => String(n || '').replace(/\s*\([^)]*\)\s*$/, '').trim() ||
 const deliveryFor = t => Object.freeze({ internal: t('model.delivery.internal'), external: t('model.delivery.external') });
 const DELIVERY = deliveryFor(I18N.EN());
 
-// L20: the executive summary leads with the top risks in plain English (locked: from the checks only), then what the MSP
+// the executive summary leads with the top risks in plain English (locked: from the checks only), then what the MSP
 // will do this quarter (MSP text, or a suggested line), then what is needed from the client, then the coverage tiles.
 const TOP_RISKS = 3;
 function topRisks(L, findingChecks, t = I18N.EN()) {
@@ -784,7 +831,7 @@ function topRisks(L, findingChecks, t = I18N.EN()) {
     const r = EDITIONS.riskOf(L.checks[f.key], t);
     if (r) out.push({ key: f.key, name: f.name, word: f.word, status: f.status, severity: f.severity, text: r.text, why: r.why, controls: f.controls.length });
   }
-  const none = Object.values(L.checks).filter(c => c.key !== 'evidence' && (c.unread || c.status === 'none'));
+  const none = Object.values(L.checks).filter(c => c.key !== 'evidence' && (c.unread || c.status === 'none') && !c.neutral);
   if (out.length < TOP_RISKS && none.length) {
     out.push({ key: null, name: t('model.noCurrentEvidence'), word: 'NO EVIDENCE', status: 'none', severity: null, controls: 0,
       text: t('model.risk.none', { count: none.length, list: EDITIONS.capList(none.map(c => c.name), { sep: '; ', t }) }),
@@ -840,7 +887,7 @@ function sectionsOf(model, { draft, loaded, profile, template, lab, priorModel, 
       if (!groups.has(c.group)) groups.set(c.group, { group: c.group, title: fw.groups[c.group] || String(c.group), rows: [] });
       groups.get(c.group).rows.push(key);
     }
-    // S10: a framework with a report block gets the per-group line "N of M <unit> with technical evidence".
+    // a framework with a report block gets the per-group line "N of M <unit> with technical evidence".
     if (fw.report) {
       for (const g of groups.values()) {
         const ev = g.rows.filter(k => EVIDENCED.has(L.controls[k].status)).length;
@@ -851,15 +898,15 @@ function sectionsOf(model, { draft, loaded, profile, template, lab, priorModel, 
   }
 
   // Key findings: each failing or in-part check once, with the controls it hits across frameworks.
-  // FIX-A A11: the inspector-freshness check ('evidence') is the MSP's own upkeep, not a client finding: it is left out
+  // -A A11: the inspector-freshness check ('evidence') is the MSP's own upkeep, not a client finding: it is left out
   // of Key findings and Recommendations in both editions and shown only in Appendix A ("Evidence upkeep").
-  // L6: a check with nothing to fix (every item it counted passes: "28 of 28") stays out of Key findings, the plan and
+  // a check with nothing to fix (every item it counted passes: "28 of 28") stays out of Key findings, the plan and
   // the CSV; it prints control by control, with its reason. Order: severity, then result (FAIL before IN PART), then
   // controls lifted, then number affected.
   const findingChecks = findingsOf(L, t);
-  // S12: the checks behind a FAIL or IN PART row the primary framework flags `autoFail` lead Key findings.
+  // the checks behind a FAIL or IN PART row the primary framework flags `autoFail` lead Key findings.
   const keyFindings = autoFailFirst(L, findingChecks);
-  // S19: in a report whose primary framework has a report block, a check that framework does not cite is an advisory
+  // in a report whose primary framework has a report block, a check that framework does not cite is an advisory
   // note ("not a <framework> requirement"), e.g. backup in a Cyber Essentials-primary report.
   const prim = L.frameworks.find(f => f.primary && f.report) || null;
   const primChecks = prim ? new Set(prim.controls.flatMap(k => (L.controls[k] && L.controls[k].checks) || [])) : null;
@@ -875,11 +922,14 @@ function sectionsOf(model, { draft, loaded, profile, template, lab, priorModel, 
       return { check: c.key, name: c.name, improves: c.controls.length, frameworks: c.frameworks, controls: c.controls, recs, ...(advisory([c.key]) ? { advisory: true } : {}) };
     });
   if (prim) for (const r of model.recommendations) if (advisory(r.checks || [])) r.advisory = true;
-  // S17: checks that pass, with the controls they support. Locked (from the roll-up only).
+  // checks that pass, with the controls they support. Locked (from the roll-up only).
+  const caveatsOf = c => [...new Set(c.controls.flatMap(k => (L.controls[k] && L.controls[k].caveats) || []))];
   const working = {
     line: TX.working, empty: TX.workingEmpty,
     checks: Object.values(L.checks).filter(c => c.key !== 'evidence' && !c.unread && c.status === 'pass')
-      .map(c => ({ key: c.key, name: c.name, word: c.word, population: c.population, controls: [...c.controls], frameworks: [...c.frameworks] }))
+      .map(c => ({ key: c.key, name: c.name, word: c.word, population: c.population, controls: [...c.controls], frameworks: [...c.frameworks],
+        // What the pass doesn't show, from the rows it supports (today: MFA is registration, not enforcement).
+        ...(['mfa', 'privMfa'].includes(c.key) && caveatsOf(c).length ? { caveats: caveatsOf(c) } : {}) }))
       .sort((a, b) => b.controls.length - a.controls.length || a.key.localeCompare(b.key)),
   };
 
@@ -919,11 +969,11 @@ function sectionsOf(model, { draft, loaded, profile, template, lab, priorModel, 
       evidenceAsOf: L.basis.pulledOn, preparedBy: signoff.line, version: model.meta.version, supersedes: model.meta.supersedes,
       notCertification: TX.notCertification, provenance: L.basis.provenance,
     },
-    // L13: a Recommended framework left out with no reason of the MSP's is listed neutrally (kind 'available'), never as
+    // a Recommended framework left out with no reason of the MSP's is listed neutrally (kind 'available'), never as
     // "Excluded by <MSP>"; one left out with a reason keeps the MSP's reason (kind 'excluded').
     basis: { ref: 'basis', removed: draft.removed.map(x => ({ packId: x.packId, name: (loaded.packs[x.packId] || {}).name || x.packId, kind: alsoRelevant(x) ? 'available' : 'excluded', reasonBlock: `reason:removed|${x.packId}` })) },
     summary: {
-      // L20: risks first, then the MSP's plan for the quarter, then the client's part; the coverage tiles follow.
+      // risks first, then the MSP's plan for the quarter, then the client's part; the coverage tiles follow.
       // Re-check: a readiness report has no "Top risks" (nothing was read): it says what to connect instead.
       ...(ready ? { readiness: true, risks: null } : { risks: topRisks(L, findingChecks, t) }),
       plan: model.blocks.plan ? 'plan' : null,   // the key in model.blocks
@@ -954,7 +1004,7 @@ function sectionsOf(model, { draft, loaded, profile, template, lab, priorModel, 
     'appendix-technical': {},
     'appendix-open': { open, excluded },
   };
-  // S17: a draft saved before the 'working' section existed gets it in its default place.
+  // a draft saved before the 'working' section existed gets it in its default place.
   return EDITS.mergeSections(draft.sections, EDITS.defaultSections(draft.template)).map(s => {
     const def = EDITS.SECTION[s.id];
     let on = def.locked ? true : s.on !== false;
@@ -964,7 +1014,7 @@ function sectionsOf(model, { draft, loaded, profile, template, lab, priorModel, 
     if (s.id === 'appendix-open' && (open.length || excluded.length)) { on = true; locked = true; }   // 🔒 when not empty
     else if (s.id === 'appendix-open') on = false;
     const title = s.id === 'changes' && priorModel ? t('model.changesSince', { date: day(priorModel.locked.basis.pulledOn) }) : t(`section.${s.id}`);
-    // FIX-A A15: "What changed" is available only to a draft that follows an issued version (Run again).
+    // -A A15: "What changed" is available only to a draft that follows an issued version (Run again).
     const available = s.id === 'changes' ? !!(draft.prior && priorModel) : true;
     return { id: s.id, title, band: def.band, locked, on, available, ...(on ? content[s.id] || {} : {}) };
   });
@@ -988,7 +1038,7 @@ function build(snapshot, loaded, profile, edits, clock, opts = {}) {
   const draft = edits && edits.draft;
   if (!draft || EDITS.checkDraft(draft).length) throw new Error('The report draft is damaged.');
   if (!draft.frameworks.length) throw new Error('Choose at least one framework for this report.');
-  const register = (edits && edits.register) || EDITS.newRegister({ instance: draft.instance, envId: draft.envId });
+  let register = (edits && edits.register) || EDITS.newRegister({ instance: draft.instance, envId: draft.envId });
   const now = EDITS.isoOf(clock);
   const purpose = opts.purpose === 'export' ? 'export' : 'preview';
   const msp = { name: String((opts.msp && opts.msp.name) || '') };
@@ -997,7 +1047,7 @@ function build(snapshot, loaded, profile, edits, clock, opts = {}) {
   const t = I18N.translator(draft.language || 'en-GB');
   const TX = t.en ? TEXT : textOf(t);
   const lab = labels(msp.name, t);
-  // L22: the MSP's MFA exclusions come out of the two MFA checks' populations before anything is counted.
+  // the MSP's MFA exclusions come out of the two MFA checks' populations before anything is counted.
   const snapshotHash = snapshotHashOf(snapshot);   // re-check: of the stored snapshot, before any exclusion is applied
   const excl = EXCL.apply(snapshot, (edits && edits.exclusions) || [], { msp: msp.name });
   snapshot = excl.snapshot;
@@ -1012,6 +1062,7 @@ function build(snapshot, loaded, profile, edits, clock, opts = {}) {
   for (const k of Object.keys(qOnly)) if (k.startsWith('c:')) delete qOnly[k];
   const base = rollup(snapshot, loaded, { ...rOpts, marks: qOnly });
   const baseStatus = new Map(base.frameworks.flatMap(f => f.controls.map(c => [c.key, c.status])));
+  register = RISKS.expand(register, base, now);   // a risk accepted on a whole check covers the controls it holds back
   const marks = EDITS.marksOf(register, loaded, packIds, k => baseStatus.get(k));
   const r = rollup(snapshot, loaded, { ...rOpts, marks });
 
@@ -1019,13 +1070,13 @@ function build(snapshot, loaded, profile, edits, clock, opts = {}) {
   exclusionsInto(locked, detail, excl.summary, t);   // L22
   locked.basis.snapshotHash = snapshotHash;
   locked.basis.methodVersion = METHOD_VERSION;
-  // FIX-A A4: a control that needs several governance statements and doesn't have them all says how many it has.
+  // -A A4: a control that needs several governance statements and doesn't have them all says how many it has.
   const progress = EDITS.governanceProgress(register, loaded, packIds, now);
   for (const [k, p] of Object.entries(progress)) {
     const c = locked.controls[k];
     if (c && ['awaiting', 'expired', 'na'].includes(c.status) && p.recorded < p.of) c.statements = { recorded: p.recorded, of: p.of, lccs: p.lccs, text: t('model.statements', { recorded: p.recorded, of: p.of }) };
   }
-  // L11: the paper size is never null: the per-report choice, else the client's first country, else the MSP Brand default.
+  // the paper size is never null: the per-report choice, else the client's first country, else the MSP Brand default.
   // meta.paper.auto is the size without the per-report choice (the Builder's "Automatic" option).
   const paper = PAPER.resolve({ override: draft.pageSize, profile, msp: opts.paper });
   const autoPaper = PAPER.resolve({ profile, msp: opts.paper });
@@ -1052,9 +1103,9 @@ function build(snapshot, loaded, profile, edits, clock, opts = {}) {
     provenance: { line: TX.provenance(from, to), from, to },
     locked,
     register: { attestations: {}, risks: {}, governance: {} },
-    blocks: {}, findings: [], recommendations: [], sections: [],
+    blocks: {}, plan: {}, findings: [], recommendations: [], sections: [],
     issues: null,
-    // L22: counts only here; the names are in detail.exclusions, kept by editions.apply for the technical edition only.
+    // counts only here; the names are in detail.exclusions, kept by editions.apply for the technical edition only.
     exclusions: excl.summary ? exclusionsView(excl.summary) : null,
     detail,
   };
@@ -1070,7 +1121,7 @@ function build(snapshot, loaded, profile, edits, clock, opts = {}) {
   const starter = { id: 'narrative-starter', origin: 'template', text: starterText(locked, packIds, t), author: '', at: now, cites: ['all'], evidenceHash: null, carried: null };
   const nar = keep(draft.narrative) ? draft.narrative : starter;
   model.blocks.narrative = blockView(nar, { kind: 'narrative', label: nar.origin === 'template' ? lab.template : lab.narrative, model, t });
-  // L20: what the MSP will do this quarter: the MSP's text (`plan` edit), else a suggested line from the top risks.
+  // what the MSP will do this quarter: the MSP's text (`plan` edit), else a suggested line from the top risks.
   const planDraft = draft.plan && keep(draft.plan) ? draft.plan : null;
   const plan = planDraft || { id: 'plan-starter', origin: 'template', text: planText(findingsOf(locked, t), msp.name || t('model.yourItProvider'), t, { ready: readyAll(locked) }), author: '', at: now, cites: ['all'], evidenceHash: null, carried: null };
   model.blocks.plan = blockView(plan, { kind: 'plan', label: plan.origin === 'template' ? lab.planTemplate : lab.plan, model, t });
@@ -1102,6 +1153,7 @@ function build(snapshot, loaded, profile, edits, clock, opts = {}) {
     carried: x.carried ? blockView(x, { kind: 'recommendation', label: lab.recommendation, model, t }).carried : null,
   }));
 
+  model.plan = planOf(locked, draft, model.recommendations, now);
   model.sections = sectionsOf(model, { draft, loaded, profile, template, lab, priorModel: opts.prior || null, t });
   // What changed since the last issued version: computed from the two models' locked layers.
   const ch = model.sections.find(s => s.id === 'changes');
@@ -1121,14 +1173,41 @@ function build(snapshot, loaded, profile, edits, clock, opts = {}) {
     expiredAttestations: Object.values(locked.controls).filter(c => c.status === 'expired').map(c => c.key),
     expiredRisks: Object.values(locked.controls).filter(c => c.mark && c.mark.kind === 'risk' && c.mark.expired).map(c => c.key),
     unreadChecks: locked.basis.unread, partErrors: Object.keys(locked.basis.partErrors), language: !!draft.language,
-    preparedBy: !!(draft.signoff && draft.signoff.preparedBy && String(draft.signoff.preparedBy.name || '').trim()),   // FIX-A A12
+    noPlan: noPlanOf(locked, model), oldRules: snapshot.checks.some(c => c.key === 'os') && !(snapshot.rules >= SNAPSHOT_RULES),
+    preparedBy: !!(draft.signoff && draft.signoff.preparedBy && String(draft.signoff.preparedBy.name || '').trim()),   // -A A12
     missingFrameworks: r.missing,
-    upkeep: upkeepOf(snapshot.sources),   // L4: inspector upkeep is an Issue pre-flight warning, never in the client edition
+    upkeep: upkeepOf(snapshot.sources),   // inspector upkeep is an Issue pre-flight warning, never in the client edition
   };
   return EDITIONS.apply(model, draft.edition);
 }
 
-// L22: an MFA check with exclusions prints "N accounts excluded by <MSP>" in its population (both editions); its
+// ---------- Who fixes each failed item, and by when; and the MSP's own risk rating (22 Dec 2026) ----------
+// plan[check] = { owner, due, dueText, overdue, likelihood, impact }. The owner and date come from the plan line, else from
+// a recommendation tied to the check. Likelihood and impact are the MSP's judgement: blank unless they set them.
+function planOf(L, draft, recs, now) {
+  const out = {};
+  for (const f of findingsOf(L)) {
+    const p = (draft.planItems && Object.hasOwn(draft.planItems, f.key) && draft.planItems[f.key]) || {}, r = recs.filter(x => (x.checks || []).includes(f.key));
+    const owner = p.owner || (r.find(x => x.owner) || {}).owner || '', due = p.due || '';
+    out[f.key] = { owner, due, dueText: due ? '' : (r.find(x => x.quarter) || {}).quarter || '', overdue: !!(due && Date.parse(`${due}T23:59:59.000Z`) < Date.parse(now)), likelihood: p.likelihood || '', impact: p.impact || '' };
+  }
+  return out;
+}
+// Failed items with no owner, or no target date still ahead. One whose every control is an accepted risk needs neither.
+function noPlanOf(L, model) {
+  const out = [];
+  for (const f of findingsOf(L)) {
+    if (f.status !== 'fail') continue;
+    const cs = f.controls.map(k => L.controls[k]);
+    if (cs.length && cs.every(c => c.status === 'risk')) continue;
+    const p = model.plan[f.key];
+    if (!p.owner || !(p.due || p.dueText) || p.overdue) out.push({ key: f.key, label: f.name });
+  }
+  for (const f of model.findings) if (f.status === 'open' && (!f.owner || !f.due)) out.push({ key: f.id, label: f.title });
+  return out;
+}
+
+// an MFA check with exclusions prints "N accounts excluded by <MSP>" in its population (both editions); its
 // count is a fact (`check.<k>.excluded`); the names go to the technical-only detail.
 function exclusionsInto(locked, detail, summary, t = I18N.EN()) {
   if (!summary) return;
@@ -1150,7 +1229,7 @@ function exclusionsView(summary) {
   };
 }
 
-// L4: inspectors behind schedule, as Issue's pre-flight warning counts them (the same words as Appendix A's Schedule
+// inspectors behind schedule, as Issue's pre-flight warning counts them (the same words as Appendix A's Schedule
 // column in the technical edition: Due/Stale → overdue, Failing → failing, no schedule → not scheduled).
 function upkeepOf(sources) {
   const out = { overdue: 0, failing: 0, notScheduled: 0, total: 0 };
@@ -1164,7 +1243,7 @@ function upkeepOf(sources) {
   return out;
 }
 
-// Every control key in the model and where it prints (AC-14): 'controls' (its framework's section) or 'open' /
+// Every control key in the model and where it prints: 'controls' (its framework's section) or 'open' /
 // 'excluded' (Appendix D). Each key must appear exactly once.
 function placements(model) {
   const out = [];
@@ -1181,7 +1260,7 @@ const modelHash = model => sha(model);
 // Resolve a fact key ('fw.ce.pass') to its locked value.
 const fact = (model, key) => model.locked.facts[key];
 
-module.exports = { build, placements, upkeepOf, nothingToFix, findingsOf, topRisks, planText, askText, TOP_RISKS, evidenceHash, modelHash, fact, starterText, checkWord, TEXT, LEGEND, GLOSSARY, SEVERITY, COUNTS, SCHEMA, METHOD, METHOD_RULES, METHOD_VERSION, methodName, SCOPE_LCC,
+module.exports = { build, answerCase, suggestedOf, planOf, placements, upkeepOf, nothingToFix, findingsOf, topRisks, planText, askText, TOP_RISKS, evidenceHash, modelHash, fact, starterText, checkWord, TEXT, LEGEND, GLOSSARY, SEVERITY, COUNTS, SCHEMA, METHOD, METHOD_RULES, METHOD_VERSION, methodName, SCOPE_LCC,
   // Framework-native (model-lint)
   EVIDENCE_TYPE, STRATEGY, CLIENT_COLUMNS,
   // Must-fix report-content

@@ -91,6 +91,7 @@
             "label": { "type": "string", "minLength": 1, "maxLength": 80 },
             "owner": { "enum": ["client", "assessor"], "description": "G6: assessor terms print only in the legend; client terms may print per row as 'Suggested …'." },
             "map": { "$ref": "#/$defs/statusMap" },
+            "perRow": { "type": "boolean", "description": "Terms come from each row's `answers`, never from `map`; a row without `answers` prints no suggestion (22 Dec 2026)." },
             "notes": { "type": "object", "additionalProperties": false,
               "properties": { "inpart": { "$ref": "#/$defs/line" }, "risk": { "$ref": "#/$defs/line" }, "attested": { "$ref": "#/$defs/line" } } }
           }
@@ -135,6 +136,11 @@
         "prep": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "description": "S14: what to prepare before the assessor's test (CE+ test rows)." },
         "milestone": { "type": "integer", "minimum": 1, "maximum": 6, "description": "S22 (later): PCI Prioritized Approach milestone." },
         "superseded": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "cap": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/checkKey" },
+          "description": "C28 (22 Dec 2026): checks that cover only one part of this control: their failure is IN PART, never a FAIL of the control." },
+        "answers": { "type": "object", "additionalProperties": false, "required": ["clean", "unread", "gap", "fail", "risk", "other"],
+          "description": "The suggested answer to this question in each case (report/model.js answerCase). `check` names the one check that speaks for the question.",
+          "properties": { "clean": { "$ref": "#/$defs/term" }, "unread": { "$ref": "#/$defs/term" }, "gap": { "$ref": "#/$defs/term" }, "fail": { "$ref": "#/$defs/term" }, "risk": { "$ref": "#/$defs/term" }, "other": { "$ref": "#/$defs/term" }, "check": { "$ref": "#/$defs/checkKey" }, "needs": { "$ref": "#/$defs/checkKey" } } },
         "caveats": { "type": "array", "minItems": 1, "maxItems": 6, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 300 },
           "description": "M6 (2 Dec 2026): caveats printed with the row's result, e.g. MFA read as registration, not enforcement." },
         "outside": {

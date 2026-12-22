@@ -1,4 +1,4 @@
-// report group (WP8): drafts and the MSP layer, for the report builder (S6) and history (S8).
+// report group: drafts and the MSP layer, for the report builder and history.
 //   report:list      none → { items: [ReportSummary] } for the pinned client, newest first
 //   report:create    { frameworks: [packId 1..4], primary?, recommended?: [packId], reasons?: { packId: text },
 //                      template?: 'qbr'|'auditor', edition?: 'client'|'technical', language?, title? } → ReportView
@@ -15,12 +15,12 @@
 //                    version into a new draft (carried text flagged until confirmed) and starts a fresh pull.
 //   report:diff      { reportId } → { prior: { reportId, version, issuedAt } | null, buckets, counts }
 //   report:delete    { reportId, confirm: true } → { removed }: a draft that was never issued.
-//   report:open      { reportId, version: n } (WP10) → the issued version n, read-only, from its stored model.
-// report:preview, report:preflight, report:issue and report:correct are registered by ipc/export.js (WP10).
+//   report:open      { reportId, version: n } → the issued version n, read-only, from its stored model.
+// report:preview, report:preflight, report:issue and report:correct are registered by ipc/export.js.
 //
 // Everything is scoped to the client pinned with env:select ({ instance, envId } from settings, held in main). A
 // stored record whose own instance or environment doesn't match its folder is refused. Records live in the encrypted
-// store (WP3): clients/<instance>/<envId>/reports/<reportId>/report.json and clients/<instance>/<envId>/register.json.
+// store: clients/<instance>/<envId>/reports/<reportId>/report.json and clients/<instance>/<envId>/register.json.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -31,10 +31,12 @@ const EDITS = require('../report/edits');
 const MODEL = require('../report/model');
 const LINT = require('../report/lint');
 const DIFF = require('../report/diff');
+const ISSUE = require('../report/issue');
 const PAPER = require('../report/paper');
 const PROFILE = require('./profile');
 const I18N = require('../report/i18n');   // i18n foundation (additive): report output languages
 const LANG = require('../client-language');   // must-fix language-picker
+const RISKS = require('../report/risks');
 const LAYOUT = require('../report/layout');     // must-fix one-report-per-framework
 
 const bad = (msg = 'Bad request.') => { throw new Error(msg); };
@@ -73,13 +75,26 @@ function readDraft(ctx, pin, id) {
 }
 function readRegister(ctx, pin) {
   const r = ctx.store.read(registerFile(pin), null);
-  if (!r) return EDITS.newRegister(pin);
+  if (!r) return RISKS.withPage(EDITS.newRegister(pin), pageMarks(ctx, pin));
   if (r.instance !== pin.instance || r.envId !== pin.envId) bad('The attestation register belongs to a different client.');
-  return r;
+  return RISKS.withPage(r, pageMarks(ctx, pin));
+}
+// Risks accepted on Compliance at a glance (host hook in main.js). Without the hook the report uses its own register only.
+function pageMarks(ctx, pin) { try { return (ctx.host && ctx.host.complianceMarks && ctx.host.complianceMarks({ instance: pin.instance, envId: pin.envId })) || {}; } catch { return {}; } }
+// The other way: this client's report risks, added to the page's marks (main.js calls it before the page is computed).
+function marksForPage(ctx, pin, marks) {
+  try {
+    const r = ctx.store.read(registerFile(pin), null);
+    return r && r.instance === pin.instance && r.envId === pin.envId ? RISKS.toPage(r, marks) : marks;
+  } catch { return marks; }
 }
 function writeDraft(ctx, pin, d) { ctx.store.write(draftFile(pin, d.id), d); }
-function writeRegister(ctx, pin, r) { ctx.store.write(registerFile(pin), { ...r, instance: pin.instance, envId: pin.envId }); }
+function writeRegister(ctx, pin, r) { ctx.store.write(registerFile(pin), { ...RISKS.own(r), instance: pin.instance, envId: pin.envId }); }
 
+// Insurance reports issued before 22 Dec 2026 suggested answers by status alone, which is the wrong way round for INS-08 and
+// can't be right for INS-13. They stay frozen, exactly as issued; the app says so wherever one is listed or opened.
+const wrongAnswers = v => !!(v && Array.isArray(v.frameworks) && v.frameworks.includes('ins') && v.answers !== ISSUE.ANSWERS);
+const ANSWER_NOTICE = 'The suggested answers for INS-08 (end-of-life software) and INS-13 (firewall at every site) in this issued insurance report may be wrong. Don’t copy them to an insurer’s form. Issue a new version, and tell anyone who was sent this one.';
 // The issued versions of a report (WP10 writes versions/<n>/version.json and model.json), newest last.
 function versionsOf(ctx, pin, id) {
   let names = [];
@@ -87,7 +102,7 @@ function versionsOf(ctx, pin, id) {
   return names.map(Number).sort((a, b) => a - b).map(n => {
     let v = null;
     try { v = ctx.store.read(path.posix.join(versionDir(pin, id, n), 'version.json'), null); } catch {}
-    return v ? { n, issuedAt: v.issuedAt || null } : null;
+    return v ? { n, issuedAt: v.issuedAt || null, ...(wrongAnswers(v) ? { notice: ANSWER_NOTICE } : {}) } : null;
   }).filter(Boolean);
 }
 function storedModel(ctx, pin, id, n) {
@@ -102,10 +117,10 @@ function profileOf(ctx, pin) {
   } catch { return null; }
 }
 const brandOf = ctx => { try { return (ctx.brand && ctx.brand()) || {}; } catch { return {}; } };
-// L11: the MSP Brand paper default (page size, region with the settings region as fallback) for model.meta.pageSize.
+// the MSP Brand paper default (page size, region with the settings region as fallback) for model.meta.pageSize.
 const mspPaperOf = ctx => { let st = null; try { st = ctx.settings && ctx.settings(); } catch {} return PAPER.mspOf(brandOf(ctx), st); };
 
-// FIX-A A13: a report always starts with a language, so a first Issue is never blocked on it. The client's country
+// -A A13: a report always starts with a language, so a first Issue is never blocked on it. The client's country
 // decides (the profile's first named country): US → English (US), any other → English (UK). With no country, the MSP's
 // region does the same. The draft stays editable; pre-flight still blocks a language that is truly null.
 // Must-fix language-picker: kept for callers; the client default (with the saved per-client choice) is
@@ -141,8 +156,9 @@ function viewOf(ctx, pin, draft, register, { purpose = 'preview' } = {}) {
   const loaded = ctx.packs();
   const versions = versionsOf(ctx, pin, draft.id);
   const snapshots = SNAP.list(ctx.store, pin);
-  const base = { draft, register, versions, snapshots, readOnly: draft.state !== 'draft', ...I18N.viewStatus(draft.language) };
-  // An issued version shows exactly what was issued (AC-19): its stored model, never a rebuild.
+  const notice = draft.state === 'issued' ? (versions.find(v => v.n === draft.version) || {}).notice || null : null;
+  const base = { draft, register, versions, snapshots, readOnly: draft.state !== 'draft', ...(notice ? { notice } : {}), ...I18N.viewStatus(draft.language) };
+  // An issued version shows exactly what was issued: its stored model, never a rebuild.
   if (draft.state === 'issued') {
     const m = storedModel(ctx, pin, draft.id, draft.version);
     return { ...base, model: m, lint: m ? LINT.lint(m, draft.acks) : null, needsRun: false, ...storedLayout(m) };
@@ -165,7 +181,7 @@ function setOf(ctx, pin, draft, register, { purpose = 'preview', now = null, bra
 // An issued version's layout, from its stored (combined) model.
 const storedLayout = m => ({ layout: (m && m.meta && m.meta.layout) || 'combined', reports: (m && m.meta && Array.isArray(m.meta.reports) && m.meta.layout === 'perFramework') ? m.meta.reports.map(r => ({ ...r })) : [] });
 
-// WP10: one issued version, read-only, from its stored model (never a rebuild, AC-19). n must be an issued version.
+// one issued version, read-only, from its stored model (never a rebuild, AC-19). n must be an issued version.
 function versionNumber(ctx, pin, id, n) {
   if (!Number.isInteger(n) || n < 1) bad('Bad version number.');
   if (!versionsOf(ctx, pin, id).some(v => v.n === n)) bad(`Version ${n} of this report has not been issued.`);
@@ -176,7 +192,8 @@ function versionView(ctx, pin, draft, n) {
   const m = storedModel(ctx, pin, draft.id, v);
   if (!m) bad(`Version ${v} of this report can't be read.`);
   const register = readRegister(ctx, pin);
-  return { draft, register, versions: versionsOf(ctx, pin, draft.id), snapshots: SNAP.list(ctx.store, pin), readOnly: true, version: v,
+  const versions = versionsOf(ctx, pin, draft.id), notice = (versions.find(x => x.n === v) || {}).notice || null;
+  return { draft, register, versions, ...(notice ? { notice } : {}), snapshots: SNAP.list(ctx.store, pin), readOnly: true, version: v,
     model: m, lint: LINT.lint(m, []), needsRun: false, ...I18N.viewStatus((m.meta && m.meta.language) || draft.language), ...storedLayout(m) };
 }
 
@@ -238,7 +255,7 @@ const handlers = {
     const pin = pinned(ctx);
     const p = obj(payload);
     const id = reportId(p.reportId);
-    // WP10: { reportId, version: n } opens issued version n read-only (history, S8), exactly as stored.
+    // { reportId, version: n } opens issued version n read-only (history, S8), exactly as stored.
     if (p.version != null) return versionView(ctx, pin, readDraft(ctx, pin, id), p.version);
     const draft = attachSnapshot(ctx, pin, readDraft(ctx, pin, id));
     return viewOf(ctx, pin, draft, readRegister(ctx, pin));
@@ -340,8 +357,8 @@ function register(handle, ctx) {
 module.exports = {
   register, handlers, pinned, draftFile, registerFile, reportDir, versionDir, versionsOf, storedModel, viewOf, MAX_OPS,
   // WP10 (ipc/export.js) reuses these
-  readDraft, readRegister, writeDraft, profileOf, brandOf, authorOf, versionNumber, versionView, notWhileClearing, reportId,
-  languageOf,   // FIX-A A13
+  readDraft, readRegister, marksForPage, writeDraft, profileOf, brandOf, authorOf, versionNumber, versionView, notWhileClearing, reportId,
+  languageOf,   // -A A13
   mspPaperOf,   // L11
   setOf, storedLayout,   // must-fix one-report-per-framework
 };

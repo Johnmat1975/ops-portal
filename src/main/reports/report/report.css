@@ -62,7 +62,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 
 /* ---------- Page structure ---------- */
 .rpt-main{display:block}
-.rpt p,.rpt li,.rpt dd{orphans:3;widows:3}   /* L18: no one-line paragraph tails on a fresh page */
+.rpt p,.rpt li,.rpt dd{orphans:3;widows:3}   /* no one-line paragraph tails on a fresh page */
 /* Must-fix report-content (UI designer issue 3): only the summary, results, the outside-view list, the controls and the
    first appendix start a page (render-html.js adds rpt-sec--page); short sections flow on after a 10 mm gap. */
 .rpt-sec{margin-top:10mm}
@@ -81,7 +81,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 /* ---------- Cover ---------- */
 .rpt-cover{display:flex;flex-direction:column;min-height:234mm}
 .rpt--Letter .rpt-cover{min-height:216mm}
-/* L12: the tighter cover spacing (once Letter only) applies on A4 too: a logo plate, a 2-line client name and the
+/* the tighter cover spacing (once Letter only) applies on A4 too: a logo plate, a 2-line client name and the
    personal-data notice overflowed an A4 cover with 2 frameworks. */
 .rpt-cover .rpt-band{padding:7mm 9mm 8mm}
 .rpt-cover .rpt-band--stripe{padding:7mm 0 6mm}
@@ -130,7 +130,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 .rpt-cover-foot{margin-top:auto;padding-top:3mm;border-top:0.5pt solid var(--r-rule);display:flex;justify-content:space-between;gap:6mm;font-size:var(--r-fs-cap);color:var(--r-ink-muted)}
 .rpt-cover-foot .rpt-class{font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--r-ink)}
 .rpt-cover-foot span:last-child{text-align:end}
-/* L12: the cover is one page whatever it holds. 3 or more frameworks (render-html.js adds rpt-cover--compact) get a
+/* the cover is one page whatever it holds. 3 or more frameworks (render-html.js adds rpt-cover--compact) get a
    tighter band, a smaller client name and a 2-column coverage list, on A4 and Letter alike; the personal-data notice
    sits above the coverage list. Nothing is hidden: locked text (coverage lines, "Not a certification") always prints. prints 4 frameworks + a 2-line client name + a logo on both sizes and checks page 2. */
 .rpt-cover--compact .rpt-band{padding:6mm 8mm 6.5mm}
@@ -186,7 +186,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 .rpt-glance{display:grid;grid-template-columns:repeat(2,1fr);gap:2.4mm;margin:0 0 4mm}
 .rpt-kpi{border:0.75pt solid var(--r-rule);border-radius:1.5mm;padding:2.6mm 3.6mm;break-inside:avoid}
 .rpt-kpi .rpt-kpi-n{display:block;font-size:20pt;font-weight:900;line-height:1.05;color:var(--r-ink);font-variant-numeric:tabular-nums}
-/* L18: after the L20 top risks the tiles may not fit under them: the panel may continue on the next page between
+/* after the L20 top risks the tiles may not fit under them: the panel may continue on the next page between
    tile rows (a tile never splits; the label stays with the first row) instead of leaving half a page empty. */
 .rpt-locked--glance{break-inside:auto}
 .rpt-locked--glance > .rpt-label{break-after:avoid;page-break-after:avoid}
@@ -201,7 +201,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 .rpt-legendptr{margin-top:2mm}
 .rpt-closing{margin:2mm 0 0;padding-top:2mm;border-top:0.5pt solid var(--r-rule-soft);color:var(--r-ink)}
 
-/* ---------- Top risks (L20): the first thing the executive summary says ---------- */
+/* ---------- Top risks: the first thing the executive summary says ---------- */
 .rpt-risks{margin:0;padding-inline-start:6mm}
 .rpt-risks li{margin:0 0 2.4mm;padding-inline-start:1mm;break-inside:avoid}
 .rpt-risks li:last-child{margin-bottom:0}
@@ -215,7 +215,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 .rpt-msp .rpt-by{display:block;font-size:var(--r-fs-cap);color:var(--r-ink-muted);margin-top:1.6mm}
 .rpt-msp p:last-child,.rpt-msp ul:last-child{margin-bottom:0}
 .rpt-template{border-inline-start:3pt solid var(--r-rule);padding:3mm 4.5mm;margin:2mm 0 4mm}
-/* L18: a text block's last paragraph never starts a page on its own (live: the starter summary's last line alone) */
+/* a text block's last paragraph never starts a page on its own (live: the starter summary's last line alone) */
 .rpt-template > p:last-child,.rpt-template > ul:last-child{break-before:avoid;page-break-before:avoid}
 .rpt-template > p:last-child{margin-bottom:0}
 .rpt-carried{display:inline-block;font-size:var(--r-fs-cap);font-weight:700;border:0.75pt dashed var(--r-ink-muted);padding:.2mm 1.6mm;margin-inline-start:2mm}
@@ -238,7 +238,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 .rpt-ctltab .rpt-col-id{width:17mm}
 .rpt-ctltab .rpt-col-req{width:36%}
 .rpt-ctltab .rpt-col-res{width:31mm}
-.rpt-srctab{table-layout:fixed}   /* L18: Appendix A widths come from its <colgroup> */
+.rpt-srctab{table-layout:fixed}   /* Appendix A widths come from its <colgroup> */
 .rpt td .rpt-msp{margin:1.6mm 0 0;padding:2mm 3mm}
 .rpt tfoot td,.rpt tfoot th{font-weight:700;border-top:1pt solid var(--r-rule);border-bottom:0}
 
@@ -275,7 +275,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 .rpt-ctl[data-mon="out"]{border-inline-start:2pt solid var(--r-out);padding-inline-start:3mm}
 .rpt-fwres h3{margin-top:0}
 .rpt-fwres .rpt-cov{font-size:11pt;margin:0 0 1mm}
-.rpt-fwres table{width:100%}   /* L18: the table spans the same measure as the bar above it */
+.rpt-fwres table{width:100%}   /* the table spans the same measure as the bar above it */
 
 /* ---------- Findings, recommendations, controls ---------- */
 .rpt-item{border-top:0.75pt solid var(--r-rule);padding:3.4mm 0 2mm;break-inside:avoid}
@@ -293,7 +293,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 .rpt-detail{font-size:var(--r-fs-small);color:var(--r-ink-muted)}
 .rpt-detail p{margin:0 0 1.2mm}
 .rpt-group{break-after:avoid;page-break-after:avoid}
-/* L18: a control group's heading, caption and table header never end a page with no row under them. A group of
+/* a control group's heading, caption and table header never end a page with no row under them. A group of
    6 rows or fewer (render-html.js KEEP_ROWS) moves whole; a longer one keeps its first row with its header. Expanded
    rows keep the heading with the first control block. */
 .rpt-ctlgroup--keep,.rpt-ctlgroup--head{break-inside:avoid;page-break-inside:avoid}
@@ -305,7 +305,7 @@ body.rpt{margin:0;background:var(--r-paper);color:var(--r-ink);font:400 var(--r-
 
 /* ---------- Framework-native presentation (spec 2026-12-01 S2-S19; render package) ----------
    Pack data only fills these; no framework colour, mark, seal or check glyph is ever drawn next to a framework name
-   (G2). References sit under the ID in mono small type so the A4 control table keeps its 4 columns (S4). */
+  . References sit under the ID in mono small type so the A4 control table keeps its 4 columns. */
 .rpt h6{font-size:var(--r-fs-body);font-weight:700;color:var(--r-ink);margin:0;line-height:1.2;break-after:avoid;page-break-after:avoid}
 .rpt-notofficial{display:block;font-size:var(--r-fs-cap);line-height:1.35;color:var(--r-ink-muted);font-style:italic;margin-top:.6mm}
 .rpt-notofficial--box{font-size:var(--r-fs-small);font-style:normal;font-weight:700;color:var(--r-ink);margin:0 0 2mm}
@@ -399,7 +399,7 @@ h5.rpt-group{font-size:var(--r-fs-body);margin:3.6mm 0 1.6mm}
   .rpt table{display:block;overflow-x:auto}
 }
 @media print{
-  /* L18: printToPDF prints the same provenance, report ID and version in the page footer, so the in-flow document
+  /* printToPDF prints the same provenance, report ID and version in the page footer, so the in-flow document
      footer is screen-only (it made a page of its own in a live technical PDF). */
   .rpt-skip,.rpt-toc,.rpt-docfoot{display:none}
   .rpt-paper{padding:0;margin:0;max-width:none;box-shadow:none}
@@ -437,7 +437,7 @@ h5.rpt-group{font-size:var(--r-fs-body);margin:3.6mm 0 1.6mm}
 .rpt-caveat{color:var(--r-ink-muted)}
 .rpt-covpop{margin:0 0 3mm}
 /* Must-fix report-content: the compact cover (3 or 4 frameworks) carries the three-number coverage sentences and still
-   fits one page (L12): smaller coverage text, a tighter low-coverage box. */
+   fits one page: smaller coverage text, a tighter low-coverage box. */
 .rpt-cover--compact .rpt-coverage{font-size:8.2pt;line-height:1.3}
 .rpt-cover--compact .rpt-lowcov{font-size:8pt;line-height:1.3;padding:1.4mm 3mm;margin-bottom:2mm}
 .rpt-cover--compact .rpt-covpop{font-size:8.2pt;margin-bottom:2mm}

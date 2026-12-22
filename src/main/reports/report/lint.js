@@ -2,8 +2,8 @@
 // acknowledgement ("this number or word is mine": the `ack` edit, stored with the user and the time). Issue is
 // blocked only while a warning is unacknowledged (GR-12, checked by WP10's pre-flight).
 //
-// Three rules, over every MSP-written text in a ReportModel (narrative, the quarter's plan (L20), commentary, findings,
-// recommendations, reasons; the app's neutral "Also relevant" line (L13) is template text and is not linted):
+// Three rules, over every MSP-written text in a ReportModel (narrative, the quarter's plan, commentary, findings,
+// recommendations, reasons; the app's neutral "Also relevant" line is template text and is not linted):
 //   assurance      assurance words: certified, compliant, passed audit, meets, guaranteed, fully secure ...
 //   contradiction  pass words in commentary (or a finding) on a control whose locked status is FAIL, RISK ACCEPTED,
 //                  IN PART or NO EVIDENCE ("Fully compliant" on a FAIL control).
@@ -25,7 +25,7 @@ const ASSURANCE = new RegExp(EN_CLAIMS[0], 'gi');
 const PASS_WORDS = /\b(pass(?:es|ed|ing)?|compliant|met|meets|satisf(?:ied|ies|y)|in place|fully (?:implemented|covered|protected|enforced|deployed)|no (?:issues|gaps|problems|findings)|resolved|fixed|remediated|secured?|all good|green)\b/gi;
 // Locked statuses a pass word contradicts.
 const NOT_PASS = new Set(['fail', 'risk', 'partial', 'inpart']);
-// Framework-native S3 (model-lint): official form names and assessor-only claims, in every report (G1, G3). The packs
+// Framework-native S3 (model-lint): official form names and assessor-only claims, in every report. The packs
 // in the report add their own (`pack.report.lint`, carried into model.locked.frameworks[].report.lint), so a pack's
 // phrases warn only when that pack is in the report. All raise the `assurance` rule.
 const GLOBAL_SEED = Object.freeze(EN_CLAIMS.slice(1));
@@ -149,7 +149,7 @@ function lint(model, acks = []) {
       push(t, 'number', `${m[1]}${m[2] ? '%' : ''}`);
     }
   }
-  // L22: an MFA check with more than 20% of its accounts excluded (report/exclusions.js LINT_SHARE). The term is the
+  // an MFA check with more than 20% of its accounts excluded (report/exclusions.js LINT_SHARE). The term is the
   // count, so a changed exclusion list needs a fresh acknowledgement.
   const ex = model.exclusions;
   for (const k of (ex && ex.over) || []) {

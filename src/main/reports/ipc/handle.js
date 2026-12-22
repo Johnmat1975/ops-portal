@@ -18,22 +18,22 @@ const PREFIX = 'cr:';
 // has implemented yet is registered by main.js with a handler that rejects "Not built yet".
 // Keep in step with src/main/preload.js and docs/build/contracts.md.
 const CHANNELS = [
-  // conn (WP2): connection and app settings. settings:get never returns the key, only hasKey.
+  // conn: connection and app settings. settings:get never returns the key, only hasKey.
   'settings:get', 'conn:saveKey', 'conn:test', 'conn:clearKey',
-  // env (WP2): the environments this key can see, and the client picked.
+  // env: the environments this key can see, and the client picked.
   'envs:list', 'env:select',
-  // profile (WP5): client profile, framework recommendation and coverage preview.
+  // profile: client profile, framework recommendation and coverage preview.
   'profile:get', 'profile:save', 'profile:recommend', 'profile:coverage',
-  // run (WP4): one pinned evidence pull at a time; progress arrives on the run:progress event.
+  // run: one pinned evidence pull at a time; progress arrives on the run:progress event.
   'run:start', 'run:cancel', 'run:status',
-  // report (WP8/WP10): drafts, preview, pre-flight, issue, run again, change set.
+  // report: drafts, preview, pre-flight, issue, run again, change set.
   'report:list', 'report:create', 'report:open', 'report:save', 'report:preview', 'report:preflight',
   'report:issue', 'report:correct', 'report:runAgain', 'report:diff', 'report:delete',
-  // brand (WP13): MSP branding; the logo is chosen with a dialog in main and re-encoded there.
+  // brand: MSP branding; the logo is chosen with a dialog in main and re-encoded there.
   'brand:get', 'brand:save', 'brand:pickLogo',
-  // export (WP10): main builds the content and asks for the save path itself.
+  // export: main builds the content and asks for the save path itself.
   'export:pdf', 'export:html', 'export:csv',
-  // data (WP3): what is stored on this computer, retention, and deletion.
+  // data: what is stored on this computer, retention, and deletion.
   'data:info', 'data:retention', 'data:deleteClient', 'data:deleteAll',
   // exclusions: accounts excluded from the MFA counts, per client.
   'exclusions:get', 'exclusions:save',

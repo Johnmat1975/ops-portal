@@ -3,7 +3,7 @@
 // against the common controls (every check key and LCC it cites must exist). A pack that fails any check is
 // returned as { status: 'unavailable', errors } and never half-loaded: the app shows it as "Unavailable".
 // Loaded data is deep-frozen, so nothing downstream can change a pack by accident.
-// No clock here: due-for-review takes the report's `now` as an argument (AC-25).
+// No clock here: due-for-review takes the report's `now` as an argument.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -186,7 +186,7 @@ const reportOf = pack => (pack && pack.report) || null;
 // `packs[id]` is the frozen pack.json plus `controls` and status 'ready'. `errors` holds problems with the shared
 // files (schema, common controls, recommender); when those fail, every pack is unavailable.
 function loadPacks({ dir = PACKS_DIR } = {}) {
-  // FIX-A A2: `packs` has no prototype, so a pack id from the renderer ("constructor", "__proto__", …) never finds an
+  // -A A2: `packs` has no prototype, so a pack id from the renderer ("constructor", "__proto__", …) never finds an
   // inherited property: every `loaded.packs[id]` lookup in main is safe.
   const out = { dir, common: null, commonIndex: null, recommend: null, packs: Object.create(null), unavailable: [], errors: [] };
   const { schema, error } = loadSchema(dir);

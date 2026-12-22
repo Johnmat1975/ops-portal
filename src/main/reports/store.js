@@ -9,7 +9,7 @@
 // plain text while a cipher is installed: with no OS secure storage the write throws a plain message instead.
 // Files outside clients/ (settings.json, credentials.bin, datakey.bin) are unchanged.
 //
-// Retention (WP3): purge(store, { now, retentionMonths }) removes never-issued snapshots 30 days after their pull
+// Retention: purge(store, { now, retentionMonths }) removes never-issued snapshots 30 days after their pull
 // and issued versions after the retention period. The client-folder layout it relies on is in docs/build/contracts.md.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -118,7 +118,7 @@ function createStore(dir, { cipher = null } = {}) {
 // ---- Retention purge ----------------------------------------------------------------------------------------------
 // Layout (see contracts.md):  clients/<instance>/<envId>/
 //    [reports/<reportId>/]snapshots/<snapshotId>.json   { pulledOn, issuedAt? , ... }   (WP4 writes, WP10 marks)
-//    [reports/<reportId>/]versions/<n>/version.json     { issuedAt, snapshotId?, ... } (WP10); the whole <n>/ folder
+//    [reports/<reportId>/]versions/<n>/version.json     { issuedAt, snapshotId?, ... }; the whole <n>/ folder
 //                                                       (model, PDF, HTML) goes with it
 // Rules:
 //  - an issued version is removed when issuedAt is older than retentionMonths (default 24);

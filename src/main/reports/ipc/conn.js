@@ -1,7 +1,7 @@
 // conn group: connection to Liongard and the settings the renderer may see.
 // Lifted from Ops Portal main.js:102-135 (settings:get, saveKey, haltPulls, clearKey), split into a testable module.
 //   settings:get   → { instance, env, hasKey, ready, encryption, synth, lastTest, warnings, version, packaged }
-//                    never the key: hasKey is a boolean (AC-02).
+//                    never the key: hasKey is a boolean.
 //   conn:saveKey   { instance, accessKey, accessSecret } → { environments: n }. Tests the key before storing it,
 //                    refuses while a pull runs or without OS secure storage.
 //   conn:test      → { at, environments } (the saved key, re-tested).
@@ -62,7 +62,7 @@ function register(handle, ctx) {
     if (ctx.jobs.running() || ctx.jobs.isHalted()) throw new Error('A pull from Liongard is still running. Wait for it to finish, then save the key.');
     if (!ctx.creds.available()) throw new Error('Secure key storage (macOS Keychain or Windows DPAPI) is not available on this computer, so the key was not saved.');
     let envs;
-    guardRedirects();   // FIX-A A1: the key being tested never follows a redirect either
+    guardRedirects();   // -A A1: the key being tested never follows a redirect either
     try { envs = await new LiongardApi(c).environments(); }   // proves the key works before storing it
     catch (err) { throw new Error(ctx.creds.redact((err && err.message) || String(err), c)); }
     const before = ctx.settings(), old = ctx.creds.get();

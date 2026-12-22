@@ -41,7 +41,7 @@ function html(strings, ...values) {
 // Join a list of safe parts with a safe separator.
 const join = (list, sep = '') => new SafeHtml(list.map(part).join(part(sep)));
 
-// ---------- The MSP Markdown subset (D14) ----------
+// ---------- The MSP Markdown subset ----------
 // Paragraphs (blank line), bullets ("- " or "* " at the start of a line), **bold**, *italic* or _italic_.
 // Links: [text](https://…) prints as "text (https://…)", and a bare URL stays text. Nothing becomes a link, an image or
 // raw HTML: the input is escaped before any formatting is applied, so "<img …>" prints as the characters "<img …>".

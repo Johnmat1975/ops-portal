@@ -1,4 +1,4 @@
-// profile group (WP5): the client profile, framework recommendation and coverage preview (screens S3 and S4).
+// profile group: the client profile, framework recommendation and coverage preview (screens S3 and S4).
 //   profile:get        → { envId, profile | null, updatedAt | null, readOnly, mismatch, choices? } (choices: U3, below)
 //                        The profile of the client pinned with env:select. A stored record whose instance or
 //                        environment doesn't match the pinned client opens read-only (UX risk 9).
@@ -117,7 +117,7 @@ const handlers = {
 
   save(payload, ctx) {
     const pin = pinned(ctx);
-    // U3: { choices } alone saves the wizard's framework choices for this client (the profile is untouched).
+    // { choices } alone saves the wizard's framework choices for this client (the profile is untouched).
     const p0 = obj(payload);
     if (p0.choices !== undefined && p0.profile === undefined) {
       const choices = cleanChoices(p0.choices, ctx.packs());
@@ -156,16 +156,16 @@ const handlers = {
     const loaded = ctx.packs();
     let profile = p.profile;
     if (profile == null) { try { profile = readRecord(ctx, pinned(ctx)).profile; } catch { profile = null; } }
-    // WP11: capabilities 'latest' = from the newest pull of the pinned client (null when there is none yet).
+    // capabilities 'latest' = from the newest pull of the pinned client (null when there is none yet).
     const latest = p.capabilities === 'latest' ? latestCapabilities(ctx) : null;
     const capabilities = p.capabilities === 'latest' ? (latest ? latest.capabilities : null) : p.capabilities;
-    // FIX-A A16: after a pull, each pack's coverage is the pull's evidenced count (basis 'pull'), as in the report.
+    // -A A16: after a pull, each pack's coverage is the pull's evidenced count (basis 'pull'), as in the report.
     const out = R.recommend(profile, { loaded, capabilities, snapshot: latest ? latest.snapshot : null });
     const now = ctx.now();
     const rec = loaded.recommend;
     return {
       ...out,
-      // WP11: what the S3 form and S4 tiers need to render (labels only; recommend.json is app data, not client data).
+      // what the S3 form and S4 tiers need to render (labels only; recommend.json is app data, not client data).
       questions: rec.questions, countries: rec.countries, tierLabels: rec.tiers, regionLabels: rec.regions.map(r => ({ id: r.id, label: r.label })),
       capabilitiesFrom: latest ? latest.from : null,
       unavailable: loaded.unavailable.map(u => ({ id: u.id, name: u.name })),

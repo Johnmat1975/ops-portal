@@ -1,4 +1,4 @@
-// data group (WP3): report data on this computer (Settings S10). Spec D10, AC-03.
+// data group: report data on this computer (Settings S10). Spec D10, AC-03.
 //   data:info        → { encryption, keyPresent, retentionMonths, neverIssuedDays, clients: [{ instance, envId,
 //                        current, files, bytes, reports, snapshots, versions }], lastPurge }
 //                        Counts only: no client names, no file contents.
@@ -54,12 +54,12 @@ function summary(ctx) {
     try { st = fs.statSync(ctx.store.inside(rel)); c.bytes += st.size; } catch {}
     const tail = rest.join('/');
     if (rest[0] === 'reports' && rest[1]) c.reports.add(rest[1]);
-    if (tail === 'profile.json') c.profile = true;   // WP11: S2 "Profile set" (file present; contents not read)
+    if (tail === 'profile.json') c.profile = true;   // S2 "Profile set" (file present; contents not read)
     if (/(^|\/)snapshots\/[^/]+\.json$/.test(tail)) { c.snapshots++; if (st) c.lastPull = Math.max(c.lastPull, st.mtimeMs); }
     const v = tail.match(/^(.*?versions\/[^/]+)\/version\.json$/);
     if (v) { c.versions.add(v[1]); if (st) c.lastIssued = Math.max(c.lastIssued, st.mtimeMs); }
   }
-  // WP11: lastPull / lastIssued are file times (ISO or null), for the S2 client list's data age and last issued report.
+  // lastPull / lastIssued are file times (ISO or null), for the S2 client list's data age and last issued report.
   const iso = ms => (ms ? new Date(ms).toISOString() : null);
   return [...by.values()].map(c => ({ ...c, reports: c.reports.size, versions: c.versions.size, lastPull: iso(c.lastPull), lastIssued: iso(c.lastIssued) }))
     .sort((a, b) => a.instance.localeCompare(b.instance) || a.envId - b.envId);

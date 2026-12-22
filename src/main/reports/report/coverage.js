@@ -1,5 +1,5 @@
 // Coverage per framework: three numbers,
-// never one percentage (GR-5), and never "evidences" (no pack row is rated `full`):
+// never one percentage, and never "evidences" (no pack row is rated `full`):
 //   method      what Liongard's method tests part of, from the pack alone (rows rated full|partial of all rows);
 //   achieved    what it actually has a current result for, for THIS client (PASS / IN PART / FAIL / RISK ACCEPTED);
 //   population  the devices and accounts those results cover, against what Liongard saw (seen vs evaluated).

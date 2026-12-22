@@ -26,14 +26,14 @@ const AFFECTED_CAP = 3;   // L9/L19: names printed beside a fix in the technical
 const FIX_KEYS = Object.freeze(['privMfa', 'mfa', 'leavers', 'stale', 'adminAcct', 'edrAll', 'malware', 'os', 'patch', 'encrypt', 'hostFw', 'assets', 'boundary', 'dmarc',
   // L2/L9: backup only when no backup system reports to Liongard; with a source, fixOf uses backupJobs.
   'backup', 'backupJobs', 'training',
-  // FIX-A A10/A11: no "launchpoint". L4: technical edition only (the client edition carries no upkeep text).
+  // -A A10/A11: no "launchpoint". L4: technical edition only (the client edition carries no upkeep text).
   'evidence']);
-// i18n: the sentences are editions.fix.<key> in report/i18n/<code>.json; FIX is the English set.
+// i18n: the sentences are editions.fix.<key> in report/i18n/<code>.json; is the English set.
 const fixesOf = t => Object.freeze(Object.fromEntries(FIX_KEYS.map(k => [k, t(`editions.fix.${k}`)])));
 const FIX = fixesOf(EN());
 const FIX_DEFAULT = EN()('editions.fixDefault');
 
-// L6: a check the engine rates IN PART while every item it counted passes ("28 of 28") says why, and its fix matches
+// a check the engine rates IN PART while every item it counted passes ("28 of 28") says why, and its fix matches
 // that reason. The engine-truth package exposes `reason` (count-only) on the check; until it does, or for a check it
 // doesn't explain, these are the engine's own partial causes per check (engine/panels/compliance.js), then a generic one.
 const REASON_KEYS = Object.freeze(['training', 'staleUnread', 'staleDisagree', 'malware', 'edrAll', 'backup', 'generic']);
@@ -51,9 +51,9 @@ const coverageReason = (n, p, t = EN()) => ({
 //   stale     the system behind it hasn't reported within the stale limit; never: it has never produced data
 //   failing   its inspector reports errors; noData: the connected systems don't report this
 //   unread    Liongard couldn't read the area for this pull
-const CAUSES = new Set(['noSource', 'stale', 'never', 'failing', 'noData', 'unread']);
-const CAUSE_ALIAS = Object.freeze({ noInspector: 'noSource', none: 'noSource', missing: 'noSource', notConnected: 'noSource', inspectorFailing: 'failing', partError: 'unread', error: 'unread', neverRead: 'never' });
-const NONE_CAUSES = Object.freeze(['noSource', 'stale', 'never', 'failing', 'noData', 'unread']);
+const CAUSES = new Set(['nothing', 'noSource', 'stale', 'never', 'failing', 'noData', 'unread']);
+const CAUSE_ALIAS = Object.freeze({ nothingToCompare: 'nothing', noInspector: 'noSource', none: 'noSource', missing: 'noSource', notConnected: 'noSource', inspectorFailing: 'failing', partError: 'unread', error: 'unread', neverRead: 'never' });
+const NONE_CAUSES = Object.freeze(['nothing', 'noSource', 'stale', 'never', 'failing', 'noData', 'unread']);
 const noneOf = t => Object.freeze(Object.fromEntries(NONE_CAUSES.map(k => [k, { line: t(`editions.none.${k}`), fix: t(`editions.noneFix.${k}`) }])));
 const NONE = noneOf(EN());
 // The per-language sets, built once per language.
@@ -127,7 +127,7 @@ function fixOf(c, t = EN()) {
 }
 
 // The printed population (both editions): "10 of 10 managed endpoints", with the unread items named when any in-scope
-// item could not be read (L3) and MFA's no-data count kept apart from the failures (L5).
+// item could not be read and MFA's no-data count kept apart from the failures.
 function popText(p, key, unreadItems = 0, t = EN()) {
   if (!p || !Number.isFinite(p.evaluated)) return '';
   const unit = n => (p.unit ? t.unit(p.unit, n) : t('editions.items'));
@@ -140,7 +140,7 @@ function popText(p, key, unreadItems = 0, t = EN()) {
   return t('editions.pop.plain', { passing: p.passing, evaluated: p.evaluated, unit: unit(p.evaluated) });
 }
 
-// L9: Ops Portal page names never reach a report, in either edition. The engine's evidence text and some generated
+// Ops Portal page names never reach a report, in either edition. The engine's evidence text and some generated
 // pack texts (tested / gap, built from the vendored catalogues by scripts/build-packs.js) point at Ops Portal pages; the
 // report says what the data is instead. Applied by model.js to control texts and here to the engine's evidence.
 const PAGE_TEXT = Object.freeze([
@@ -155,12 +155,12 @@ const PAGE_TEXT = Object.freeze([
   [/Licence reconciliation/g, 'the licence data'],
   [/\b(?:on|in|see) Network & firmware\b/g, 'in the network data'],
   [/Network & firmware/g, 'the network data'],
-  [/\b(?:on|in|see) Email & domain security\b/g, 'in the email and domain data'],
-  [/Email & domain security/g, 'the email and domain data'],
+  [/\b(?:on|in|see) Email & domain(?:s| security)\b/g, 'in the email and domain data'],
+  [/Email & domain(?:s| security)/g, 'the email and domain data'],
   [/\(see Inspector health\)/g, ''],
   [/Inspector health/g, 'the inspector status'],
 ]);
-const OPS_PAGES = /Licence reconciliation|Identity & access|Network & firmware|Email & domain security|Inspector health|Customer stack page/;
+const OPS_PAGES = /Licence reconciliation|Identity & access|Network & firmware|Email & domain(?:s| security)|Inspector health|Customer stack page/;
 function scrubPages(t) {
   if (typeof t !== 'string' || !OPS_PAGES.test(t)) return t;
   let out = t;
@@ -214,7 +214,7 @@ const riskFor = (key, t) => n => [t(`editions.risk.${key}`, { count: n }), t(`ed
 const RISK = Object.freeze(Object.fromEntries(RISK_KEYS.map(k => [k, riskFor(k, EN())])));
 // The short action for each check, for the default "what we will do this quarter" line.
 const ACTION = Object.freeze(Object.fromEntries(RISK_KEYS.map(k => [k, EN()(`editions.action.${k}`)])));
-// L19: "17 people to fix", "1 endpoint to fix": the count with its unit as a noun (qualifiers such as "seen" or
+// "17 people to fix", "1 endpoint to fix": the count with its unit as a noun (qualifiers such as "seen" or
 // "reporting" dropped); an unknown unit in the singular prints as "1 to fix".
 const NOUN = Object.freeze({ 'endpoints seen': ['endpoint', 'endpoints'], 'backup systems reporting': ['backup system', 'backup systems'],
   people: ['person', 'people'], endpoints: ['endpoint', 'endpoints'], 'managed endpoints': ['managed endpoint', 'managed endpoints'],
@@ -247,8 +247,8 @@ const DEVICES = /^(device|server|workstation|endpoint|firewall|switch|router|acc
 
 const clone = v => JSON.parse(JSON.stringify(v));
 
-// "14 of 18 people" style sentence from a population; no names. Unread in-scope items are always named (L3); a partial
-// check whose count shows nothing failing adds its reason (L6).
+// "14 of 18 people" style sentence from a population; no names. Unread in-scope items are always named; a partial
+// check whose count shows nothing failing adds its reason.
 function countLine(c, t = EN()) {
   if (c.unread || c.status === 'none') return setsOf(t).NONE[causeOf(c)].line;
   const p = c.pop;
@@ -267,6 +267,7 @@ function countLine(c, t = EN()) {
 function technicalNoneLine(c, t = EN()) {
   const cause = causeOf(c);
   const ne = c.noEvidence && typeof c.noEvidence === 'object' ? c.noEvidence : null;
+  if (cause === 'nothing') return setsOf(t).NONE.nothing.line;
   if (ne && !c.staleSource && ne.text) {
     const who = (ne.inspectors || []).length ? t('editions.tech.who', { list: ne.inspectors.join(', '), since: ne.since ? t('editions.tech.since', { date: String(ne.since).slice(0, 10) }) : '' }) : '';
     const raw0 = String(ne.text).trim().replace(/[.]$/, '');
@@ -317,7 +318,7 @@ function apply(model, edition = 'client') {
   const L = m.locked;
   if (edition === 'client') {
     for (const c of Object.values(L.checks)) {
-      // L4: inspector upkeep is the MSP's housekeeping; the client edition carries none of its text.
+      // inspector upkeep is the MSP's housekeeping; the client edition carries none of its text.
       c.evidence = c.key === 'evidence' ? '' : countLine(c, t);
       c.fix = c.key === 'evidence' ? '' : fixOf(c, t);
       c.items = null;
@@ -326,8 +327,8 @@ function apply(model, edition = 'client') {
       c.sourceItems = null;   // Must-fix report-content: per-source system IDs are technical-edition detail
       if (c.excludedAccounts && !c.excludedAccounts.capped) c.evidence = `${c.evidence} ${sentence(c.excludedAccounts.line)}`;   // L22: count only (a capped check's reason already says it)
     }
-    if (m.exclusions) Object.assign(m.exclusions, { names: null, unmatchedNames: null });   // L22: no names
-    // L4: Appendix A shows the evidence date and the systems counted by area only (from basis.systems); no
+    if (m.exclusions) Object.assign(m.exclusions, { names: null, unmatchedNames: null });   // no names
+    // Appendix A shows the evidence date and the systems counted by area only (from basis.systems); no
     // per-inspector table and no schedule or health words.
     L.sources = { kind: 'areas', rows: [] };
     L.basis.partErrors = Object.keys(L.basis.partErrors || {}).map(part => ({ part, label: t.data(`part.${part}`, L.basis.partLabels[part] || part), text: t('editions.partNotRead') }));
@@ -349,7 +350,7 @@ function apply(model, edition = 'client') {
       c.evidence = `${ev}${/[.!?]$/.test(ev) ? '' : '.'}${extra ? ` ${extra}` : ''}`;
     } else c.evidence = countLine(c, t);
     c.fix = c.key === 'evidence' ? setsOf(t).FIX.evidence : fixOf(c, t);
-    // L22: the technical edition names the excluded accounts beside the count.
+    // the technical edition names the excluded accounts beside the count.
     if (c.excludedAccounts) c.evidence = `${c.evidence} ${EXCL.technicalLine(detail.exclusions, c.key, t) || sentence(c.excludedAccounts.line)}`;
     const items = d.items || [];
     c.items = items.slice(0, ITEM_CAP);
@@ -362,7 +363,7 @@ function apply(model, edition = 'client') {
   // Must-fix report-content: the technical edition always carries the attestation register (who, role, document,
   // date, expiry), as the auditor template does.
   m.meta.attestationRegister = true;
-  if (m.exclusions && detail.exclusions) {   // L22: names, technical edition only
+  if (m.exclusions && detail.exclusions) {   // names, technical edition only
     m.exclusions.names = detail.exclusions.names.map(x => ({ ...x }));
     m.exclusions.unmatchedNames = detail.exclusions.unmatched.map(x => ({ ...x }));
     m.exclusions.unmatchedLine = EXCL.unmatchedLine(detail.exclusions, t);

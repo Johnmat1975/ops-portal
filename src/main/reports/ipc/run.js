@@ -1,4 +1,4 @@
-// run group (WP4): one evidence pull at a time for the pinned client, saved as a snapshot (screen S5).
+// run group: one evidence pull at a time for the pinned client, saved as a snapshot (screen S5).
 //   run:start   { packs?: [packId] } → RunView. Starts the pull and returns at once; progress arrives on run:progress.
 //               Refused while another run is in flight, while data is being cleared, with no key or no client.
 //   run:cancel  { runId } → { ok, reason? }. Aborts the pull; nothing is saved.
@@ -67,16 +67,16 @@ function watchBusy(base, { onPause, onResume }) {
 // A capability's state follows the report's rule (live fix L1(f), below); 'unread' = inspectors exist but none has ever
 // produced data. No inspector names or client data leave main: only Liongard's capability labels and counts.
 //
-// FIX-A A7 (the S5 screen said "14 of 14 checks have evidence" for a client with no inspectors, and "Current" for a part
+// -A A7 (the S5 screen said "14 of 14 checks have evidence" for a client with no inspectors, and "Current" for a part
 // Liongard refused):
 //   - checks are counted AFTER the roll-up's gates (recency, 0 of 0: rollup.effectiveChecks), so a stale or empty
 //     check is not "evidence", and only the checks the chosen frameworks cite are counted (`scope: 'frameworks'`; the
 //     packs chosen at run start, from the snapshot, else every ready pack). The report counts the same way.
 //   - a part that failed marks the capabilities it reads as state 'error', with the reason.
 //   - anyCurrent: at least one capability is current. allNotCovered: no capability has an evidence inspector at all.
-// FIX-A A6: a context-only inspector (Dark Web Monitoring under identity) doesn't band a capability it only gives
+// -A A6: a context-only inspector (Dark Web Monitoring under identity) doesn't band a capability it only gives
 // context to (report/recency.js evidenceFor), so S5 and the report agree on what is current.
-// FIX-A A11: `upkeep` is the MSP's own inspector housekeeping (counts only), shown on Collect, never as a client finding.
+// -A A11: `upkeep` is the MSP's own inspector housekeeping (counts only), shown on Collect, never as a client finding.
 // Each launchpoint once, in the Appendix A "Schedule" words (report/render-html.js scheduleWord): failing first, then
 // not scheduled (switched off or no schedule), then overdue, else on schedule.
 function upkeepOf(sources) {
@@ -102,7 +102,7 @@ function citedChecks(L, ids) {
   cited.delete('evidence');
   return cited;
 }
-// L16: the parts a pull can leave out because no chosen framework reads them. Licences feed one check (training);
+// the parts a pull can leave out because no chosen framework reads them. Licences feed one check (training);
 // without chosen frameworks (packIds null) everything is collected.
 function skipFor(L, packIds) {
   if (!Array.isArray(packIds) || !packIds.length || !L || !L.packs) return {};
@@ -141,14 +141,14 @@ function coverageOf(snap, limits = RECENCY.LIMITS, { loaded = null, packIds = nu
   });
   const labels = Object.fromEntries(SNAP.PARTS.map(p => [p.key, p.label]));
   const all = (snap && Array.isArray(snap.sources) ? snap.sources : []);
-  // L15: per-item read failures, per part ("3 of 40 device reads failed (Liongard busy)"). They are also in
+  // per-item read failures, per part ("3 of 40 device reads failed (Liongard busy)"). They are also in
   // snap.truncated (so the report prints them); `truncated` here counts only the lists Liongard cut short.
   const itemErrors = Object.entries((snap && snap.itemErrors) || {}).map(([part, v]) => ({ part, label: labels[part] || part, text: String(v.text), failed: v.failed, reads: v.reads }));
   const itemTexts = new Set(itemErrors.map(x => x.text));
-  // L14: inspectors the table counts (evidence for a listed area) that have never produced data, each launchpoint once.
+  // inspectors the table counts (evidence for a listed area) that have never produced data, each launchpoint once.
   const never = new Set();
   for (const c of CAPABILITIES) if (c.id !== 'other') for (const s of sources) if (s.ageDays == null && RECENCY.evidenceFor(s, c.id)) never.add(s.lpId);
-  // L14: per chosen framework, "Liongard evidences N of M" from this pull, by the report's own roll-up (no MSP marks:
+  // per chosen framework, "Liongard evidences N of M" from this pull, by the report's own roll-up (no MSP marks:
   // an attestation is never evidence). The same number the report prints.
   let frameworks = [];
   if (L && ids.length && snap && Array.isArray(snap.checks)) {
@@ -217,7 +217,7 @@ function createRunner(ctx, { deadlineMs = DEADLINE_MS, newId = () => crypto.rand
       const v = view(r);
       send({ ...base, state: 'running', part, label, partState: state, ...(error ? { error: scrub(error) } : {}), done: v.done, of: v.of, calls: r.calls || 0 });
     };
-    // L16: the app's own pacing (80 requests a minute). Many requests wait at once; tell the screen once per wait.
+    // the app's own pacing (80 requests a minute). Many requests wait at once; tell the screen once per wait.
     let paceUntil = 0;
     const onPace = ({ waitMs, calls }) => {
       const until = ctx.now().getTime() + waitMs;
@@ -245,8 +245,8 @@ function createRunner(ctx, { deadlineMs = DEADLINE_MS, newId = () => crypto.rand
         SNAP.save(ctx.store, snap);
         outcome = { state: snap.state === 'complete' ? 'done' : 'partial', snapshotId: snap.id, partErrors: snap.partErrors, truncated: snap.truncated,
           coverage: coverageOf(snap, RECENCY.LIMITS, { loaded: loadedNow, packIds: snap.catalogues && Object.keys(snap.catalogues.packs || {}) }),
-          // L16: counts only (calls, retries, waits, per-part timings), for the screen and the QA harness's result.json.
-          calls: snap.calls, ...(snap.diagnostics ? { diagnostics: snap.diagnostics } : {}) };   // WP11 + FIX-A A7: the S5 coverage summary (counts and capability labels only)
+          // counts only (calls, retries, waits, per-part timings), for the screen and the QA harness's result.json.
+          calls: snap.calls, ...(snap.diagnostics ? { diagnostics: snap.diagnostics } : {}) };   // WP11 + -A A7: the S5 coverage summary (counts and capability labels only)
       } catch (err) {
         outcome = cancel.signal.aborted ? { state: 'cancelled' } : { state: 'failed', error: scrub((err && err.message) || err) };
       } finally {
@@ -271,7 +271,7 @@ function createRunner(ctx, { deadlineMs = DEADLINE_MS, newId = () => crypto.rand
     return { ok: true };
   }
 
-  // L14: `names` (pack id → framework name) so Collect names the chosen frameworks before a pull, not by pack id.
+  // `names` (pack id → framework name) so Collect names the chosen frameworks before a pull, not by pack id.
   const names = () => {
     const L = packsLoaded();
     return L && L.packs ? Object.fromEntries(Object.entries(L.packs).map(([id, p]) => [id, String(p.name || id)])) : {};

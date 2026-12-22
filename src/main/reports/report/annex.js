@@ -84,10 +84,10 @@ function capture(raw, { pulledOn, thresholds, checks = [], sources = [] } = {}) 
       return dev(r, [['protection', r.protection || 'unknown'], ['products', products(r)], ['os', r.os]], !known ? 'nodata' : bad ? 'fail' : 'pass');
     }));
     if (list(P.cov.cats).some(c => c.key === 'edr')) put('edrAll', m.map(r => {
-      const missing = list(r.missing).includes('edr'), unconf = list(r.unconfirmed).includes('edr');
+      const missing = list(r.missing).includes('edr'), unconf = list(r.unconfirmed).includes('edr') || !!(r.tools && r.tools.edr === 'none');
       return dev(r, [['edr', missing ? 'missing' : unconf ? 'unconfirmed' : 'present'], ['products', products(r)]], missing ? 'fail' : unconf ? 'nodata' : 'pass', ['edr']);
     }));
-    put('os', all.map(r => dev(r, [['os', [r.os, r.osVersion].filter(Boolean).join(' ')], ['managed', r.managed ? 'yes' : 'no']], r.eos ? 'fail' : 'pass')));
+    put('os', all.map(r => dev(r, [['os', [r.os, r.osVersion].filter(Boolean).join(' ')], ['managed', r.managed ? 'yes' : 'no']], r.eos ? 'fail' : Number.isFinite(r.supDays) ? 'pass' : 'nodata')));   // no known support date: not checked
     put('patch', m.map(r => dev(r, [['updates', r.pending == null ? null : String(r.pending)], ['os', r.os]], r.pending == null ? 'nodata' : r.pending > 0 ? 'fail' : 'pass', ['agent'])));
     put('hostFw', m.map(r => dev(r, [['firewall', r.firewall || 'none']], r.firewall === 'none' || !r.firewall ? 'nodata' : r.firewall === 'bad' ? 'fail' : 'pass', ['agent'])));
     put('assets', all.map(r => dev(r, [['managed', r.managed ? 'yes' : 'no'], ['seenBy', uniq(via(r).map(v => v.alias)).join(', ')], ['lastSeen', day(r.lastSeen)]], r.managed ? 'pass' : 'fail')));
@@ -125,7 +125,7 @@ function capture(raw, { pulledOn, thresholds, checks = [], sources = [] } = {}) 
       put('mfa', rows.filter(r => r.enabled && (r.kind === 'Person' || r.kind === 'Admin account'))
         .map(r => idRow(r, mfaVal(r), r.mfa === 'NO' || r.mfa === 'PARTIAL' || list(r.mfaMissingIn).length ? 'fail' : 'pass')));
     }
-    put('leavers', rows.filter(r => !r.enabled).map(r => idRow(r, [['enabled', 'no'], ['otherAccess', list(r.otherAccess).join(', ')]], list(r.otherAccess).length ? 'fail' : 'pass')));
+    put('leavers', rows.filter(r => !r.enabled).map(r => idRow(r, [['enabled', 'no'], ['otherAccess', list(r.otherAccess).join(', ')]], list(r.otherAccess).length ? 'fail' : list((P.id.leavers || {}).unsure).includes(r.id) ? 'nodata' : 'pass')));
     put('stale', rows.filter(r => r.enabled && r.kind !== 'Service').map(r => {
       const unknown = !r.stale && !r.lastLogin && (r.kind === 'Person' || r.kind === 'Admin account');
       return idRow(r, [['lastSignIn', day(r.lastLogin)], ['staleState', r.stale ? 'stale' : r.staleConflict ? 'disagree' : unknown ? 'noSignIn' : 'active'], ['staleIn', list(r.staleIn).join(', ')]],
@@ -150,8 +150,8 @@ function capture(raw, { pulledOn, thresholds, checks = [], sources = [] } = {}) 
       val: [['grade', d.grade], ['sends', d.sends ? 'yes' : 'no'], ['dmarcRecord', list(d.dmarc)[1]], ['spfRecord', list(d.spf)[1]], ['dkim', list(d.dkim)[1]]].filter(([, v]) => v != null && v !== ''),
       r: d.spoofable ? 'fail' : 'pass', src, asOf: asOfSys(src) };
   }));
-  if (P.lic && P.lic.systems && P.lic.systems.KnowBe4) put('training', list(P.lic.people).filter(p => !p.orphan && !p.shared).map(p => ({
-    k: 'user', t: p.name || '', ids: {}, val: [['login', p.upn || ''], ['training', (p.cells && p.cells.kb4) || 'none']].filter(([, v]) => v), r: p.cells && p.cells.kb4 === 'bad' ? 'fail' : 'pass', src: [], asOf: null,
+  if (P.lic && P.lic.systems && P.lic.systems.KnowBe4) put('training', list(P.lic.people).filter(p => !p.orphan && !p.shared && p.enabled !== false).map(p => ({
+    k: 'user', t: p.name || '', ids: {}, val: [['login', p.upn || ''], ['training', (p.cells && p.cells.kb4) || 'none']].filter(([, v]) => v), r: p.cells && p.cells.kb4 === 'ok' ? 'pass' : 'fail', src: [], asOf: null,
   })));
 
   // ---------- Inspectors (backup systems, evidence currency) ----------

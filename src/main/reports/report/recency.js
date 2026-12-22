@@ -4,7 +4,7 @@
 //     engine's `c.sources.days`, kept in the snapshot). Bands, with one global setting (printed in the Compliance basis):
 //       0 to 30 days       current  scored as normal
 //       31 to 90 days      aging    scored, labelled AGING
-//       over 90, or never  stale    the check becomes `unread`: NO EVIDENCE · STALE, never a pass (GR-2)
+//       over 90, or never  stale    the check becomes `unread`: NO EVIDENCE · STALE, never a pass
 //     A check with no source rows at all (inspector health couldn't be read, or the check has no inspector, like the
 //     inspector-freshness check itself) has band `unknown`: its result stands, and the basis says the age is unknown.
 //
@@ -16,7 +16,7 @@
 //     unless the check carries `lastSuccess` dates (no collector writes them in v0.1; see docs/build/wp6.md) that are
 //     all within 2 days of the pull. A date older than that fails the check.
 //
-// FIX-A A6: a check's age comes from its EVIDENCE sources only. The vendored engine picks a check's sources by
+// -A A6: a check's age comes from its EVIDENCE sources only. The vendored engine picks a check's sources by
 // capability, and some inspectors carry a capability only as context: Dark Web Monitoring is tagged identity and
 // awareness, so a 32-day-old dark-web scan aged the MFA, admin MFA and leavers checks to AGING, and at 91 days it would
 // have turned a fresh MFA FAIL into NO EVIDENCE. evidenceSources rebuilds the check's source rows from the snapshot's
@@ -46,7 +46,7 @@
 // and launchpoint IDs, and its role: 'evidence' (the result was read from it) or 'population' (it only listed the
 // devices or accounts). The age rule above is unchanged.
 //
-// Pure: the clock is the snapshot's pulledOn (the evidence date), passed in. No argument-less Date (AC-25).
+// Pure: the clock is the snapshot's pulledOn (the evidence date), passed in. No argument-less Date.
 const { profileOf } = require('../../stack-catalog');
 
 const DAY = 864e5;
@@ -57,7 +57,7 @@ const LIMITS = Object.freeze({ currentDays: 30, staleDays: 90 });
 // Fact recency: a backup job's last success must be within this many days of the pull.
 const FACT_DAYS = Object.freeze({ backup: 2 });
 
-// FIX-A A6: capabilities that give context to other checks but are not their evidence, and the checks that are about
+// -A A6: capabilities that give context to other checks but are not their evidence, and the checks that are about
 // that capability themselves (where the source IS the evidence).
 const CONTEXT_CAPS = Object.freeze(['awareness']);
 const OWN_CONTEXT = Object.freeze({ training: 'awareness' });
@@ -74,7 +74,7 @@ function oldestOf(rows) {
   return { days: top.ageDays, source: top.inspector || null };
 }
 
-// L1: the one banding rule for a set of evidence sources. Stale (or never-read) sources are set aside when at least one
+// the one banding rule for a set of evidence sources. Stale (or never-read) sources are set aside when at least one
 // source is not stale: the age is the oldest of the others. Returns { band, days, ageSource, used, stale }.
 function bandOfSources(rows, limits = LIMITS) {
   const l = limitsOf(limits);
@@ -139,7 +139,7 @@ function roleOf(checkKey, inspector) {
   return 'evidence';
 }
 // sourceItems(check, sources, { staleLpIds }) → [{ name, inspector, systemId, lpId, asOf, days, role, used, stale }]
-// Every launchpoint that contributed to the check: by `sources.lpIds` (L1), else (older snapshots) every live source
+// Every launchpoint that contributed to the check: by `sources.lpIds`, else (older snapshots) every live source
 // whose inspector the check names. `staleLpIds`: contributors set aside from the age (used: false); `contextLpIds`:
 // context-only contributors: role 'context', never the age.
 function sourceItems(check, sources, { staleLpIds = [], contextLpIds = [] } = {}) {
@@ -157,7 +157,7 @@ function sourceItems(check, sources, { staleLpIds = [], contextLpIds = [] } = {}
   }).sort((a, b) => rank(a.role) - rank(b.role) || a.inspector.localeCompare(b.inspector) || (a.lpId ?? 0) - (b.lpId ?? 0));
 }
 
-// L1(h): the provenance start: the oldest source actually used by any check (after apply), as whole days, or null.
+// the provenance start: the oldest source actually used by any check (after apply), as whole days, or null.
 function usedDays(effective) {
   const d = (effective || []).filter(c => c && c.sources && !c.staleSource && Number.isFinite(c.sources.days)).map(c => c.sources.days);
   return d.length ? Math.max(...d) : null;
@@ -218,7 +218,7 @@ function factAge(dates, pulledOn) {
 // apply(checks, { pulledOn, limits, sourceGate, factGate, sources }) → new check objects (inputs untouched), each with:
 //   band ('current'|'aging'|'stale'|'unknown'), modifier ('AGING'|'STALE'|null), reasons [string],
 //   staleSource (true when rule (a) turned it into No evidence), and, when a gate changed it, `was` (the status before).
-//   FIX-A A6, with `sources` (the snapshot's): `sources` rebuilt from evidence sources only (`excluded` lists the
+//   -A A6, with `sources` (the snapshot's): `sources` rebuilt from evidence sources only (`excluded` lists the
 //   context-only inspectors left out), `ageSource` (the inspector the age comes from, or null) and `ageBasis`
 //   ('evidence' when rebuilt, 'check' when the engine's own age was kept).
 // With both gates off this only adds the labels: status and unread are exactly the snapshot's (parity, AC-10).
@@ -259,7 +259,7 @@ function apply(checks, { pulledOn, limits = LIMITS, sourceGate = true, factGate 
       c.staleSource = true;
       const never = c.sources && c.sources.days == null;
       c.reasons.push(never ? REASONS.never : REASONS.stale);
-      // L1(g): the cause, for the report's copy: "<inspector> hasn't reported since <date>" / "has never produced data".
+      // the cause, for the report's copy: "<inspector> hasn't reported since <date>" / "has never produced data".
       if (!c0.noEvidence || c0.status !== 'none') {
         const src = Array.isArray(sources) ? sources.find(s => s && s.inspector === c.ageSource && (s.ageDays ?? null) === (c.sources ? c.sources.days ?? null : null)) : null;
         const since = src && src.lastGood ? String(src.lastGood) : null;
@@ -268,7 +268,7 @@ function apply(checks, { pulledOn, limits = LIMITS, sourceGate = true, factGate 
           fix: EN()('src.recency.fix') };
       }
     }
-    // L1(e): some contributing sources current, some stale. The stale ones are disclosed; a PASS can't stand on them
+    // some contributing sources current, some stale. The stale ones are disclosed; a PASS can't stand on them
     // (IN PART), a FAIL found in the current data stays a FAIL.
     if (sourceGate && ev && ev.mixed && !c.unread && c.status === 'pass') {
       c.was = c.status;

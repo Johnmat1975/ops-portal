@@ -5,10 +5,10 @@
 //   check(snapshot)        → string[]                     schema problems ([] when valid)
 //
 // A snapshot is written once and never edited. Report statuses come only from its `checks` (via report/rollup.js);
-// MSP text lives elsewhere (GR-1). What the run couldn't read stays visible: a failed part is kept in `partErrors`
+// MSP text lives elsewhere. What the run couldn't read stays visible: a failed part is kept in `partErrors`
 // and its checks are `unread` (No evidence, never a pass), and lists Liongard cut off are in `truncated`, so the
 // Compliance basis can print both.
-// Clock: nothing here reads the time. The run passes pulledOn/finishedOn in (AC-25).
+// Clock: nothing here reads the time. The run passes pulledOn/finishedOn in.
 const fs = require('node:fs');
 const path = require('node:path');
 const { AsyncLocalStorage } = require('node:async_hooks');
@@ -33,7 +33,7 @@ const PARTS = [
   { key: 'mail', label: 'Email domains', collect: require('../../panels/email').collect },
   { key: 'net', label: 'Network and firewalls', collect: require('../../panels/network').collect },
   { key: 'insp', label: 'Inspector status', collect: INSPECTORS.collect },
-  // L16: licences reuse the devices and identities parts already in flight (`have`), instead of collecting them again
+  // licences reuse the devices and identities parts already in flight (`have`), instead of collecting them again
   // inside this part (the requests were shared, but the work and any per-item failures were counted twice), and skip the
   // per-system seat reads (`seats: false`): the snapshot keeps only checks, and the one check that reads this part
   // (training) uses the licence rules' people and KnowBe4 data, never seat counts.
@@ -65,15 +65,17 @@ function endpointOf(p) {
 // The vendored client says "Liongard refused the API key (401|403)" for both. A 401 is the key itself: the whole run
 // stops. A 403 on one endpoint means this key can't read that data: the parts that need it become part errors.
 function explain(err, p, onRefused) {
+  // A 403 can also arrive as `err.status`, worded for the Ops Portal pages ("The API key works, but…", src/main/api.js).
   const m = /refused the API key \((\d{3})\)/.exec((err && err.message) || '');
-  if (!m) return err;
-  if (m[1] === '403') {
+  const code = m ? m[1] : err && err.status === 403 ? '403' : null;
+  if (!code) return err;
+  if (code === '403') {
     const ep = endpointOf(p);
     const e = new Error(`This key can't read ${ep.label} (403 on ${ep.path}), so the checks that need it show No evidence.`);
     e.code = 'LG_FORBIDDEN';
     return e;
   }
-  const e = new Error(`Liongard refused the API key (${m[1]}). Check the key, secret and instance, then run again.`);
+  const e = new Error(`Liongard refused the API key (${code}). Check the key, secret and instance, then run again.`);
   e.code = 'LG_AUTH';
   onRefused(e);
   return e;
@@ -90,7 +92,7 @@ function instrument(api, { deadline, onRefused }) {
   };
 }
 
-// L15: per-item reads, per part. The vendored collectors catch a failed per-item read (one device's dataprint, Duo, a
+// per-item reads, per part. The vendored collectors catch a failed per-item read (one device's dataprint, Duo, a
 // firewall, a domain, a seat count, the device list inside identities) and carry on, so a pull thinned by 429s used to
 // look complete. Each part runs inside its own async context (AsyncLocalStorage), and the client's evaluate and
 // inventory are wrapped to count, per part, how many reads were made and how many failed, and why. Counts only.
@@ -153,7 +155,7 @@ const onAbort = sig => new Promise(resolve => {
 //              (No evidence, never a pass); build lists it under `skipped`, not as a part error.
 //   clock    — L16:  => milliseconds (a monotonic clock, injected: nothing in report/ reads the time). Without it the
 //              diagnostics carry no timings.
-// raw gains `itemErrors` (L15) and `diagnostics` (L16, counts only).
+// raw gains `itemErrors` and `diagnostics` (L16, counts only).
 // A 401 rejects the whole pull (the key is wrong); a 403 or any other failure stays inside its part.
 // A client that offers collectPart(part, env) answers each part itself.
 async function pull(api, env, { signal, deadline, onPart = () => {}, onPace = null, skip = {}, clock = null } = {}) {
@@ -239,8 +241,9 @@ function sourcesOf(raw, pulledOn) {
 }
 
 // One check as the snapshot keeps it: status, population and items exactly as the vendored engine computed them.
-// Live fixes (additive, see docs/build/contracts.md "Live fixes"): pop.noData (L5), reason (L6), noEvidence (L1/L2) and
-// sources.lpIds / notUsed / basis (L1). `tools` is the full list; displays slice it.
+// Live fixes (additive, see docs/build/contracts.md "Live fixes"): pop.noData, reason, noEvidence and
+// sources.lpIds / notUsed / basis. `tools` is the full list; displays slice it.
+const RULES = 2;
 const plainObj = o => (o && typeof o === 'object' && !Array.isArray(o) ? o : null);
 function checkOf(c) {
   const reason = plainObj(c.reason), ne = plainObj(c.noEvidence);
@@ -251,12 +254,14 @@ function checkOf(c) {
     items: (c.items || []).map(i => ({ kind: i.kind, t: i.t, d: i.d || '', ...(i.tool ? { tool: i.tool } : {}), ...(i.link ? { link: i.link } : {}) })),
     sources: c.sources ? { tools: [...(c.sources.tools || [])], days: c.sources.days, stale: c.sources.stale, of: c.sources.of,
       ...(Array.isArray(c.sources.lpIds) ? { lpIds: [...c.sources.lpIds], notUsed: [...(c.sources.notUsed || [])], basis: c.sources.basis || null } : {}) } : null,
+    ...(c.neutral ? { neutral: true } : {}),   // nothing to compare: not a gap in the evidence
+    ...(plainObj(c.enforcement) ? { enforcement: { state: String(c.enforcement.state || ''), from: String(c.enforcement.from || '') } } : {}),   // is MFA enforced, from tenant settings
     ...(reason ? { reason: { code: String(reason.code), n: Number.isFinite(reason.n) ? reason.n : null, text: String(reason.text || ''), fix: String(reason.fix || '') } } : {}),
     ...(ne ? { noEvidence: { cause: String(ne.cause), inspectors: Array.isArray(ne.inspectors) ? ne.inspectors.map(String) : [], since: ne.since || null, text: String(ne.text || ''), fix: String(ne.fix || '') } } : {}),
   };
 }
 
-// L1(h): the evidence period starts at the oldest source a check actually used (recency rule, default limits), not at
+// the evidence period starts at the oldest source a check actually used (recency rule, default limits), not at
 // the oldest inspector the client has. Falls back to the engine's `from`.
 function scopeOf(model, checks, sources, pulledOn) {
   const sc = model.scope ? { ...model.scope } : null;
@@ -278,15 +283,15 @@ function build(raw, { id, instance, env, pulledOn, finishedOn, appVersion = '', 
   const partErrors = {}, skipped = {};
   for (const k of PART_KEYS) {
     if (!raw[k] || !raw[k].error) continue;
-    if (raw[k].skipped) skipped[k] = scrub(String(raw[k].error));   // L16: not collected on purpose; its checks stay unread
+    if (raw[k].skipped) skipped[k] = scrub(String(raw[k].error));   // not collected on purpose; its checks stay unread
     else partErrors[k] = scrub(String(raw[k].error));
   }
-  // L15: per-item read failures in parts that otherwise finished. Listed with the lists Liongard cut short, so the
+  // per-item read failures in parts that otherwise finished. Listed with the lists Liongard cut short, so the
   // Compliance basis prints them, and the snapshot is partial.
   const itemErrors = Object.fromEntries(Object.entries(plainObj(raw.itemErrors) || {}).filter(([k, v]) => PART_KEYS.includes(k) && !partErrors[k] && !skipped[k] && plainObj(v) && v.text)
     .map(([k, v]) => [k, { reads: +v.reads || 0, failed: +v.failed || 0, busy: +v.busy || 0, lists: +v.lists || 0, text: scrub(String(v.text)) }]));
   const truncated = [...new Set([...(raw.truncated || []).map(String), ...Object.values(itemErrors).map(v => v.text)])];
-  const ready = loaded ? loaded.packs : Object.create(null);   // FIX-A A2: no inherited keys
+  const ready = loaded ? loaded.packs : Object.create(null);   // -A A2: no inherited keys
   const ids = (packIds || Object.keys(ready)).filter(p => ready[p]).sort();
   const packs = Object.fromEntries(ids.map(p => {
     const k = ready[p];
@@ -295,7 +300,7 @@ function build(raw, { id, instance, env, pulledOn, finishedOn, appVersion = '', 
   const stopped = [...stoppedByDeadline];
   const sources = sourcesOf(raw, pulledOn);
   const checks = (model.checks || []).map(checkOf);
-  // L16: a check whose only part was skipped says so, instead of "Couldn’t read licence data from Liongard".
+  // a check whose only part was skipped says so, instead of "Couldn’t read licence data from Liongard".
   for (const c of checks) {
     const part = CHECK_PART[c.key];
     if (part && skipped[part] && c.status === 'none') { c.evidence = skipped[part]; c.unread = true; if (c.noEvidence) c.noEvidence = { ...c.noEvidence, cause: 'unread', text: skipped[part] }; }
@@ -317,6 +322,8 @@ function build(raw, { id, instance, env, pulledOn, finishedOn, appVersion = '', 
     ...(Object.keys(itemErrors).length ? { itemErrors } : {}),
     ...(Object.keys(skipped).length ? { skipped } : {}),
     ...(plainObj(raw.diagnostics) ? { diagnostics: diagnosticsOf(raw.diagnostics) } : {}),
+    // Which check rules scored it. 2 (22 Dec 2026): unknown devices are unread, never supported. Absent: older rules.
+    rules: RULES,
     checks,
     // Evidence annex: each scored check's whole population (pass and fail) with the values read. Additive and optional:
     // pulls made before it have none, and the annex export says so. A failure here never stops the pull.
@@ -332,9 +339,9 @@ function annexOf(raw, { pulledOn, thresholds, checks, sources, scrub }) {
   } catch { return {}; }
 }
 
-// L16: the checks that read only one part (engine/panels/compliance.js PAGE: training reads the licences part).
+// the checks that read only one part (engine/panels/compliance.js PAGE: training reads the licences part).
 const CHECK_PART = Object.freeze({ training: 'lic' });
-// L16: the diagnostics kept with the snapshot: numbers and part states only, nothing from Liongard.
+// the diagnostics kept with the snapshot: numbers and part states only, nothing from Liongard.
 function diagnosticsOf(d) {
   const n = v => (Number.isFinite(v) ? v : null);
   return {
@@ -409,7 +416,7 @@ function save(store, snap) {
   const problems = check(snap);
   if (problems.length) throw new Error(`The snapshot is incomplete (${problems.slice(0, 3).join('; ')}), so it was not saved.`);
   const rel = fileOf({ instance: snap.instance, envId: snap.env.ID }, snap.id);
-  store.write(rel, snap);   // the store seals it (WP3) and creates the client folders owner-only (0700)
+  store.write(rel, snap);   // the store seals it and creates the client folders owner-only (0700)
   return { id: snap.id, file: rel };
 }
 
@@ -437,4 +444,4 @@ function list(store, pin) {
   return out.sort((a, b) => b.pulledOn.localeCompare(a.pulledOn));
 }
 
-module.exports = { SCHEMA, PARTS, PART_KEYS, ENDPOINTS, endpointOf, explain, instrument, countReads, itemErrorsOf, READS, CHECK_PART, pull, build, check, save, load, list, dirOf, fileOf, sourcesOf };
+module.exports = { SCHEMA, RULES, PARTS, PART_KEYS, ENDPOINTS, endpointOf, explain, instrument, countReads, itemErrorsOf, READS, CHECK_PART, pull, build, check, save, load, list, dirOf, fileOf, sourcesOf };

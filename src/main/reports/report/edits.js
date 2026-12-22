@@ -1,6 +1,6 @@
 // The MSP layer.
 //
-// Two records hold everything the MSP writes. Neither ever holds a status, count or population (GR-1): the report
+// Two records hold everything the MSP writes. Neither ever holds a status, count or population: the report
 // model (model.js) reads those only from the roll-up, so there is nothing here for MSP text to overwrite.
 //
 //   Draft    clients/<instance>/<envId>/reports/<reportId>/report.json   (per report version)
@@ -9,16 +9,18 @@
 //            sign-off, linter acknowledgements, and where it came from (run again / correction).
 //   Register clients/<instance>/<envId>/register.json                    (per client, reused every quarter)
 //            attestations, accepted risks and governance answers (GV-01..GV-16). Answered once per client and
-//            shown in every framework that cites them; an attestation is never a technical pass (GR-3).
+//            shown in every framework that cites them; an attestation is never a technical pass.
 //
 // Every change goes through apply(state, op, env): one validated operation, returning a new state (inputs are never
 // mutated). An issued draft refuses every operation.
 //
 // Text blocks carry { id, origin: 'template'|'msp', text, author, at, cites[], evidenceHash, carried }.
-// `carried` marks text cloned by "Run again": it stays out of the export until the MSP confirms it (GR-8).
+// `carried` marks text cloned by "Run again": it stays out of the export until the MSP confirms it.
 //
 // Pure apart from `env.newId` (random ids). The clock is passed in as env.clock (AC-25: no argument-less Date).
 const { randomUUID } = require('node:crypto');
+
+const RISKS = require('./risks');
 
 const SCHEMA = 1;
 const MAX_TEXT = 20000;          // per field
@@ -68,12 +70,13 @@ const PAGE_SIZES = ['A4', 'Letter'];
 // one-framework report is the same either way. A draft stored before this field existed reads as 'combined'.
 const LAYOUTS = ['perFramework', 'combined'];
 const DEFAULT_LAYOUT = 'perFramework';
-// GR-4: a finding can only add risk. There is no "pass" or "info" severity.
+// a finding can only add risk. There is no "pass" or "info" severity.
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 const FINDING_STATES = ['open', 'closed'];
 const PRIORITIES = ['P1', 'P2', 'P3'];
 const EFFORTS = ['S', 'M', 'L'];
-const DELIVERIES = ['internal', 'external'];   // S19: the client's own team, or external (the MSP)
+const RISK_LEVELS = ['low', 'medium', 'high'];   // the MSP's own likelihood and impact
+const DELIVERIES = ['internal', 'external'];   // the client's own team, or external (the MSP)
 const MAX_RESOURCES = 2000;
 const GOV_ANSWERS = ['yes', 'partly', 'no'];
 const DEFAULT_TITLE = 'Cyber security compliance: technical pre-assessment';
@@ -109,7 +112,7 @@ function day(v, name) {
 const isoDay = t => new Date(t).toISOString().slice(0, 10);
 function addMonths(t, months) { const d = new Date(t); d.setUTCMonth(d.getUTCMonth() + months); return d.getTime(); }
 
-// The clock as a time value: a Date, an ISO string, a number, or { now }. Required (AC-25).
+// The clock as a time value: a Date, an ISO string, a number, or { now }. Required.
 function timeOf(clock) {
   const v = clock && typeof clock.now === 'function' ? clock.now() : clock;
   const t = v instanceof Date ? v.getTime() : typeof v === 'number' ? v : Date.parse(v);
@@ -172,7 +175,7 @@ function newDraft(o = {}, loaded = null) {
   s = apply(s, { op: 'meta', layout: o.layout == null ? DEFAULT_LAYOUT : o.layout }, env);   // must-fix one-report-per-framework
   draft = s.draft;
   draft.updatedAt = at;
-  // FIX-A A15: a new report has no issued version before it, so "What changed" starts off (and can't be switched on).
+  // -A A15: a new report has no issued version before it, so "What changed" starts off (and can't be switched on).
   draft.sections = draft.sections.map(x => (x.id === 'changes' && !draft.prior ? { ...x, on: false } : x));
   return draft;
 }
@@ -221,7 +224,7 @@ function apply(state, op, env = {}) {
   const now = timeOf(env.clock);
   const author = short(env.author || '', 'Author');
   const needRegister = () => register || bad('The client register is not loaded.');
-  // FIX-A A2: own properties only. `OPS[op.op]` alone let "constructor", "toString", "__proto__"… through the guard.
+  // -A A2: own properties only. `OPS[op.op]` alone let "constructor", "toString", "__proto__"… through the guard.
   const fn = Object.hasOwn(OPS, op.op) ? OPS[op.op] : bad(`Unknown edit "${String(op.op).slice(0, 40)}".`);
   const out = fn({ draft, register, op, env: { ...env, author }, loaded, at, now, needRegister });
   if (out && out.register !== undefined) register = out.register;
@@ -249,7 +252,7 @@ const OPS = {
   },
 
   // Frameworks (1 to 4) and the primary one. Dropping a recommended framework needs a reason, which prints in the
-  // Compliance basis (GR-9).
+  // Compliance basis.
   frameworks({ draft, op, loaded }) {
     const list = packList(op.frameworks, loaded, { min: 1 });
     const primary = op.primary == null ? list[0] : op.primary;
@@ -278,7 +281,7 @@ const OPS = {
     const on = op.on === true;
     if (SECTION[sid].locked && !on) bad(`The ${SECTION[sid].title} section can't be switched off.`);
     if (sid === 'appendix-technical') bad('The technical appendix follows the edition: choose the Technical appendix edition instead.');
-    // FIX-A A15: "What changed" compares with the last issued version, so a first report has nothing to show.
+    // -A A15: "What changed" compares with the last issued version, so a first report has nothing to show.
     if (sid === 'changes' && on && !draft.prior) bad('What changed appears from version 2 (after Run again).');
     draft.sections = draft.sections.map(s => (s.id === sid ? { ...s, on } : s));
   },
@@ -381,6 +384,17 @@ const OPS = {
     };
     draft.recommendations = prev ? draft.recommendations.map(x => (x.id === rec.id ? rec : x)) : [...draft.recommendations, rec];
   },
+  // Who fixes a failed check, by when, and (optional) the MSP's own business risk rating. Blank clears a field.
+  planItem({ draft, op }) {
+    const key = typeof op.check === 'string' && /^[A-Za-z0-9]{1,40}$/.test(op.check) ? op.check : bad('Bad check.');
+    const prev = (isObj(draft.planItems) && Object.hasOwn(draft.planItems, key) && draft.planItems[key]) || {};
+    const next = { ...prev };
+    if ('owner' in op) next.owner = short(op.owner, 'Owner');
+    if ('due' in op) next.due = op.due ? isoDay(day(op.due, 'Target date')) : '';
+    for (const k of ['likelihood', 'impact']) if (k in op) next[k] = op[k] ? oneOf(op[k], RISK_LEVELS, k === 'impact' ? 'Impact' : 'Likelihood') : '';
+    draft.planItems = { ...(isObj(draft.planItems) ? draft.planItems : {}), [key]: next };
+    if (!Object.values(next).some(Boolean)) delete draft.planItems[key];
+  },
   removeRecommendation({ draft, op }) { draft.recommendations = draft.recommendations.filter(x => x.id !== op.id); },
 
   // Typed sign-off. Same person in both → the report prints "Prepared and approved by <name>".
@@ -415,15 +429,22 @@ const OPS = {
     if (!['full', 'partial'].includes(row.rating)) bad('Only a control Liongard tests can carry an accepted risk.');
     const until = day(op.until, 'Until');
     if (until <= now) bad('The until-date must be in the future.');
-    // FIX-A A5: the same horizon as an attestation. The client re-confirms an accepted risk at least once a year.
+    // -A A5: the same horizon as an attestation. The client re-confirms an accepted risk at least once a year.
     if (until > addMonths(now, RISK_MONTHS)) bad(`An accepted risk lasts at most ${RISK_MONTHS} months from the day it is accepted.`);
+    RISKS.record(register, key, { state: 'accepted', by: short(op.approver, 'Client approver', true), until: isoDay(until), recordedBy: env.author, at: isoOf(env.clock) });
     register.risks[key] = {
       approver: short(op.approver, 'Client approver', true), reason: text(op.reason, { name: 'Reason', required: true, max: 2000 }),
       until: isoDay(until), compensating: text(op.compensating, { name: 'Compensating controls', max: 2000 }), by: env.author, at: isoOf(env.clock),
     };
     return { register, touchedRegister: true };
   },
-  unrisk({ op, needRegister }) { const register = needRegister(); delete register.risks[String(op.controlKey || '')]; return { register, touchedRegister: true }; },
+  unrisk({ op, env, needRegister }) {
+    const register = needRegister(), key = String(op.controlKey || '');
+    // A risk accepted on Compliance at a glance is ended where it was recorded, so the two places never disagree.
+    if (Object.hasOwn(register.risks, key)) { if (register.risks[key].from === 'page') bad('This risk was accepted on Compliance at a glance. Clear it there.'); RISKS.record(register, key, { state: 'removed', by: env.author, recordedBy: env.author, at: isoOf(env.clock) }); }
+    delete register.risks[key];
+    return { register, touchedRegister: true };
+  },
 
   // A governance answer (GV-xx), answered once per client. "yes" with who and date attests every control that cites
   // it, in every framework (never a technical pass); "partly" and "no" are shown but attest nothing.
@@ -496,7 +517,7 @@ function governanceCites(pack, loaded) {
   return new Map([...out].map(([k, v]) => [k, [...v].sort()]));
 }
 
-// FIX-A A4: how far each multi-statement control is from being attested by governance answers.
+// -A A4: how far each multi-statement control is from being attested by governance answers.
 // governanceProgress(register, loaded, packIds, now?) → { 'c:<KEY>:<id>': { recorded, of, lccs } } for every control that
 // cites two or more GVs. `recorded` counts "yes" answers not yet expired at `now` (when given).
 function governanceProgress(register, loaded, packIds, now = null) {
@@ -527,7 +548,7 @@ function governanceProgress(register, loaded, packIds, now = null) {
 //                     → { state: 'exception', at, until, ... } from an accepted risk.
 // A control can hold both an attestation and a risk in the register (its status may have changed between quarters);
 // `baseStatus(key)` (the status with no control marks) picks the one that applies: a risk on fail/partial,
-// otherwise the attestation. The roll-up decides everything else (GR-1, GR-3).
+// otherwise the attestation. The roll-up decides everything else.
 function marksOf(register, loaded, packIds, baseStatus = () => null) {
   const marks = {};
   if (!register) return marks;
@@ -568,14 +589,14 @@ function marksOf(register, loaded, packIds, baseStatus = () => null) {
 // ---------- Run again and corrections ----------
 // runAgain(prevDraft, { id, clock, author, statusOf(controlKey) → status in the issued version, issuedVersion,
 //           issuedAt }) → a new draft carrying the profile choices, frameworks, template, sections and MSP text.
-// Carried text is flagged "Carried from v<n>: confirm" and stays out of the export until confirmed (GR-8). The
+// Carried text is flagged "Carried from v<n>: confirm" and stays out of the export until confirmed. The
 // register (attestations, risks, governance) is per client, so it needs no copy: expiry follows the new clock.
 function runAgain(prev, { id: newId, clock, author = '', statusOf = () => null, issuedVersion, issuedAt = null } = {}) {
   const at = isoOf(clock);
   const n = issuedVersion || prev.version;
   const carry = (b, key) => (b ? { ...clone(b), carried: { fromReportId: prev.id, fromVersion: n, confirmed: false, statusThen: key ? statusOf(key) : null } } : b);
   const d = clone(prev);
-  // FIX-A A15: the new draft follows an issued version, so "What changed" is available: back to the template's default
+  // -A A15: the new draft follows an issued version, so "What changed" is available: back to the template's default
   // when the first report had it off only because there was nothing to compare with.
   const tmplOn = (((TEMPLATES[d.template] || TEMPLATES.qbr).sections || []).find(x => x.id === 'changes') || {}).on !== false;
   if (!prev.prior) d.sections = (d.sections || []).map(x => (x.id === 'changes' ? { ...x, on: tmplOn } : x));
@@ -590,6 +611,8 @@ function runAgain(prev, { id: newId, clock, author = '', statusOf = () => null, 
     // Only open findings carry: a finding closed in the last report printed there under "Closed since last report".
     findings: d.findings.filter(f => f.status === 'open').map(f => carry(f, f.controls[0] || null)),
     recommendations: d.recommendations.map(r => carry(r)),
+    // Owners carry over; dates and ratings are set again, because they were this report's judgement.
+    ...(isObj(d.planItems) ? { planItems: Object.fromEntries(Object.entries(d.planItems).filter(([, p]) => p && p.owner).map(([k, p]) => [k, { owner: p.owner }])) } : {}),
     carriedBy: author,
   };
 }
@@ -616,12 +639,13 @@ function checkDraft(d) {
   if (!EDITIONS.includes(d.edition)) e.push('edition');
   if (d.layout != null && !LAYOUTS.includes(d.layout)) e.push('layout');
   if (d.narratives != null && !isObj(d.narratives)) e.push('narratives');
+  if (d.planItems != null && !isObj(d.planItems)) e.push('plan items');
   return e;
 }
 
 module.exports = {
   SCHEMA, SECTIONS, SECTION, SECTION_IDS, TEMPLATES, EDITIONS, LANGUAGES, PAGE_SIZES, SEVERITIES, PRIORITIES, EFFORTS,
-  GOV_ANSWERS, DELIVERIES, LAYOUTS, DEFAULT_LAYOUT, MAX_RESOURCES, MAX_TEXT, MAX_FINDINGS, MAX_RECS, MAX_FRAMEWORKS, ATTEST_MONTHS, RISK_MONTHS, DEFAULT_TITLE,
+  GOV_ANSWERS, RISK_LEVELS, DELIVERIES, LAYOUTS, DEFAULT_LAYOUT, MAX_RESOURCES, MAX_TEXT, MAX_FINDINGS, MAX_RECS, MAX_FRAMEWORKS, ATTEST_MONTHS, RISK_MONTHS, DEFAULT_TITLE,
   newDraft, newRegister, apply, OPS, marksOf, governanceCites, governanceProgress, runAgain, correction, checkDraft, defaultSections, mergeSections,
   findControl, timeOf, isoOf, text,
 };

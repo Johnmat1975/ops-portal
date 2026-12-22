@@ -323,3 +323,19 @@ Other changes:
 - **Coverage tile:** now reads "need evidence from another source", in all nine languages. There is no assessor at Level 1, and a CPA never supplies evidence (F13).
 - **SOC 2 source trail (F34):** the secondary listings used are opensecurityarchitecture.org (source check, 4 Dec 2026) and cyberday.ai and watchdogsecurity.io (review, 4 Dec 2026). The AICPA PDF still needs a login.
 - **Left:** the engine split for IN PART (F1, also PCI) and the firewall-only boundary check (F11), for the architect. The evidence-date mismatch on the cover (F22). Recheck FAR 52.204-21 when the Revolutionary FAR Overhaul Part 4/52 rule is final (F27). GV-11 on AC.L1-b.1.i is there for the scope statement, not as evidence for 3.1.1 (F26). Not applied (Nice to have): CC7.1 + EP-01 (F33), a "Not applicable" answer for statements (F35).
+
+## 2026.12 · vCISO review (22 Dec 2026)
+
+Applied in `scripts/reports/build-packs.js` (`cmmc-l1` and `soc2` in `new-packs-cmmc-soc2.js`), with the same wording and caps in the engine's own catalogues (`src/main/frameworks/*.json`, field `cap_checks`).
+
+| Ref | Pack | Control | Change | Changes a status? |
+|---|---|---|---|---|
+| C28 | pci | 5, 5.4.1 | New row field `cap: [dmarc]`: a spoofable domain is IN PART, never a FAIL of the requirement (roll-up rule R7). 5.4.1's gap no longer says "Not tested in this report" beside a result | Yes |
+| C28 | iso | 5.14 | `cap: [dmarc]`, for the same reason | Yes |
+| C28 | iso | 8.1 | Gap no longer says "Not tested in this report" beside a result | No (wording) |
+| C28 | cis-ig1 | 12.1 | `tested` and `gap` say what counts: ended support, firmware updates and subscriptions. High availability, health and warranty alone are IN PART (an engine change to the boundary check, so it reaches every row that cites it) | No (wording) |
+| C29 | every legacy pack | rows citing os, encrypt, boundary, leavers | `tested` wording: an unknown support date is not checked, no alert is not proof of encryption, firewall upkeep alone counts in part, and leavers are compared between Active Directory and Microsoft 365 | No (wording) |
+
+- **Insurance answers (`ins`):** each question has its own reviewed `answers` (clean, unread, gap, fail, risk, other). `report.vocab.perRow` means `map` is never used for a row, and a question with no `answers` prints no suggestion. INS-08 is no longer the wrong way round. INS-13 and every question the check can't settle print "Client to answer" with what was found. Versions issued before this stay frozen, and the app shows a notice on them.
+- **HIPAA banner:** the proposed Security Rule amendments are still not final. Checked 22 Dec 2026 on reginfo.gov (RIN 0945-AA22): Long-Term Actions, NPRM 01/06/2025, final action 07/00/2027.
+- **Sources:** CIS 12.1 wording from the CIS Controls Assessment Specification (cas.docs.cisecurity.org). PCI DSS 5.4.1 guidance from a PCI SSC community meeting deck, read through a search summary, because the standard is behind a licence page. DORA Art 9(4)(b) from springlex.eu, because EUR-Lex returned an empty page. **Unverified:** ISO/IEC 27001:2022 A.5.14 and A.8.20, which aren't free to read.

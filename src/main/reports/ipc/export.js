@@ -3,7 +3,7 @@
 //   report:preview    { reportId, version?, pageSize? } → { html, state, version, readOnly, pageSize, paper, languageStatus }
 //                     The same HTML the export uses (render-html.js), for the builder's <iframe sandbox srcdoc>. An
 //                     issued version returns its stored report.html, never a rebuild.
-//   report:preflight  { reportId } → { ok, blockers, warnings, unread, pageSize, edition, names }   (GR-12)
+//   report:preflight  { reportId } → { ok, blockers, warnings, unread, pageSize, edition, names }  
 //   report:issue      { reportId, confirmUnread?: n, confirmNames?: true } → ReportView + { issued: { version,
 //                     issuedAt, hashes } }. Freezes version n (model, MSP layer, brand, HTML and PDF bytes, SHA-256
 //                     hashes in version.json); the draft becomes read-only.
@@ -119,7 +119,7 @@ const issuedReports = record => (record && record.layout === 'perFramework' && A
 // The files of one framework's report inside versions/<n>/: model-ce.json, report-ce.html, report-ce.pdf.
 const fileOf = (base, suffix, ext) => `${base}-${suffix}.${ext}`;
 
-// An issued version as stored, after checking every hash (AC-19).
+// An issued version as stored, after checking every hash.
 function issuedOf(ctx, t) {
   const check = ISSUE.verifyVersion(ctx.store, t.dir);
   if (!check.record) bad(`Version ${t.n} of this report can't be read.`);
@@ -301,7 +301,7 @@ async function exportAs(ctx, payload, event, format) {
         extra.pageSize = pageSize;
       } else if (format === 'html') bytes = ctx.store.readBytes(path.posix.join(t.dir, 'report.html'));
     } else {
-      // L8: a CSV is always built from the client edition (count-only), so it never needs the names gate.
+      // a CSV is always built from the client edition (count-only), so it never needs the names gate.
       model = draftModel(ctx, t, { purpose: 'export', pageSize: p.pageSize, edition: format === 'csv' ? 'client' : p.edition }).model;
       const pageSize = model.meta.pageSize;
       if (format !== 'csv') {
@@ -313,8 +313,8 @@ async function exportAs(ctx, payload, event, format) {
     }
     if (format === 'csv') {
       const list = p.list == null ? 'remediation' : p.list;
-      if (typeof list !== 'string' || !Object.hasOwn(CSV.LISTS, list)) bad('Choose the remediation list or the gap list.');   // FIX-A A2
-      model = CSV.countOnly(model);   // L8: an issued technical version's CSV is count-only too (file name and log say client)
+      if (typeof list !== 'string' || !Object.hasOwn(CSV.LISTS, list)) bad('Choose the remediation list or the gap list.');   // -A A2
+      model = CSV.countOnly(model);   // an issued technical version's CSV is count-only too (file name and log say client)
       bytes = Buffer.from(CSV.LISTS[list](model), 'utf8');
       extra.list = list;
     }
@@ -323,7 +323,7 @@ async function exportAs(ctx, payload, event, format) {
     const date = dayOf(issuedAt || EDITS.isoOf(ctx.now()));
     // Re-check (2 Dec 2026): a combined report names every framework's code (meta.fileCode, primary first), not the primary only.
     let name = ISSUE.fileName({ client: model.client.name, framework: model.meta.fileCode || fw.key || model.meta.primary, date, version: model.meta.version, draft: !!model.meta.draft, ext: FORMATS[format].ext,
-      edition: model.meta.edition === 'technical' ? 'technical' : 'client' });   // FIX-A A14
+      edition: model.meta.edition === 'technical' ? 'technical' : 'client' });   // -A A14
     if (format === 'csv') name = name.replace(/\.csv$/, `-${extra.list === 'gaps' ? 'gaps' : 'remediation'}.csv`);
     const file = await saveBytes(ctx, event, name, format, bytes);
     if (!file) return null;
@@ -395,15 +395,15 @@ const handlers = {
       const dir = R.versionDir(pin, id, draft.version);
       if (ctx.store.peek(path.posix.join(dir, 'version.json'))) bad(`Version ${draft.version} already exists. Re-open the report.`);
 
-      // Build the issued model: same snapshot, same MSP layer, the issue clock, export purpose (GR-8), no watermark.
+      // Build the issued model: same snapshot, same MSP layer, the issue clock, export purpose, no watermark.
       const issuedAt = EDITS.isoOf(ctx.now());
       const issuedBy = R.authorOf(ctx, draft);
-      // L11: the draft keeps its own choice (null = follow the client); the resolved size is in model.meta.pageSize and
+      // the draft keeps its own choice (null = follow the client); the resolved size is in model.meta.pageSize and
       // version.json, so a correction of this version still follows the client.
       const frozen = { ...draft, state: 'issued', updatedAt: issuedAt };
       const snapshot = SNAP.load(ctx.store, pin, draft.snapshotId);
       const prior = draft.prior ? R.storedModel(ctx, pin, draft.prior.reportId, draft.prior.version) : null;
-      const exclusions = require('./exclusions').itemsFor(ctx, pin);   // L22: the list as it stands at issue, frozen in model.json
+      const exclusions = require('./exclusions').itemsFor(ctx, pin);   // the list as it stands at issue, frozen in model.json
       // Must-fix one-report-per-framework: the set; in the per-framework layout every framework's report is rendered and
       // printed and all of them are issued together under this one version (model.json stays the combined model, for
       // history, Run again and "What changed").
