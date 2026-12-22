@@ -72,13 +72,13 @@
     ],
     licences: [
       { t: 'Are they paying too much?', at: HEAD, d: 'Seats bought against seats in use, and people who are missing one.' },
-      { t: 'Add your prices', at: tab('subscriptions'), d: 'Enter a monthly price per seat and the page works out the cost. Prices are kept on this computer and used for every client.' },
+      { t: 'Add your prices', at: tab('subscriptions'), d: 'Enter what you charge per seat each month. Use “This client” when their contract has a different price from your list.' },
       { t: 'What each person costs', at: tab('licences-per-person'), d: 'Every seat and device product tied to one person. Handy when someone joins or leaves.' },
-      { t: 'Paid for, not used', at: tab('dormant-and-stale-licensed-users'), d: 'Check with the client before you remove anything: someone may be on leave.' },
+      { t: 'Paid for, not used', at: tab('dormant-and-stale-licensed-users'), d: 'Export has a PDF for the client to approve, one line per unused licence. Someone may only be on leave, so ask first.' },
     ],
     lifecycle: [
       { t: 'What’s run out', at: HEAD, d: 'Anything already expired, such as a warranty, a licence or Windows support.' },
-      { t: 'The next 12 months', at: '#panelBody .card:not(.no-print)', d: 'See the busy months early, so renewals never surprise the client.' },
+      { t: 'The next 12 months', at: '#panelBody .lane-wrap', d: 'See the busy months early, so renewals never surprise the client.' },
       { t: 'Warranties you’ve extended', at: '#panelBody .card.no-print', d: 'Liongard only knows the maker’s warranty. Add the ones you’ve sold, so the dates are right.' },
       { t: 'Take it with you', at: EXP, d: 'Save a PDF for the client, or use the CSV button above the table.' },
     ],
@@ -148,6 +148,13 @@
     ],
     'cc-lifecycle': [
       { t: 'What’s coming up', at: '#ccBody .card', d: 'Renewals and expiry dates across every client for 12 months, so you can quote early.' },
+    ],
+    'cc-wall': [
+      { t: 'For the big screen', at: '#ccBody .cc-wall', d: 'Which clients to act on, fixes several of them share, and dates coming up. It never names people or devices.' },
+      { t: 'Keep it fresh', at: '#ccwAuto', d: 'How often to re-read the data saved on this computer. It never calls Liongard.' },
+    ],
+    'cc-reviews': [
+      { t: 'Whose review is due', at: '#ccBody .card', d: 'Each client’s next review and this month’s maintenance, so nobody is missed. Open a client to carry on.' },
     ],
   };
   const mount = (id, opts = {}) => { const H = root.Help, doc = root.document, l = GUIDES[id]; if (!H || !l) return; H.guide({ id, acts: doc.querySelector(opts.acts || '.page-acts'), head: doc.querySelector(opts.head || '.page-head'), steps: () => H.guideSteps(l), ...opts.with }); };

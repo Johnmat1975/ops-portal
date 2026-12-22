@@ -1,0 +1,75 @@
+/* All clients (command.html) only. Loaded last, on top of portal.css. Type sizes and colours come from tokens.css. */
+
+/* Header: the buttons sit on the title row, as on the client pages; the status line goes under the introduction. */
+body[data-page="command"] .phead{align-items:flex-start;flex-wrap:nowrap}
+body[data-page="command"] .phead-t{flex:1 1 300px}
+body[data-page="command"] .page-acts{flex:none;padding-top:4px}
+.cc-statusline{display:block;margin-top:4px;min-height:1.4em;font-size:var(--fs-sm)}
+@media (max-width:1000px){body[data-page="command"] .phead{flex-wrap:wrap}}
+
+/* Table heads read as sentences, like the client pages. */
+body[data-page="command"] th{text-transform:none;letter-spacing:0}
+body[data-page="command"] .cc-qtable td{vertical-align:top}
+.cc-cell{letter-spacing:0}
+.cc-tot th,.cc-tot td{border-top:2px solid var(--line-soft)!important;font-weight:700}
+
+/* Data age */
+.cc-agebar{display:flex;gap:4px;align-items:baseline;margin:0 0 16px;padding:10px 14px;border:1px solid var(--line-frame);border-radius:var(--radius-card);background:var(--surface-card);font-size:var(--fs-sm)}
+.cc-agebar.is-stale{border-color:var(--sev-warn);background:var(--sev-warn-tint);color:var(--sev-warn-ink)}
+.cc-gaps{margin-top:10px;font-size:var(--fs-sm)}
+.cc-gaps summary{cursor:pointer;font-weight:700}
+.cc-gaps li{padding:4px 0}
+.cc-fc-gap{margin:6px 0 0;font-weight:700;color:var(--sev-warn-ink)}
+.cc-brief .cc-row{gap:8px}
+
+/* Our standard: a miss is amber; red is kept for the rules that are Critical on the Action plan. */
+.s-miss,.cc-key.s-miss{background:var(--sev-warn-tint);color:var(--sev-warn-ink);box-shadow:inset 0 0 0 1px var(--sev-warn)}
+.cc-sc.s-near{background:var(--surface-card);color:var(--text);box-shadow:inset 0 0 0 1px var(--line-input)}
+.cc-key.s-near{background:var(--surface-card);border-color:var(--line-input)}
+
+/* Risk Queue */
+.cc-qx input[type=search]{flex:1 1 240px;max-width:380px}
+.cc-qx input,.cc-qx select,.cc-bulk input,.cc-bulk select{height:var(--input-h);border:1px solid var(--line-input);border-radius:var(--radius-control);background:var(--surface-card);color:var(--text);padding:0 8px;font:inherit;font-size:var(--fs-sm)}
+.cc-qx select{max-width:190px}
+.cc-ck{width:28px}
+.cc-ck input,.cc-qsub input{width:16px;height:16px}
+.cc-qsub>td{background:var(--surface-sunken);padding:4px 12px 8px 52px!important}
+.cc-qsub li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line-soft)}
+.cc-qsub li:first-child{border-top:0}
+.cc-qs-t{flex:1 1 220px;min-width:0}
+.cc-bulk{position:sticky;top:calc(var(--bar-h) + 8px);z-index:4;display:flex;flex-direction:row;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:12px;padding:10px 14px;border-color:var(--action)}
+.cc-bulk label{display:flex;gap:6px;align-items:center;font-size:var(--fs-sm)}
+.cc-bulk>span{display:flex;gap:8px 14px;flex-wrap:wrap}
+.cc-bulk>span[hidden]{display:none}
+
+/* Fetch all clients: what to fetch */
+.cc-fa{max-width:520px;border:1px solid var(--line-frame);border-radius:var(--radius-card);background:var(--surface-card);color:var(--text);padding:20px 22px}
+.cc-fa::backdrop{background:rgb(0 0 0 / .45)}
+.cc-fa h2{margin:0 0 8px;font:700 var(--fs-20)/1.3 var(--f-display)}
+.cc-fa fieldset{border:0;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.cc-fa label{display:grid;grid-template-columns:20px 1fr;gap:4px 8px}
+.cc-fa label .sub{grid-column:2;margin:0}
+
+/* Wallboard */
+.cc-wall .wb-list>li{justify-content:space-between}
+.cc-w-n{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.cc-w-foot{margin:12px 0 0}
+body.kiosk[data-page="command"] #panel{border:0;background:none}
+body.kiosk .cc-wall .sub{font-size:var(--fs-14)}
+body.kiosk .cc-wall .wb-grid{min-height:60vh}
+/* The board names every client, so Present mode hides it like the rest of this page. */
+body.present .cc-bulk,body.present .cc-fa{display:none!important}
+body.printing .cc-qx,body.printing .cc-bulk,body.printing .cc-ck{display:none}
+
+/* Coming due: the client, then the product on two lines at most (the full name on hover). */
+.cc-due-row>.chip{flex:none}
+.cc-due-t{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.cc-due-t .sub{margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cc-due-row>.sub{white-space:nowrap;margin:0}
+#ccBody>.card+.card{margin-top:16px}
+body[data-page="command"] .cc-qtable tbody th{vertical-align:top}
+.cc-key.s-near{box-shadow:none}
+.cc-gaps{margin:0 0 12px}
+
+/* Reviews & maintenance: the date fields under each date. */
+.cc-rd input{height:30px;margin-top:4px;padding:0 6px;border:1px solid var(--line-input);border-radius:var(--radius-control);background:var(--surface-sunken);color:var(--text);font:400 var(--fs-12)/1 var(--f-body)}

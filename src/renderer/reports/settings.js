@@ -68,7 +68,7 @@
     }
     let envItems = null;
     try { envItems = (await window.lgcr.env.list()).items; envItems.forEach(e => names.set(e.ID, e.Name)); } catch {}   // names are optional
-    // U8: one client name: the picked client's live Liongard name, here and in the nav.
+    // one client name: the picked client's live Liongard name, here and in the nav.
     if (envItems && window.App.syncClientName && await window.App.syncClientName(envItems)) { const fresh = window.App.settings(); if (fresh && fresh.env) s.env = fresh.env; }
     if (!nav.alive()) return;
     const status = h('p', { class: 'app-status', role: 'status' });

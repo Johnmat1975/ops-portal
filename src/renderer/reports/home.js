@@ -5,7 +5,7 @@
 // <button>s (never div role=button, never hash links). Everything on it is read from this computer (report:list,
 // data:info): nothing is pulled from Liongard to fill it.
 //
-// Drafts (UI review U2/U7): a table you can tell drafts apart in (title, frameworks by name with the lead marked,
+// Drafts: a table you can tell drafts apart in (title, frameworks by name with the lead marked,
 // version, when the evidence was pulled, when it was last edited, a status chip), newest first. Each row opens with
 // one button (the title); a "More" button per row offers Rename… and Delete draft… (a confirm; drafts only, never an
 // issued version). "This client / All clients" switches the scope: All clients adds a Client column, and opening
@@ -120,7 +120,7 @@
     if (!r.snapshotId) return { word: 'Needs evidence', cls: 'app-tag--todo' };
     return { word: 'In progress', cls: 'app-tag--draft' };
   }
-  // The scope switch: This client / All clients (U7). Pressed state in aria-pressed; real buttons.
+  // The scope switch: This client / All clients. Pressed state in aria-pressed; real buttons.
   function scopeSwitch(scope, onPick, label) {
     return h('div', { class: 'app-seg', role: 'group', 'aria-label': label },
       [['client', 'This client'], ['all', 'All clients']].map(([v, l]) => h('button', { type: 'button', class: 'app-seg-b', 'aria-pressed': String(scope === v), dataset: { scope: v }, on: { click: () => { if (scope !== v) onPick(v); } } }, l)));
@@ -210,7 +210,7 @@
     const all = scope === 'all';
     put(view, pageHead('Drafts', all ? 'Drafts for every client on this computer, newest first. Issued reports are in Report history.'
       : `Drafts for ${s.env.Name}, newest first. Issued reports are in Report history.`),
-    // Wave 2c (UX9): "All clients" is an in-panel filter; the client itself is picked in the top bar.
+    // Wave 2c: "All clients" is an in-panel filter; the client itself is picked in the top bar.
     h('div', { class: 'app-filterbar' }, scopeSwitch(scope, v => { scopes.drafts = v; go('drafts', {}, { replace: true, noFocus: true }); }, 'Show drafts for')));
     const slot = h('div', null, loading('Loading drafts…'));
     put(view, slot);

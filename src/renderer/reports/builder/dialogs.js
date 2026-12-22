@@ -1,4 +1,4 @@
-// Report builder (WP12): dialogs and focus helpers shared by the outline, the editor and the Issue screen.
+// Report builder: dialogs and focus helpers shared by the outline, the editor and the Issue screen.
 //
 // Every builder dialog is a native <dialog> opened with showModal (the browser keeps focus inside it), plus an
 // explicit Tab/Shift+Tab wrap so the trap also holds where showModal isn't available. Esc closes. Focus goes back to

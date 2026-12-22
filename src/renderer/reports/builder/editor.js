@@ -1,8 +1,8 @@
-// Report builder (WP12), editor pane: what the MSP writes, always beside (never instead of) what Liongard found.
+// Report builder, editor pane: what the MSP writes, always beside (never instead of) what Liongard found.
 //
 // A control opens as two parts (UX §5, spec S6):
 //   1. The LOCKED evidence block: status word, why, what was tested, what Liongard can't see, each check with its
-//      population and evidence age, and any attestation or accepted risk. Nothing here is editable (GR-1): there is no
+//      population and evidence age, and any attestation or accepted risk. Nothing here is editable: there is no
 //      "override status" anywhere.
 //   2. The MSP blocks: commentary, then
 //      Attest…, Accept risk… and Add finding. Attest is offered only where the control awaits an attestation or has no
@@ -133,7 +133,7 @@
       fields: [
         { name: 'approver', label: 'Client approver', required: true, value: cur && cur.approver, hint: 'The person at the client who accepts the risk.' },
         { name: 'reason', label: 'Reason', type: 'textarea', required: true, value: cur && cur.reason, max: 2000, rows: 3 },
-        { name: 'until', label: 'Accepted until', type: 'date', required: true, value: (cur && cur.until) || B.plusDays(B.today(), 90), hint: 'A date in the future. After it, the control prints as plain FAIL again.' },
+        { name: 'until', label: 'Accepted until', type: 'date', required: true, value: (cur && cur.until) || B.plusDays(B.today(), 90), hint: 'A date in the next 12 months. After it, the control prints as plain FAIL again.' },
         { name: 'compensating', label: 'Compensating controls (optional)', type: 'textarea', value: cur && cur.compensating, max: 2000, rows: 3 },
       ],
       submit: 'Save accepted risk',
@@ -184,6 +184,40 @@
         { message: r ? 'Recommendation saved.' : 'Recommendation added.', focus: returnKey }),
       returnKey,
     });
+  }
+  // Who fixes a failed check and by when, plus the MSP's own business risk rating (optional, blank by default).
+  const LEVELS = [['', 'Not rated'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([value, label]) => ({ value, label }));
+  function planDialog(S, k, returnKey) {
+    const p = (S.draft.planItems || {})[k.key] || {};
+    return B.formDialog({
+      title: `Owner and target date · ${k.name}`,
+      intro: ['Both print in the remediation plan. Left empty, they print as “Not set”.'],
+      fields: [
+        { name: 'owner', label: 'Owner', value: p.owner, hint: 'The person or team who will fix it.' },
+        { name: 'due', label: 'Target date', type: 'date', value: p.due },
+        { name: 'likelihood', label: 'Business risk: likelihood (your judgement, optional)', type: 'radio', value: p.likelihood || '', options: LEVELS },
+        { name: 'impact', label: 'Business risk: impact (your judgement, optional)', type: 'radio', value: p.impact || '', options: LEVELS, hint: `Printed as ${mspName(S)}’s own rating, apart from Liongard’s results. It never changes a result.` },
+      ],
+      submit: 'Save',
+      onSubmit: v => S.save([{ op: 'planItem', check: k.key, owner: v.owner || '', due: v.due || '', likelihood: v.likelihood || '', impact: v.impact || '' }], { message: `Plan saved for ${k.name}.`, focus: returnKey }),
+      returnKey,
+    });
+  }
+  function planBox(S) {
+    const m = S.model, sec = (m.sections || []).find(s => s.id === 'findings'), all = (sec && sec.checks) || Object.keys(m.plan || {}).map(key => ({ key, ...(m.locked.checks[key] || {}) }));
+    const rows = all.filter(k => (m.plan || {})[k.key]);
+    if (!rows.length) return null;
+    const lv = v => (v ? v[0].toUpperCase() + v.slice(1) : 'Not rated');
+    return mspBox(S, 'Who fixes what, and by when',
+      h('p', { class: 'app-hint', text: 'Every failed item needs an owner and a target date. Issuing warns about the ones that don’t have both.' }),
+      h('table', { class: 'app-table', id: 'planTable' },
+        h('thead', null, h('tr', null, ['Check', 'Owner', 'Target date', 'Business risk (your rating)', S.readOnly ? null : 'Change'].filter(Boolean).map(t => h('th', { scope: 'col', text: t })))),
+        h('tbody', null, rows.map(k => { const p = m.plan[k.key]; return h('tr', null,
+          h('th', { scope: 'row' }, h('span', { text: k.name }), ' ', h('span', { class: 'app-hint', text: k.word || '' })),
+          h('td', { text: p.owner || 'Not set' }),
+          h('td', { text: p.due ? `${ST.dateText(p.due)}${p.overdue ? ' (passed)' : ''}` : p.dueText || 'Not set' }),
+          h('td', { text: p.likelihood || p.impact ? `Likelihood ${lv(p.likelihood)} · Impact ${lv(p.impact)}` : 'Not rated' }),
+          S.readOnly ? null : h('td', null, (() => { const b = btn('Set…', () => planDialog(S, k, `pl:${k.key}`)); b.setAttribute('aria-label', `Set the owner and target date for ${k.name}`); return B.fk(b, `pl:${k.key}`); })())); }))));
   }
   // A governance answer (GV-xx), answered once per client; "yes" attests every control citing it (never a pass).
   function govDialog(S, lcc, name, returnKey) {
@@ -270,6 +304,7 @@
     // who completes it and with what (the model's `outside` block, from the pack), with Attest as the main action.
     const input = B.inputOf(S, c);
     const yourInput = input ? inputPanel(S, c, input, att) : null;
+    const riskPast = [...(((S.view && S.view.register) || {}).riskHistory || {})[key] || []].reverse();
     const evidence = lockedBox('Liongard evidence (locked)',
       h('p', { class: 'app-hint', text: 'This comes from Liongard and the framework pack. You can’t change it; your text sits beside it.' }),
       kv([
@@ -278,7 +313,8 @@
         ['What Liongard tested', c.tested || null],
         ['What it can’t see', c.gap || null],
         mark && mark.kind === 'attested' ? ['Attestation', `${mark.label || 'Attested'}${mark.superseded ? ' · Superseded: evidence wins' : ''}${mark.expired ? ' · expired' : ''}`] : null,
-        mark && mark.kind === 'risk' ? ['Accepted risk', `${mark.label || 'Risk accepted'}${mark.expired ? ' · expired: prints as plain FAIL' : ''}`] : null,
+        mark && mark.kind === 'risk' ? ['Accepted risk', `${mark.label || 'Risk accepted'}${mark.expired ? ' · expired: prints as plain FAIL' : ''}${risk && risk.from === 'page' ? ' · recorded on Compliance at a glance: change it there' : ''}`] : null,
+        riskPast.length ? ['Accepted-risk history', h('ul', { class: 'app-list' }, riskPast.map(x => h('li', { text: `${ST.dateText(x.at)}: ${x.state === 'accepted' ? `accepted by ${x.by} until ${ST.dateText(x.until)}` : `removed by ${x.by}`}` })))] : null,
       ]),
       checks.length ? h('table', { class: 'app-table app-bld-checks-t' },
         h('caption', { text: 'Checks behind this control' }),
@@ -293,8 +329,8 @@
     if (!S.readOnly) {
       if (canAttest(c)) actions.push(B.fk(btn(att ? 'Change attestation…' : 'Attest…', () => attestDialog(S, c)), 'act:attest'));
       if (att) actions.push(removeBtn(S, 'Remove attestation', `The attestation on ${c.id} will be removed for this client.`, { op: 'unattest', controlKey: key }, 'Attestation removed.', 'act:unattest'));
-      if (canRisk(c)) actions.push(B.fk(btn(risk ? 'Change accepted risk…' : 'Accept risk…', () => riskDialog(S, c)), 'act:risk'));
-      if (risk) actions.push(removeBtn(S, 'Remove accepted risk', `The accepted risk on ${c.id} will be removed for this client.`, { op: 'unrisk', controlKey: key }, 'Accepted risk removed.', 'act:unrisk'));
+      if (canRisk(c) && !(risk && risk.from === 'page')) actions.push(B.fk(btn(risk ? 'Change accepted risk…' : 'Accept risk…', () => riskDialog(S, c)), 'act:risk'));
+      if (risk && risk.from !== 'page') actions.push(removeBtn(S, 'Remove accepted risk', `The accepted risk on ${c.id} will be removed for this client.`, { op: 'unrisk', controlKey: key }, 'Accepted risk removed.', 'act:unrisk'));
       actions.push(B.fk(btn('Add finding…', () => findingDialog(S, null, [key], 'act:finding')), 'act:finding'));
     }
     if (c.assessorTest) actions.push(h('p', { class: 'app-hint', text: 'Performed by the Certification Body: this test can’t be attested.' }));
@@ -328,7 +364,7 @@
     ];
   }
 
-  // L11: the paper follows the client (first-listed country), unless the report sets its own; main resolves it into
+  // the paper follows the client (first-listed country), unless the report sets its own; main resolves it into
   // model.meta.paper ({ label: "A4, from client country GB", auto: { label } }).
   const paperOf = S => (S.model && S.model.meta && S.model.meta.paper) || null;
   const paperAuto = S => { const p = paperOf(S); return p && p.auto && p.auto.label ? `Automatic: ${p.auto.label}` : 'Automatic (from the client’s country)'; };
@@ -426,6 +462,7 @@
     const m = S.model;
     return [
       head(S, 'Recommendations and remediation plan', 'Fixes are grouped “fix once, improve many”. Your plan items carry priority, effort, quarter and owner.'),
+      planBox(S),
       mspBox(S, `Recommendations from ${mspName(S)}`,
         m.recommendations.length ? h('ul', { class: 'app-bld-cards' }, m.recommendations.map(r => h('li', { class: 'app-bld-card' },
           h('h4', { text: r.title }),
@@ -580,7 +617,7 @@
   B.renderEditor = S => {
     const sel = S.sel;
     const body = sel.kind === 'control' ? controlEditor(S, sel.id) : sel.kind === 'warnings' ? warningsEditor(S) : sectionEditor(S, sel.id);
-    window.App.fill(S.els.editor, S.readOnly ? banner('info', `Version ${S.draft.version} is issued and read-only.`, 'Correcting it makes a new version with a reason. Open Issue and export to start a correction or export this version.') : null, body);
+    window.App.fill(S.els.editor, S.view && S.view.notice ? banner('warn', 'This issued insurance report may suggest wrong answers.', S.view.notice) : null, S.readOnly ? banner('info', `Version ${S.draft.version} is issued and read-only.`, 'Correcting it makes a new version with a reason. Open Issue and export to start a correction or export this version.') : null, body);
   };
 })();  // Report output language (i18n): English (UK/US) plus every locale file main offers (view.languages), labelled by
   // the shared picker: own name first, then the English name, then

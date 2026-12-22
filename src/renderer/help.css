@@ -23,6 +23,7 @@ body.present .help-b,body.present .help-t,body.present .help-pop,body.present .t
 .tour-b button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* "Show me around" (top right on every page) and the one-time offer under the page header. */
 .guide-b{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 14px;border:1px solid var(--action);border-radius:var(--radius-control);background:var(--surface-card);color:var(--link);font:700 var(--fs-13)/1.4 var(--f-body);white-space:nowrap;cursor:pointer}
+.guide-b.mini{width:34px;padding:0;justify-content:center}.guide-b.mini span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .guide-b:hover{background:var(--action-tint,var(--surface-card));text-decoration:underline}
 .guide-offer{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;flex-basis:100%;margin:14px 0 0;padding:12px 16px;border:1px solid var(--action);border-left-width:5px;border-radius:var(--radius-card);background:var(--surface-card);color:var(--text)}
 .guide-offer p{margin:0;max-width:none;font-size:var(--fs-14);line-height:1.5;color:var(--text)}

@@ -1,10 +1,10 @@
 // S0 Connect (first run). Since the unified app (0.11.0) the key is entered in the Ops Portal, not here.
 // History: S0 Connect (first run, and Settings › Change key). The Ops Portal's 3-step card (OP:renderer/index.html steps 1-3,
 // home.js setMode), with step 3 changed to "Start your first report" (UX §2, Step 0).
-//   No key:                 only this screen opens (AC-01). No demo mode.
+//   No key:                 only this screen opens. No demo mode.
 //   Encryption unavailable: the reason is shown up front; main refuses to save the key, and says why (Screens S0).
 //   Connected:              steps 1 and 2 collapse to a tick and a one-line summary; step 3 is the obvious next thing.
-// The access secret is never kept in the page after the attempt, and the key never comes back from main (AC-02).
+// The access secret is never kept in the page after the attempt, and the key never comes back from main.
 // v0.1 review B4 (security S4): the access key is masked like the secret, so it can't be read off a screen share during
 // onboarding. Each field has a Show/Hide button (aria-pressed); both go back to masked after every attempt.
 'use strict';
@@ -29,7 +29,7 @@
             btn('Connect in the Ops Portal', () => { location.href = OPS_SETUP; }, { kind: 'primary', id: 'openOpsSetup', icon: 'settings' })))));
       return;
     }
-    // U9: an MSP who already has drafts or reports here isn't starting out: Home is the primary next step.
+    // an MSP who already has drafts or reports here isn't starting out: Home is the primary next step.
     let returning = false;
     try { returning = ((await window.lgcr.data.info()) || {}).clients.some(c => c.reports > 0); } catch {}
     if (!nav.alive()) return;

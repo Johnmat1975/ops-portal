@@ -92,10 +92,10 @@ const tipsOff = () => { try { return localStorage.getItem('lg-tips') === 'off'; 
         <div><h3>It always</h3><ul class="ab-list ab-yes">${['Shows the data and the date behind every result', 'Says when Liongard couldn’t read something or doesn’t cover it', 'Labels your commentary and the client’s statements as theirs', 'Keeps internal notes out of client PDFs'].map(t => `<li>${e(t)}</li>`).join('')}</ul></div>
         <div><h3>It never</h3><ul class="ab-list ab-no">${['Treats missing data as all clear', 'Counts an attestation as a technical pass', 'Changes anything in Liongard', 'Gives a single “% compliant” score, or certifies anyone'].map(t => `<li>${e(t)}</li>`).join('')}</ul></div></div>`)}
 
-      ${section('abData', 'Your data stays yours', null, `<p class="ab-last">The app reads Liongard <b>read-only</b> and changes nothing there. Your access key is stored encrypted on this computer. Pulled data is cached on this computer${days ? ` for ${e(days)} days` : ''}, and reports, evidence and your notes stay here too. Nothing is sent anywhere else: no analytics, no tracking, no cloud copy. Manage it in <a href="settings.html#data">Settings › Data and privacy</a>.</p>`)}
+      ${section('abData', 'Your data stays yours', null, `<p class="ab-last">The app reads Liongard <b>read-only</b> and changes nothing there. Your access key is stored encrypted on this computer. Pulled data is cached on this computer${days ? ` for ${e(days)} days` : ''}, and reports, evidence and your notes stay here too${s && s.sealed ? ', encrypted by the app' : s ? '. This computer’s secure storage isn’t available, so cached pages and notes aren’t encrypted' : ''}. No analytics, no tracking, no cloud copy. Besides Liongard, the app only fetches tool logos from Liongard’s image site and${v.update && v.update.on ? ', once a day, asks GitHub whether there’s a new version' : ' (if you turn it on) asks GitHub about new versions'}: nothing about you or your clients is sent. Manage it in <a href="settings.html#data">Settings › Data and privacy</a>.</p>`)}
 
       <div class="ab-foot" role="group" aria-label="Version and support">
-        <span id="aboutVersion">Version ${e(v.version || '')}${v.pilot ? ' · pilot build' : ''}${v.packaged === false ? ' · development build' : ''}</span>
+        <span id="aboutVersion">Version ${e(v.version || '')}${v.pilot ? ' · pilot build' : ''}${v.packaged === false ? ' · development build' : ''}${v.update && v.update.available ? ` · <button type="button" class="linkbtn" id="aboutUpdate">Version ${e(v.update.available)} is available</button>` : ''}</span>
         <span class="ab-foot-acts">
           <button type="button" class="btn sm" id="aboutCopy">Copy details for support</button>
           <button type="button" class="btn ghost sm" id="aboutNotes">What’s new</button>
@@ -109,9 +109,10 @@ const tipsOff = () => { try { return localStorage.getItem('lg-tips') === 'off'; 
     const say = (t, bad) => { const el = $('aboutStatus'); el.textContent = t; el.classList.toggle('bad', !!bad); };
     const app = window.lgcr && window.lgcr.app;
     $('aboutCopy').addEventListener('click', async () => {
-      try { await app.copyDetails(); say('Copied: version, engine, framework packs and system. No key, client data or report content.'); }
+      try { await app.copyDetails(); say('Copied: version, system, recent errors, data ages and retry counts. No key, names, client data or report content.'); }
       catch (err) { say(String((err && err.message) || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
     });
+    if ($('aboutUpdate')) $('aboutUpdate').addEventListener('click', async () => { try { const r = await app.open({ target: 'update' }); if (r && !r.ok) say(r.message, true); } catch { say('Couldn’t open the page.', true); } });
     $('aboutNotes').addEventListener('click', async () => { try { await app.open({ target: 'releaseNotes' }); } catch (err) { say('Couldn’t open the release notes.', true); } });
     $('aboutLicences').addEventListener('click', async () => {
       try { const r = await app.open({ target: 'licences' }); if (r && !r.ok) say(r.message, true); } catch { say('Couldn’t open the licences.', true); }

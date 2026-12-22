@@ -44,60 +44,64 @@ const ICONS = {
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 const GROUPS = [
-  // client: true marks the pages a client may see in Present mode (final review MF-11); the rest are internal.
-  // Grouped by job, Today first (MSP review 29 Oct). `s` is the card's short line (≤70 characters, so every tile holds
-  // it in two lines); `d` is the full description, shown on hover.
+  // client: true marks the pages a client may see in Present mode; the rest are internal.
+  // Grouped by job, Today first. `s` is the card's short line (about 30 characters, so a tile stays
+  // one line tall and All clients fits under them at 1440×900); `d` is the full description, shown on hover.
   { g: 'Today', items: [
     { id: 'overview', client: true, ic: 'gauge', t: 'Overview', s: 'Every area for this client, worst first, with its top problem.', d: 'The areas that need attention for this client right now, worst first: threats, identity, devices, email, network, backup, renewals and monitoring, each with its worst open problem.' },
     { id: 'maintenance', client: true, ic: 'check', t: 'Monthly maintenance', s: 'This month’s checks: identity, security, devices, licences, renewals.', d: 'Everything checked in a monthly maintenance visit, on one page: identity, security exposure, device coverage, licences, renewals and Liongard monitoring, each saying what’s wrong, who or what it affects and what to do, with a sign-off per check.' },
     { id: 'actions', ic: 'flag', t: 'Action plan', s: 'Fixes ranked by risk, with owner, effort and ticket text to copy.', d: 'Everything to fix for this client, ranked by risk: what it affects, how to fix it, who owns it and the effort, with quick wins, ticket text and a client remediation plan.' },
-    { id: 'changes', ic: 'pulse', t: 'Change pulse', s: 'Real config changes in the last 90 days, routine churn filtered out.', d: '90 days of real configuration changes, with counters and routine churn filtered out and each change linked to Liongard.' },
-    { id: 'inspectors', ic: 'gauge', t: 'Inspector health', s: 'Which inspectors are failing, stale or unscheduled, and why.', d: 'Every inspector, when it last produced good data, why it\u2019s failing, and which aren\u2019t on a schedule.' },
+    { id: 'changes', ic: 'pulse', t: 'Change pulse', s: 'Real changes, last 90 days', d: '90 days of real configuration changes, with counters and routine churn filtered out and each change linked to Liongard.' },
+    { id: 'inspectors', ic: 'gauge', t: 'Inspector health', s: 'Failing, stale or unscheduled', d: 'Every inspector, when it last produced good data, why it\u2019s failing, and which aren\u2019t on a schedule.' },
   ]},
   { g: 'Security', items: [
-    { id: 'identity', client: true, ic: 'key', t: 'Identity & access', s: 'Admins, MFA gaps, leavers still active and stale accounts.', d: 'Who can administer what across every tool, MFA gaps by system, leavers still in other tools, stale accounts, and a user access review for client sign-off.' },
-    { id: 'coverage', ic: 'shield', t: 'Stack coverage', s: 'Each device\u2019s RMM, AV/EDR and backup, and the ones missing any.', d: 'Every device with the actual AV/EDR, RMM and backup products on it, gaps against this client\u2019s coverage policy, and where the tools disagree.' },
-    { id: 'email', client: true, ic: 'mail', t: 'Email & domains', s: 'SPF, DKIM, DMARC, filtering and certs, with the DNS fix to publish.', d: 'SPF, DKIM and DMARC for every domain, mail filtering, registrar lock and certificates, with the exact DNS records to publish.' },
-    { id: 'cyber', client: true, ic: 'radar', t: 'Cyber security', s: 'Exposures now, risky changes and the ATT&CK techniques Liongard sees.', d: 'Where this client is exposed right now, security-relevant changes mapped to MITRE ATT&CK, and which attack techniques Liongard can and can\u2019t see.' },
+    { id: 'identity', client: true, ic: 'key', t: 'Identity & access', s: 'Admins, MFA, leavers, stale', d: 'Who can administer what across every tool, MFA gaps by system, leavers still in other tools, stale accounts, and a user access review for client sign-off.' },
+    { id: 'coverage', ic: 'shield', t: 'Stack coverage', s: 'RMM, EDR and backup gaps', d: 'Every device with the actual AV/EDR, RMM and backup products on it, gaps against this client\u2019s coverage policy, and where the tools disagree.' },
+    { id: 'email', client: true, ic: 'mail', t: 'Email & domains', s: 'SPF, DKIM, DMARC and certs', d: 'SPF, DKIM and DMARC for every domain, mail filtering, registrar lock and certificates, with the exact DNS records to publish.' },
+    { id: 'cyber', client: true, ic: 'radar', t: 'Cyber security', s: 'Exposures and risky changes', d: 'Where this client is exposed right now, security-relevant changes mapped to MITRE ATT&CK, and which attack techniques Liongard can and can\u2019t see.' },
   ]},
   { g: 'QBR & commercial', items: [
     // QBR builder: its own page (href). Not marked client: it shows the team's notes; Present there opens the slides.
-    { id: 'qbr', href: 'qbr.html', ic: 'slides', t: 'QBR builder', s: 'Build, present and record a quarterly review from live data.', d: 'Turn this client\u2019s live data into an executive review: findings in plain language, a 90-day plan, decisions and a recap, in your branding.' },
-    { id: 'compliance', client: true, ic: 'check', t: 'Compliance at a glance', s: 'Live control status for your team: CE, CIS, PCI, HIPAA, NIS2, DORA.', d: 'Live technical-control status for your team, mapped to Cyber Essentials, CIS, PCI DSS, HIPAA, NIS2 and DORA, with an evidence pack per framework.' },
+    { id: 'qbr', href: 'qbr.html', ic: 'slides', t: 'QBR builder', s: 'Build and present a review', d: 'Turn this client\u2019s live data into an executive review: findings in plain language, a 90-day plan, decisions and a recap, in your branding.' },
+    { id: 'compliance', client: true, ic: 'check', t: 'Compliance at a glance', s: 'Live check for your team', d: 'Live technical-control status for your team, mapped to Cyber Essentials, CIS, PCI DSS, HIPAA, NIS2 and DORA, with an evidence pack per framework.' },
     // Compliance reports (unified app, 0.11.0): the built-in report builder, its own page (href) rather than a panel view.
-    { id: 'reports', href: 'reports/index.html', ic: 'report', t: 'Compliance reports', s: 'Branded framework reports for the client, with history and drift.', d: 'Branded, signed-off framework reports to send the client: Cyber Essentials, CIS Controls, NIST CSF 2.0, ISO 27001, HIPAA, PCI DSS, NIS2, DORA, CMMC Level 1, Essential Eight, GDPR Article 32 and cyber insurance readiness, with report history and drift.' },
-    { id: 'licences', client: true, ic: 'receipt', t: 'Licence reconciliation', s: 'Paid vs used seats, people missing a seat and spare seat cost.', d: 'Seats purchased against seats used, missing seats, stale licensed users and what spare seats cost, with a true-up for the client.' },
-    { id: 'lifecycle', client: true, ic: 'cal', t: 'Lifecycle & renewals', s: 'Warranties, OS support, subscriptions, certs and domains by date.', d: 'Warranties, OS support, subscriptions, licences, certificates and domains from every tool on one timeline, with a calendar export.' },
-    { id: 'ai', ic: 'spark', t: 'AI usage', s: 'Who uses Claude and ChatGPT, the cost, key age and MFA on accounts.', d: 'Who uses Claude and ChatGPT, what it costs, how old the API keys are, and whether those accounts are protected.' },
+    { id: 'reports', href: 'reports/index.html', ic: 'report', t: 'Compliance reports', s: 'Branded reports to send', d: 'Branded, signed-off framework reports to send the client: Cyber Essentials, CIS Controls, NIST CSF 2.0, ISO 27001, HIPAA, PCI DSS, NIS2, DORA, CMMC Level 1, Essential Eight, GDPR Article 32 and cyber insurance readiness, with report history and drift.' },
+    { id: 'licences', client: true, ic: 'receipt', t: 'Licence reconciliation', s: 'Paid for, used and missing', d: 'Seats purchased against seats used, missing seats, stale licensed users and what spare seats cost, with a true-up for the client.' },
+    { id: 'lifecycle', client: true, ic: 'cal', t: 'Lifecycle & renewals', s: 'What expires, and when', d: 'Warranties, OS support, subscriptions, licences, certificates and domains from every tool on one timeline, with a calendar export.' },
+    { id: 'ai', ic: 'spark', t: 'AI usage', s: 'Who uses AI, and the cost', d: 'Who uses Claude and ChatGPT, what it costs, how old the API keys are, and whether those accounts are protected.' },
   ]},
   { g: 'Estate & tools', items: [
-    { id: 'network', client: true, ic: 'net', t: 'Network & firmware', s: 'Firewalls, switches and APs: health, firmware drift and licences.', d: 'Every firewall, switch and access point: health, security services, licences, firmware drift and network admins.' },
-    { id: 'stack', ic: 'layers', t: 'Customer stack', s: 'Every tool this client runs, by job, with the issues each reports.', d: 'Every inspector this client runs, grouped by what it does, with the problems, renewals and gaps Liongard\u2019s metrics show for each one.' },
-    { id: 'lookup', ic: 'search', t: 'Lookup', s: 'Find a person, device or domain and every system that knows it.', d: 'Search, or pick a person, device or domain, to see every system that knows about it.' },
-    { id: 'wallboard', ic: 'tv', t: 'Wallboard', s: 'Open alerts and inspector health for the service-desk screen.', d: 'Open alerts, inspector health and exposed domains for the service-desk screen, with auto-refresh and full screen.' },
+    { id: 'network', client: true, ic: 'net', t: 'Network & firmware', s: 'Health, firmware, licences', d: 'Every firewall, switch and access point: health, security services, licences, firmware drift and network admins.' },
+    { id: 'stack', ic: 'layers', t: 'Customer stack', s: 'Every tool, by the job it does', d: 'Every inspector this client runs, grouped by what it does, with the problems, renewals and gaps Liongard\u2019s metrics show for each one.' },
+    { id: 'lookup', ic: 'search', t: 'Lookup', s: 'Find a person or device', d: 'Search, or pick a person, device or domain, to see every system that knows about it.' },
+    { id: 'wallboard', ic: 'tv', t: 'Wallboard', s: 'Alerts for the desk screen', d: 'Open alerts, inspector health and exposed domains for the service-desk screen, with auto-refresh and full screen.' },
   ]},
   { g: 'About this app', items: [
     { id: 'register', ic: 'list', t: 'Function register', d: 'Each page is a saved question to Liongard. See the question and the API data behind every page.' },
   ]},
 ];
 
-// The launcher and the side menu list every page except the Function register, which lives under Settings (S4).
+// The launcher and the side menu list every page except the Function register, which lives under Settings.
 const NAV_GROUPS = GROUPS.filter(g => !g.items.every(x => x.id === 'register'));
 // Where a page opens: its panel view, or its own page (Compliance reports).
 const pageHref = x => x.href || `panel.html?id=${x.id}`;
 
 // ---------- Side menu ----------
-// One menu on every page (UI review 27 Nov 2026): Portal home, then All clients (the Command Centre's views, which need
+// One menu on every page: Portal home, then All clients (the Command Centre's views, which need
 // only a key), then This client (the client's pages, locked until one is picked), then Settings.
 const CC_NAV = [
-  { v: 'today', t: 'Today', ic: 'pulse', d: 'What matters now across every client: fix first, coming due, what changed and the heatmap.' },
-  { v: 'changes', t: 'Changes you didn’t make', ic: 'radar', d: 'Security-relevant changes between daily dataprints, at every client.' },
-  { v: 'mismatch', t: 'Doesn’t add up', ic: 'layers', d: 'The same person or device, seen by systems that disagree.' },
-  { v: 'standard', t: 'Our standard', ic: 'check', d: 'Your baseline, scored for every client from its dataprints.' },
-  { v: 'queue', t: 'Risk Queue', ic: 'flag', d: 'Every open action at every client, ranked.' },
-  { v: 'client', t: 'Client 360', ic: 'gauge', d: 'One client’s areas, fixes, changes and next 12 months.' },
-  { v: 'lifecycle', t: 'Lifecycle forecast', ic: 'cal', d: 'Renewals and expiries for 12 months across every client.' },
+  { v: 'today', t: 'Today', ic: 'pulse', s: 'Fix first, across clients', d: 'What matters now across every client: fix first, coming due, what changed and the heatmap.' },
+  { v: 'changes', t: 'Changes you didn’t make', ic: 'radar', s: 'Nobody told you about these', d: 'Security-relevant changes between daily dataprints, at every client.' },
+  { v: 'mismatch', t: 'Doesn’t add up', ic: 'layers', s: 'When systems disagree', d: 'The same person or device, seen by systems that disagree.' },
+  { v: 'standard', t: 'Our standard', ic: 'check', s: 'Every client, scored', d: 'Your baseline, scored for every client from its dataprints.' },
+  { v: 'queue', t: 'Risk Queue', ic: 'flag', s: 'Every open action, ranked', d: 'Every open action at every client, ranked.' },
+  { v: 'client', t: 'Client 360', ic: 'gauge', s: 'One client on one page', d: 'One client’s areas, fixes, changes and next 12 months.' },
+  { v: 'lifecycle', t: 'Lifecycle forecast', ic: 'cal', s: 'Renewals for 12 months', d: 'Renewals and expiries for 12 months across every client.' },
+  { v: 'reviews', t: 'Reviews & maintenance', ic: 'cal', s: 'Whose review is due', d: 'When each client’s next review is due, and this month’s maintenance.' },
 ];
+// The pages that suit a client, in menu order: Present's page list, and what the menu and page headers say.
+const clientPages = () => GROUPS.flatMap(g => g.items).filter(x => x.client && !x.href);
+const clientPage = id => clientPages().some(x => x.id === id);
 
   // Shell-only glyphs (theme states, chevrons). Kept apart from ICONS so the page icons stay one per page.
   const GLYPH = {
@@ -209,7 +213,7 @@ const CC_NAV = [
     <div class="nav-scroll">
     <div class="nav-sec" data-sec="cc"><button type="button" class="nav-sec-h" aria-expanded="${secOpen.cc}" aria-controls="navSecCc"><span class="nav-sec-t">All clients</span>${NAV_CHEV}</button><div class="sec-body${secOpen.cc ? '' : ' closed'}" id="navSecCc"><div class="nav-g nav-cc">${CC_NAV.map(x => `<a href="${at(base, `command.html?v=${x.v}`)}" class="${cur === `cc:${x.v}` ? 'on' : ''}" title="${esc(x.t)}" data-cc="${x.v}" ${cur === `cc:${x.v}` ? 'aria-current="page"' : ''}>${svg(x.ic)}<span>${esc(x.t)}</span></a>`).join('')}</div></div></div>
     <div class="nav-sec" data-sec="client"><button type="button" class="nav-sec-h nav-client" aria-expanded="${secOpen.client}" aria-controls="navSecClient" title="${esc(env ? `This client: ${env}. Click to pick another client` : 'Pick a client')}"><span class="nav-sec-t">This client<b>${esc(env || 'None picked yet')}</b></span>${NAV_CHEV}</button><div class="sec-body${secOpen.client ? '' : ' closed'}" id="navSecClient">
-    ${NAV_GROUPS.map(g => `<div class="nav-g"><div class="nav-h">${esc(g.g)}</div>${g.items.map(x => `<a href="${at(base, pageHref(x))}" class="${x.id === cur ? 'on' : ''}${ready ? '' : ' locked'}" title="${esc(x.t)}" data-id="${x.id}" ${x.id === cur ? 'aria-current="page"' : ''}${ready ? '' : ' aria-disabled="true"'}>${svg(x.ic)}<span>${esc(x.t)}</span>${ready ? '' : '<span class="sr-only nv-lock"> (locked: pick a client)</span>'}</a>`).join('')}</div>`).join('')}</div></div>
+    ${NAV_GROUPS.map(g => `<div class="nav-g"><div class="nav-h">${esc(g.g)}</div>${g.items.map(x => `<a href="${at(base, pageHref(x))}" class="${x.id === cur ? 'on' : ''}${ready ? '' : ' locked'}" title="${esc(x.t)}${x.client ? ' (OK to show a client)' : ''}" data-id="${x.id}" ${x.id === cur ? 'aria-current="page"' : ''}${ready ? '' : ' aria-disabled="true"'}>${svg(x.ic)}<span>${esc(x.t)}</span>${ready ? '' : '<span class="sr-only nv-lock"> (locked: pick a client)</span>'}</a>`).join('')}</div>`).join('')}</div></div>
     </div>
     <div class="nav-g nav-settings"><a href="${at(base, 'settings.html')}" class="${cur === 'settings' ? 'on' : ''}" title="Settings" ${cur === 'settings' ? 'aria-current="page"' : ''}>${svg('cog')}<span>Settings</span></a></div>`;
     // After the top bar in reading and Tab order (it's drawn fixed on the left either way), behind the skip link (a11y 18).
@@ -298,7 +302,7 @@ const CC_NAV = [
     return n;
   }
 
-  root.Shell = { ICONS, svg, GROUPS, NAV_GROUPS, CC_NAV, pageHref, hooks, bar, setClient, nav, footer, pageHead, healthStrip, mount,
+  root.Shell = { ICONS, svg, GROUPS, NAV_GROUPS, CC_NAV, pageHref, clientPages, clientPage, hooks, bar, setClient, nav, footer, pageHead, healthStrip, mount,
     theme: { pref: themePref, next: themeNext, set: setTheme, paint: paintTheme }, isClientPage };
 
   // The bar is drawn as soon as this script runs, so chrome.js (loaded after) finds its controls.

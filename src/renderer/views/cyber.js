@@ -31,8 +31,9 @@ window.VIEWS.cyber = {
       ${statusBand(m, { links: [[/change/i, { tab: 'what-changed', label: 'Show' }], [/exposure|MFA|EDR/i, { tab: 'exposure-right-now', label: 'Show' }]] })}
       <h3>Exposure right now</h3>
       <p class="sub">From every security, identity and device tool this client runs, read from Liongard.<span class="no-print"> Open a tile to see the accounts, devices or systems behind it.</span></p>
+      ${(u => u.length ? `<p class="sub"><b>${u.length} not checked:</b> ${esc(u.map(p => ({ threats: 'threats', alerts: 'alerts', dark: 'credentials', fwd: 'mail forwarding', privmfa: 'admin MFA', mfa: 'user MFA', edr: 'EDR', patch: 'patching', encrypt: 'encryption', blind: 'inspector health' }[p.key] || p.title)).join(', '))}. <button type="button" class="linkbtn no-print" id="cyGaps">See Monitoring gaps →</button></p>` : '')(m.posture.filter(p => p.unknown))}
       <div class="ptgrid">${posture}</div>
-      ${gaps.length ? `<h3 style="margin-top:18px">Monitoring gaps</h3>
+      ${gaps.length ? `<h3 style="margin-top:18px" id="cyGapsH">Monitoring gaps</h3>
       <p class="sub">Not security problems: checks Liongard couldn’t make for this client, because a tool isn’t reporting or isn’t connected. Fix these so the exposures above are complete.</p>
       <div class="ptgrid">${gaps.map(tile).join('')}</div>` : ''}
       ${(m.older || []).length ? `<details class="card older"><summary><b>Older evidence, not counted above (${m.older.length})</b> <span class="sub">Findings more than two weeks old, or from inspectors that stopped reporting. Check the inspector before acting on them.</span></summary>
@@ -60,15 +61,36 @@ window.VIEWS.cyber = {
       ${(m.coverTactics || []).some(t => !t.n) ? `<p class="sub">No technique mapped for ${esc((m.coverTactics || []).filter(t => !t.n).map(t => t.name).join(' or '))}: these need process, network-traffic or command-and-control telemetry, which Liongard doesn’t collect. Use the EDR or SIEM for them.</p>` : ''}`;
   },
   after(m, ctx) {
+    const toGaps = $('cyGaps'); if (toGaps) toGaps.addEventListener('click', () => { const h = $('cyGapsH'); showSectionOf(h); h.scrollIntoView({ behavior: SMOOTH(), block: 'start' }); h.tabIndex = -1; h.focus({ preventScroll: true }); });
     const lvlChip = { High: 'c-crit', Elevated: 'c-warn', Low: 'c-none' };
     const lvlCol = { High: 'var(--crit)', Elevated: 'var(--warn)', Low: 'var(--none)' };
     const confChip = { Strong: 'c-crit', Partial: 'c-warn', Contextual: 'c-none', Defensive: 'c-ok', None: 'c-none' };
     const tUrl = id => `https://attack.mitre.org/techniques/${id.replace('.', '/')}/`;
     const tTag = id => `<a class="chip c-gold mono" style="text-decoration:none" href="${tUrl(id)}" target="_blank" rel="noopener" title="Open on attack.mitre.org">${id}</a>`;
     const tacName = k => (m.tacticsList.find(t => t[0] === k) || [, k])[1];
-    const tkey = c => `triage:${ctx.instance}:${ctx.envId}:${c.start}`;
-    const getT = c => { try { return JSON.parse(localStorage.getItem(tkey(c)) || 'null') || { s: 'New', n: '' }; } catch { return { s: 'New', n: '' }; } };
-    const setT = (c, v) => { try { localStorage.setItem(tkey(c), JSON.stringify(v)); } catch {} };
+    // Triage status and note per change window (keyed by its start), in the app's notes store: it travels with Export my
+    // work, and the Action plan closes a window's action once it's Expected or Resolved.
+    const T = { ...Object.fromEntries(m.clusters.filter(c => c.triage && c.triage.s !== 'New').map(c => [c.start, c.triage])), ...(m.saved || {}) };
+    const getT = c => T[c.start] || { s: 'New', n: '' };
+    const setT = (c, v) => {
+      const was = T[c.start], val = { s: v.s, n: String(v.n || '').slice(0, 2000) }, empty = val.s === 'New' && !val.n.trim();
+      if (empty) delete T[c.start]; else T[c.start] = val;
+      return window.portal.notesSet('cyberTriage', c.start, empty ? null : val).then(r => { if (r && r.at) T[c.start] = { ...val, at: r.at, by: r.by }; }).catch(err => { if (was) T[c.start] = was; else delete T[c.start]; $('statusLine').textContent = `Couldn’t save that note: ${cleanErr(err)}`; drawWindows(); });
+    };
+    // Up to 0.13.2 these lived in this window's browser storage. Move them once, without overwriting anything newer; each
+    // old copy goes only when the new one is saved.
+    const moveOld = async () => {
+      const pre = `triage:${ctx.instance}:${ctx.envId}:`; let old = [];
+      try { old = Object.keys(localStorage).filter(k => k.startsWith(pre)); } catch { return; }
+      if (!old.length) return;
+      const have = await window.portal.notesGet('cyberTriage'); Object.assign(T, have);
+      for (const k of old) {
+        const start = k.slice(pre.length); let v = null; try { v = JSON.parse(localStorage.getItem(k) || 'null'); } catch { /* damaged: nothing to move */ }
+        if (v && TRI[v.s] && (v.s !== 'New' || v.n) && !have[start]) { const val = { s: v.s, n: String(v.n || '').slice(0, 2000) }; await window.portal.notesSet('cyberTriage', start, val); T[start] = val; }
+        localStorage.removeItem(k);
+      }
+      drawWindows();
+    };
     const TRI = { New: 'c-none', Investigating: 'c-warn', Expected: 'c-ok', Resolved: 'c-ok' };
     const pageFor = x => /identity/i.test(x.area) ? ['identity', 'Identity'] : /perimeter/i.test(x.area) ? ['network', 'Network'] : /dns|email/i.test(x.area) ? ['email', 'Email'] : ['lookup', 'Lookup'];
     const what = x => {
@@ -82,7 +104,7 @@ window.VIEWS.cyber = {
     const row = x => `<tr><td class="mono" data-csv="${esc(x.at)}">${esc(fmtWhen(x.at))}${x.repeats > 1 ? `<div class="sub" style="margin:0">×${x.repeats} in this window</div>` : ''}</td>
       <td class="wrap" style="min-width:170px" data-csv="${esc(x.system)}">${toolIcon(x.inspector)}${lgA(LG.system(ctx, x.systemId, x.systemDetailId, 'changes'), esc(x.system), 'Open this change in Liongard')}<div class="sub" style="margin:0">${esc(x.area)} · ${pageA(pageFor(x)[0], pageFor(x)[0] === 'lookup' ? x.system.replace(/^.*? - /, '') : '', pageFor(x)[1] + ' page')}</div></td>
       <td class="wrap" data-csv="${esc([short(x.name)].concat(x.added.map(a => '+ ' + a), x.removed.map(a => '- ' + a), x.changed.map(c => `${c.key}: ${c.from} -> ${c.to}`)).join(' | '))}"><b>${esc(short(x.name))}</b>${what(x)}</td>
-      <td class="wrap" style="min-width:200px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${x.tech.map(tTag).join('')}<span class="chip ${confChip[x.conf]}">${x.conf === 'None' ? 'No technique' : x.conf}</span>${x.flipped ? '<span class="chip c-warn" title="This setting keeps flipping back and forth">Flipping</span>' : ''}</div>${x.note ? `<div class="sub" style="margin:4px 0 0">${esc(x.note)}</div>` : ''}</td></tr>`;
+      <td class="wrap" style="min-width:200px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${x.tech.map(tTag).join('')}<span class="chip ${confChip[x.conf]}">${x.conf === 'None' ? 'No technique' : x.conf}</span>${x.flipped ? '<span class="chip c-warn" title="This setting keeps flipping back and forth">Flipping</span>' : ''}${x.undone ? '<span class="chip c-warn" title="It was changed, then put back">Put back</span>' : ''}</div>${x.note ? `<div class="sub" style="margin:4px 0 0">${esc(x.note)}</div>` : ''}</td></tr>`;
     const head = '<thead><tr><th>When</th><th>System</th><th>What changed</th><th>ATT&CK</th></tr></thead>';
     const chain = c => `<div class="tech"><h4 class="mini">ATT&CK tactic chain</h4><div class="chain">${m.tacticsList.map(([k, n]) => `<span class="tac ${c.tactics.strong.includes(k) ? 'on' : c.tactics.weak.includes(k) ? 'weak' : ''}" title="${n}">${n}</span>`).join('')}</div></div>`;
 
@@ -96,11 +118,11 @@ window.VIEWS.cyber = {
         <div class="win-h"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chip ${lvlChip[c.level]}">${c.level}</span><span class="mono sub" style="margin:0">${esc(fmtWhen(c.start))}${c.end.slice(0, 10) !== c.start.slice(0, 10) ? ` – ${esc(fmtWhen(c.end))}` : ''}</span><span class="chip tri ${TRI[t.s]}">${esc(t.s)}</span></div>
           <span class="triage msp"><select data-tri="${c.wid}" aria-label="Triage status">${Object.keys(TRI).map(s => `<option ${s === t.s ? 'selected' : ''}>${s}</option>`).join('')}</select><input data-note="${c.wid}" value="${esc(t.n)}" placeholder="Ticket or note" aria-label="Triage note"></span></div>
         <h3 style="margin:2px 0 0">${esc(c.title)}</h3>
-        <p style="margin:0"><b>Why it’s flagged:</b> ${esc(c.reason)}.${t.n ? ` <span class="sub">Note: ${esc(t.n)}</span>` : ''}</p>
+        <p style="margin:0"><b>Why it’s flagged:</b> ${esc(c.reason)}.${t.n ? ` <span class="sub">Note: ${esc(t.n)}</span>` : ''}${t.by || t.at ? ` <span class="sub msp">${esc([t.by, t.at ? fmtDate(t.at, true) : ''].filter(Boolean).join(', '))}</span>` : ''}</p>
         <div class="tw"><table>${head}<tbody>${c.key.map(row).join('')}</tbody></table></div>
-        ${c.other.length ? `<details class="tech"><summary class="sub">Show ${c.other.length} other change${c.other.length > 1 ? 's' : ''} in this window (no strong or partial match)</summary><div class="tw"><table>${head}<tbody>${c.other.map(row).join('')}</tbody></table></div></details>` : ''}
+        ${c.other.length ? `<details class="tech"><summary class="sub">Show ${c.other.length} other change${c.other.length > 1 ? 's' : ''} in this window (no strong or partial match, so not used in the advice)</summary><div class="tw"><table>${head}<tbody>${c.other.map(row).join('')}</tbody></table></div></details>` : ''}
         ${chain(c)}
-        <div class="two"><div><h4 class="mini">Why it matters</h4><p style="margin:0;font-size:var(--fs-14)">${esc(c.why)}</p></div><div><h4 class="mini">Check this</h4><ul style="margin:0;padding-left:18px;font-size:var(--fs-14)">${c.check.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
+        <div class="two"><div><h4 class="mini">Why it matters</h4><p style="margin:0;font-size:var(--fs-14)">${esc(c.why)}</p></div><div><h4 class="mini">Check this</h4><ol style="margin:0;padding-left:18px;font-size:var(--fs-14)">${c.check.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div></div>
       </div>`; }).join('') || `<p class="sub">No correlated windows match these filters${m.clusters.length ? ` (${m.clusters.length} in ${m.windowDays} days)` : ''}.</p>`;
       document.querySelectorAll('[data-tri]').forEach(s => s.addEventListener('change', () => { const c = m.clusters.find(x => x.wid === s.dataset.tri); setT(c, { ...getT(c), s: s.value }); drawWindows(); }));
       document.querySelectorAll('[data-note]').forEach(i => i.addEventListener('change', () => { const c = m.clusters.find(x => x.wid === i.dataset.note); setT(c, { ...getT(c), n: i.value }); drawWindows(); }));
@@ -129,6 +151,7 @@ window.VIEWS.cyber = {
     $('cyHideDone').addEventListener('change', e => { hideDone = e.target.checked; drawWindows(); });
     $('cyQ').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); drawWindows(); });
     drawWindows();
+    moveOld().catch(err => console.error('triage notes', err));
 
     // Coverage matrix: grouped by tactic in ATT&CK order. With no tactic picked, a technique that serves several tactics is
     // listed once, under the first; pick a tactic to see every technique that serves it (as ATT&CK counts them).
@@ -160,8 +183,9 @@ window.VIEWS.cyber = {
   how: m => [
     'Exposure right now: Liongard metric values for every inspector (POST /api/v2/metrics/evaluate/systems), identity inventory, Stack coverage, open alerts (GET /api/v1/tasks) and inspector health',
     `What changed: GET /api/v1/detections  (Environment/ID = ${m.environment.ID}, last ${m.windowDays} days). Each change is read for what was added, removed or changed, then classified against ATT&CK with a confidence level`,
-    'Set aside as noise: counters and countdowns, timestamp-only GPO churn on 4+ days, and settings that flip back and forth (strong matches are never hidden)',
-    'Correlated windows: changes within 24 hours that touch 2+ systems with strong or partial matches, or include a strong match',
+    'Set aside as noise: counters and countdowns, timestamp-only GPO churn on 4+ days, and a setting that flips back and forth three or more times. MFA, access policy, EDR, firewall, logging, mail rules and admin rights are never set aside: a change that was put back says how long it lasted',
+    'Correlated windows: changes within 24 hours that touch 2+ systems with strong or partial matches, or include a strong match. One critical change (MFA, access policy, EDR, firewall or logging switched off) is a window on its own',
+    'Green only with evidence: a zero shows as “—” when the tool that would report the problem wasn’t read, or has stopped reporting',
     `Coverage: ${(m.coverSummary || {}).n} ATT&CK techniques that Liongard data can speak to. Visible, partly visible or blind depends on which inspectors this client runs (all 117 Liongard inspectors are mapped by capability). Techniques that need endpoint, network-traffic or log telemetry aren’t listed`,
     'ATT&CK Enterprise v20.0 IDs, names and tactics: src/main/catalog.js (tested against MITRE’s STIX data) · rules: src/main/panels/cyber.js',
   ].join('\n'),

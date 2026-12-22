@@ -1,4 +1,4 @@
-// S6 Report builder (WP12): three panes, the save queue, autosave, F6, and the draft exports.
+// S6 Report builder: three panes, the save queue, autosave, F6, and the draft exports.
 //
 //   ┌ nav: Outline ────────┬ section: Editor ───────────────────┬ aside: Print preview ─────┐
 //   │ sections (switches,  │ locked evidence block, then the     │ <iframe sandbox srcdoc>   │
@@ -103,9 +103,9 @@
     const issueBtn = B.fk(btn(S.readOnly ? 'Export or correct…' : 'Issue and export…', () => go('issue', { reportId: S.reportId }), { kind: 'primary', id: 'openIssue' }), 'tb:issue');
 
     const fwNames = () => (S.model ? S.model.locked.frameworks.map(f => f.name).join(', ') : (S.draft.frameworks || []).map(f => f.toUpperCase()).join(', '));
-    // U2: the same title format as Drafts and Issue: report title · client · frameworks · version.
+    // the same title format as Drafts and Issue: report title · client · frameworks · version.
     const lead = () => `${S.draft.title || 'Untitled report'} · ${nav.settings.env.Name || S.draft.clientName} · ${fwNames()} · Version ${window.App.versionLabel ? window.App.versionLabel(S.draft) : S.draft.version}${S.readOnly ? ' (issued, read-only)' : ' (draft)'}${S.view.layout === 'perFramework' && (S.view.reports || []).length ? ` · ${S.view.reports.length} reports from this draft` : ''}`;
-    // U2: Delete draft from the builder (drafts never issued only; main refuses anything else).
+    // Delete draft from the builder (drafts never issued only; main refuses anything else).
     const deleteBtn = B.fk(btn('Delete draft…', async () => {
       flushFocused();
       const title = S.draft.title || 'this draft';
@@ -218,7 +218,7 @@
       el._pending = v;
       S.save([opFn()].flat(), { keepEditor: true }).then(() => { el._saved = v; }, () => {}).finally(() => { if (el._pending === v) el._pending = undefined; });
     };
-    // L22: re-open the report after a change outside the draft (the client's MFA exclusions) so counts and preview follow.
+    // re-open the report after a change outside the draft (the client's MFA exclusions) so counts and preview follow.
     S.reload = async ({ message, focus } = {}) => {
       await S.queue;
       const x = await window.lgcr.report.open({ reportId: S.reportId });

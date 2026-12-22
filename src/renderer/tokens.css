@@ -158,17 +158,17 @@
   /* Role names (older code uses these): they all point at the scale. */
   --fs-mark:var(--fs-12); --fs-xs:var(--fs-12); --fs-sm:var(--fs-13); --fs-body:var(--fs-14); --fs-lead:var(--fs-16); --fs-h3:var(--fs-16);
   --fs-title:var(--fs-20); --fs-h1:var(--fs-26); --fs-kpi:var(--fs-28);
-  --row-pad:8px;                         /* table rows: comfortable; body.compact makes them 5px (S3) */
+  --row-pad:8px;                         /* table rows: comfortable; body.compact makes them 5px */
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px;
   /* One risk scale: Critical solid red, High red tint, Medium amber, Low grey. Never blue. */
   --risk-high-tint:light-dark(#FFEFE2, #3A2210);
   --on-sev-solid:  light-dark(#ffffff, #1b0a05);          /* text on a solid severity fill (light red in dark mode) */
-  --on-heat:       #ffffff;                                /* text on the fixed score-ramp cells (S5) */
+  --on-heat:       #ffffff;                                /* text on the fixed score-ramp cells */
   /* Score ramp (fixed in both themes). h1 and h5 darkened so white text passes 4.5:1. */
   --score-0:#b8321d; --score-1:#c2461a; --score-2:#e88a1a; --score-3:#d7b21c; --score-4:#8fbc4e; --score-5:#3f7a2e;
   /* Health ribbon on the navy bar, fixed in both themes: each ≥3:1 on navy. */
   --rb-act:#f0603f; --rb-review:#f3b020; --rb-ok:#86c86e; --rb-blind:#e07aa0;
-  --line-print:    light-dark(#c9ced6, var(--line-frame)); /* printed review tables (S5) */
+  --line-print:    light-dark(#c9ced6, var(--line-frame)); /* printed review tables */
   --shadow-hover:  0 0 0 1px var(--action);              /* hover on a clickable card: a blue ring, not a lift (flat cards) */
   /* All clients heatmap: hatched = no evidence (Not covered, Not loaded); dashed amber ink = stale evidence */
   --hatch: repeating-linear-gradient(45deg, var(--sev-none-tint) 0 4px, var(--surface-card) 4px 8px);

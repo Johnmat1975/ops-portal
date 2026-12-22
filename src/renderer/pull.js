@@ -48,6 +48,11 @@
   }
   function paint() { chip(); for (const c of [...cards]) paintCard(c); }
   const on = f => { subs.add(f); if (S) f(S); return () => subs.delete(f); };
+  // Errors in a page go to this computer's own fault log (main.js faults:page), which keeps no names. Every page loads this file.
+  const fault = err => { if (!P || !P.reportFault) return; const x = err || {}, page = new URLSearchParams(root.location.search).get('id') || (root.location.pathname.split('/').pop() || '').replace('.html', '');
+    try { Promise.resolve(P.reportFault({ page, name: x.name, message: x.message || String(err), stack: x.stack })).catch(() => {}); } catch {} };
+  root.addEventListener('error', ev => { if (ev.error || ev.message) fault(ev.error || { name: 'Error', message: ev.message, stack: `${ev.filename}:${ev.lineno}` }); });
+  root.addEventListener('unhandledrejection', ev => fault(ev.reason));
   root.Pull = { card, on, words, state: () => S, _got: got };
   if (P && P.onPull) { P.onPull(got); P.pullStatus().then(x => { if (x && !S) got(x); }).catch(() => {}); setInterval(() => { if (S || cards.size) paint(); }, 1000); }
 })(window);

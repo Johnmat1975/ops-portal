@@ -1,7 +1,7 @@
-// S8 Report history (WP13): per client, every report with its issued versions, and three things to do with them
+// S8 Report history: per client, every report with its issued versions, and three things to do with them
 
 //   - Open a version read-only ("version" screen): exactly what was issued, from its stored HTML and model, never a
-//     rebuild. Exports of that version come from its frozen bytes (WP10).
+//     rebuild. Exports of that version come from its frozen bytes.
 //   - Run again (next quarter): main clones the last issued version into a new draft (frameworks, template, sections,
 //     the MSP's text) and pulls fresh evidence. Carried text is flagged "Carried from v<n>: confirm" and stays out of
 //     every export until it is confirmed; expired attestations and risks fall back. Then the builder opens.
@@ -22,11 +22,11 @@
   // ================= History list =================
   async function render(view, _params, nav) {
     const s = nav.settings;
-    const R = window.App.reports;   // home.js: scope switch, dates, framework names (UI review U7)
+    const R = window.App.reports;   // home.js: scope switch, dates, framework names
     const all = R && R.scopes.history === 'all';
     put(view, pageHead('Report history', all ? 'Issued reports for every client on this computer, newest first. Open one to work with it under its client.'
       : `Reports for ${s.env.Name}. Issued versions are read-only; run one again next quarter, or compare what changed.`),
-    // Wave 2c (UX9): "All clients" is an in-panel filter; the client itself is picked in the top bar.
+    // Wave 2c: "All clients" is an in-panel filter; the client itself is picked in the top bar.
     R ? h('div', { class: 'app-filterbar' }, R.scopeSwitch(all ? 'all' : 'client', v => { R.scopes.history = v; go('history', {}, { replace: true, noFocus: true }); }, 'Show reports for')) : null);
     const slot = h('div', null, loading('Loading reports…'));
     put(view, slot);
@@ -59,7 +59,7 @@
     return cleanup;
   }
 
-  // All clients (U7): one table across every client on this computer. A row opens that client's history (switching
+  // All clients: one table across every client on this computer. A row opens that client's history (switching
   // client first), because Run again, versions and exports all work on the pinned client.
   function allClients(slot, items, s, R) {
     const shown = items.filter(r => (r.versions || []).length || r.prior);
@@ -118,7 +118,7 @@
       r.prior ? h('p', { class: 'app-hint', text: `Run again from ${from ? `“${from.title || 'Untitled report'}” ` : ''}version ${r.prior.version}, issued ${ST.dateText(r.prior.issuedAt)}.` }) : null,
       child ? h('p', { class: 'app-hint', id: `${hid}-child`, text: `Already run again from version ${last.n}: a draft started ${ST.ageText(child.createdAt)}.` }) : null,
       versions.length ? h('ol', { class: 'app-rows app-hist-vers', 'aria-label': `Issued versions of ${title}` }, versions.slice().reverse().map(v => h('li', { class: 'app-row' },
-        h('div', { class: 'app-row-main' }, h('p', { class: 'app-row-t', text: `Version ${v.n}` }), h('p', { class: 'app-row-m', text: `Issued ${ST.dateText(v.issuedAt)} · read-only` })),
+        h('div', { class: 'app-row-main' }, h('p', { class: 'app-row-t', text: `Version ${v.n}` }), h('p', { class: 'app-row-m', text: `Issued ${ST.dateText(v.issuedAt)} · read-only` }), v.notice ? banner('warn', 'Suggested answers may be wrong', v.notice) : null),
         (() => { const b = btn('Open', () => go('version', { reportId: r.id, version: v.n }), { cls: 'app-row-act' }); b.setAttribute('aria-label', `Open version ${v.n} of ${title}, read-only`); return b; })()))) : null,
       h('div', { class: 'app-actions' }, actions),
       note);
@@ -232,6 +232,7 @@
     const pvStatus = h('p', { class: 'app-hint', role: 'status', text: 'Loading the issued report…' });
 
     fill(slot,
+      v.notice ? banner('warn', 'This issued insurance report may suggest wrong answers.', v.notice) : null,
       h('section', { class: 'app-card', 'aria-labelledby': 'verDetails' },
         h('h2', { id: 'verDetails', text: 'About this version' }),
         h('dl', { class: 'app-kv' },

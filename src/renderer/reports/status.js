@@ -1,11 +1,11 @@
 // Shared vocabulary for every screen: one set of status words, glyphs and tones, one date-age
-// formula, and the small status-chip builder. The builder (WP12) and history (WP13) use the same words, so the app never
+// formula, and the small status-chip builder. The builder and history use the same words, so the app never
 // says "Partial" on one screen and "In part" on another. Loaded first, before shell.js. Pure: no IPC, no DOM except chip.
 //
 // Rules carried from the spec:
 //   - Every status shows a WORD and a GLYPH, never colour alone (accessibility §3, UI §3.2).
 //   - ATTESTED is blue, never green, and never a pass. The Ops Portal's "count as a pass" text is not copied.
-//   - NO EVIDENCE is never a pass, whatever its age (GR-2).
+//   - NO EVIDENCE is never a pass, whatever its age.
 'use strict';
 
 (function (root) {
@@ -46,7 +46,7 @@
     start:   { word: 'Reading',          tone: 'attest', glyph: '↻' },
     done:    { word: 'Read',             tone: 'ok',   glyph: '✓' },
     error:   { word: 'Couldn’t read',    tone: 'fail', glyph: '✕' },
-    // L16: a part no chosen framework uses (licences when no framework cites training) is not collected.
+    // a part no chosen framework uses (licences when no framework cites training) is not collected.
     skipped: { word: 'Not needed',       tone: 'none', glyph: '–' },
   });
 

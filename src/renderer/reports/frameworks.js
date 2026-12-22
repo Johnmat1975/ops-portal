@@ -4,11 +4,11 @@
 // left out silently: a framework with no pack says "Not available yet: <name>".
 // States (Screens S4): no regional match → the CIS baseline state; under 15% coverage → the attestation-workbook
 // warning.
-// GR-9 (product owner decision, v0.1 review B1): the defaults always validate. A reason is asked for only when the MSP
+// the defaults always validate. A reason is asked for only when the MSP
 // un-ticks a framework the app pre-ticked (Baseline or Likely required). A Recommended framework left unticked, or one
 // left out because more than 4 would have been pre-ticked, needs no reason: the report's scope prints it automatically
 // ("Not included: recommended because …"), unless the MSP types their own reason in the optional field.
-// L13 (live review, 1 Dec 2026): the pre-ticks come from main (`defaults`: the lead baseline, then Likely required,
+// the pre-ticks come from main (`defaults`: the lead baseline, then Likely required,
 // then further baselines); a Recommended framework left out with no typed reason goes to the report as the neutral
 // "Also relevant, available on request." and is flagged in `wiz.alsoRelevant` (never "Excluded by <MSP>" with no reason);
 // a framework covered by another for this entity (NIS2 by DORA) sits under Not applicable and ticking it is the override.
@@ -31,7 +31,7 @@
   const REASON_MAX = 200;                                                  // main's limit for a short text (edits.js)
   const ALSO_RELEVANT = 'Also relevant, available on request.';            // L13 fallback if main sends no text
 
-  // The scope line printed for a recommended framework the MSP left out without typing a reason (B1).
+  // The scope line printed for a recommended framework the MSP left out without typing a reason.
   //   autoReason(item, tierLabel, capped) → "Not included: recommended because the client profile shows: Takes card payments."
   function autoReason(it, label, capped) {
     const why = String(it.because || '').replace(/^Possibly applies: /, '').trim();
@@ -41,7 +41,7 @@
 
   async function render(view, params, nav) {
     const s = nav.settings;
-    // U3: the wizard's saved choices for this client seed an empty wizard; the step bar marks done from state.
+    // the wizard's saved choices for this client seed an empty wizard; the step bar marks done from state.
     const wiz = window.App.loadWizard ? await window.App.loadWizard(s.env.ID) : window.App.wizardFor(s.env.ID);
     if (!nav.alive()) return;
     const skip = params.skip === '1' || wiz.skip;
@@ -65,7 +65,7 @@
     const items = out.items || [];
     const selectable = it => it.availability === 'ready' && it.pack;
     // Every recommended framework (Baseline, Likely required, Recommended): main records each one left out, with its
-    // reason, in the report's scope (GR-9).
+    // reason, in the report's scope.
     const recommended = items.filter(it => LISTED.has(it.tier) && selectable(it)).map(it => it.pack.id);
     // The app's own pre-ticks (L13: main's `defaults`, the lead baseline, then Likely required, then further baselines),
     // at most MAX. Only un-ticking one of THESE needs a reason. Any beyond MAX are listed above the form
@@ -78,7 +78,7 @@
     const needsReason = pid => preTicked.includes(pid);
     const itemOf = pid => items.find(it => it.pack && it.pack.id === pid);
     const alsoText = out.alsoRelevantText || ALSO_RELEVANT;
-    // L13: a Recommended framework (not one capped out of the pre-ticks) left out with no typed reason is listed neutrally.
+    // a Recommended framework (not one capped out of the pre-ticks) left out with no typed reason is listed neutrally.
     const quietly = pid => { const it = itemOf(pid); return !!it && it.tier === 'recommended' && !needsReason(pid) && !capped.includes(pid); };
     const scopeLine = pid => { const it = itemOf(pid); return quietly(pid) ? alsoText : autoReason(it, tierLabel(it.tier), capped.includes(pid)); };
 
@@ -118,7 +118,7 @@
       const whyLabel = it.coveredBy ? 'Not pre-selected: ' : it.tier === 'notApplicable' ? 'Not applicable: ' : it.tier === 'possible' ? 'Possibly: ' : 'Because: ';
       kids.push(h('p', { class: 'app-fw-why', id: `${id}-why` }, h('b', { text: whyLabel }), it.because.replace(/^Possibly applies: /, '')));
       if (it.override) kids.push(h('p', { class: 'app-hint app-fw-override', text: it.override }));
-      // L13: "Confirm" only where the rule only possibly applies (main sends none otherwise; this guards an older main).
+      // "Confirm" only where the rule only possibly applies (main sends none otherwise; this guards an older main).
       if (it.confirm && it.tier === 'possible') kids.push(h('p', { class: 'app-fw-confirm' }, h('b', { text: 'Confirm: ' }), it.confirm.replace(/^Confirm: /, '')));
       if (it.coverage) {
         kids.push(h('p', { class: 'app-fw-cov', id: `${id}-cov`, text: coverageText(it) }));
@@ -199,7 +199,7 @@
     const cappedNote = capped.length ? banner('info', `${ST.plural(capped.length, 'more framework')} also ${capped.length === 1 ? 'fits' : 'fit'} this client.`,
       `A report covers at most ${MAX} frameworks, so these weren’t pre-selected: ${capped.map(p => itemOf(p).name).join(', ')}. You can swap one in; no reason is needed to leave them out.`) : null;
 
-    // B5: the coverage line says which number it is, in the report's words (A16's coverage.basis).
+    // the coverage line says which number it is, in the report's words (A16's coverage.basis).
     //   'pull'     → evidenced after the evidence gates in the last pull (the same N the report prints);
     //   'ceiling'  → the most Liongard could evidence before any pull ("at most").
     // Without a basis (an older main) the recommender's own text is shown.
@@ -220,7 +220,7 @@
         h('ul', { class: 'app-fws' }, list.map(itemEl)));
     });
 
-    // Validation: 1-4 chosen, a lead framework among them, a reason for each pre-ticked one left out (GR-9, B1).
+    // Validation: 1-4 chosen, a lead framework among them, a reason for each pre-ticked one left out.
     function problems() {
       const out = [];
       if (!chosen.length) out.push({ text: 'Choose at least one framework.', focus: () => (rows.values().next().value || {}).box });
@@ -252,7 +252,7 @@
         // L13 flag for the report: left out with no reason of the MSP's, so print it neutrally, not "Excluded by <MSP>".
         alsoRelevant: recommended.filter(p => !chosen.includes(p) && !(reasons[p] || '').trim() && quietly(p)),
       });
-      // U3: keep the choices with the client (encrypted in main), so Evidence and a restarted app still see them.
+      // keep the choices with the client (encrypted in main), so Evidence and a restarted app still see them.
       if (window.App.saveWizard) await window.App.saveWizard(s.env.ID);
       if (!nav.alive()) return;
       go('collect');
@@ -283,7 +283,7 @@
         layoutBox,
         langRow,
         h('div', { class: 'app-actions app-actions--end' }, btn('Edit profile', () => go('profile')), fwNext)));
-    // Wave 2c (UX7): Back · summary · Continue stick to the foot of the window; Continue is in the header too.
+    // Wave 2c: Back · summary · Continue stick to the foot of the window; Continue is in the header too.
     wbar = window.App.wizardBar ? window.App.wizardBar({ next: fwNext }) : null;
     paint();
   }

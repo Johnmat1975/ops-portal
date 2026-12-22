@@ -1,4 +1,4 @@
-// Compliance at a glance view: the client's profile and in-scope frameworks, a posture score with its trend, the checks
+// Compliance at a glance view: the client's profile and in-scope frameworks, a posture score (over the checks that could be read) with its trend, the checks
 // behind every score (with where the evidence came from and what the MSP marked), policy questions Liongard can't
 // answer, and Record evidence: every control of one framework, where the MSP records its own evidence, an attestation
 // or an accepted risk (compliance:mark). This page builds no client report: Compliance reports is
@@ -10,7 +10,7 @@ window.VIEWS.compliance = {
   title: 'Compliance at a glance',
   kpiItems: {
     'Checks passing': m => m.checks.filter(x => x.status !== 'none').map(x => ({ t: x.name, d: x.evidence, page: x.page, q: '', sev: x.status === 'pass' ? 'ok' : x.status === 'partial' ? 'warn' : 'bad' })),
-    'No evidence': m => m.checks.filter(x => x.status === 'none').map(x => ({ t: x.name, d: `${x.evidence}${x.fix ? `. ${x.fix}` : ''}`, page: x.page, q: '', sev: 'warn' })),
+    'No evidence': m => m.checks.filter(x => x.status === 'none' && !x.neutral).map(x => ({ t: x.name, d: `${x.evidence}${x.fix ? `. ${x.fix}` : ''}`, page: x.page, q: '', sev: 'warn' })),
     'Least covered': m => m.frameworks.filter(f => f.scope !== 'out').sort((a, b) => a.evidenced / a.total - b.evidenced / b.total).map(f => ({ t: `${f.name}: ${f.evidenced} of ${f.total} ${f.unit} evidenced`, d: `${f.pass} pass · ${f.part} in part · ${f.fail} fail · ${f.attested + f.recorded} recorded by you · ${f.awaiting + f.expired + f.na} to answer` })),
     // Distinct failing checks: one MFA gap is one failing check, however many frameworks cite it.
     'Checks failing': m => m.checks.filter(x => x.status === 'fail').map(x => ({ t: x.name, d: `${x.evidence}${Object.keys(x.refs || {}).filter(k => (x.refs[k] || []).length).length ? ` · cited by ${Object.keys(x.refs).filter(k => (x.refs[k] || []).length).length} frameworks` : ''}`, page: x.page, q: '', sev: x.mark && x.mark.state === 'exception' ? 'warn' : 'bad' })),
@@ -32,9 +32,11 @@ window.VIEWS.compliance = {
     const notOnPage = (m.profile && m.profile.notOnPage) || [];
     const profileLine = m.profile ? [p.industry, p.region, p.cards && 'takes card payments', p.insurance && 'has cyber insurance', p.iso && 'ISO 27001', p.fci && 'US federal contracts', p.soc2 && 'SOC 2', `target ${m.target}`].filter(Boolean).join(' · ') : 'Not set: every framework is shown';
     // Trend chart: posture over the saved snapshots (last 24).
-    const H = m.history.filter(h => h.posture != null).slice(-24);
+    // Snapshots from before 22 Dec 2026 counted unread checks as 0, so they aren't on the same scale and aren't drawn.
+    const H = m.history.filter(h => h.posture != null && h.v === m.snapshot.v).slice(-24);
+    const back = m.comparable ? base : null, readText = `${m.read.n} of ${m.read.of} checks read`;
     const trend = (() => {
-      if (H.length < 2) return '<p class="sub">The trend starts after the next data pull. A snapshot is saved every time this client’s data is pulled from Liongard.</p>';
+      if (H.length < 2) return `<p class="sub">${m.history.length > 1 ? 'Unread checks no longer lower the score, so the trend starts again from this version. ' : ''}The trend starts after the next data pull. A snapshot is saved every time this client’s data is pulled from Liongard.</p>`;
       const W = 520, Ht = 150, L = 30, R = 12, T = 12, B = 26, t0 = +new Date(H[0].at), t1 = +new Date(H[H.length - 1].at) || t0 + 1;
       const x = t => L + (t1 === t0 ? 0 : (+new Date(t) - t0) / (t1 - t0) * (W - L - R)), y = v => T + (10 - v) / 10 * (Ht - T - B);
       const pts = H.map(h => `${x(h.at).toFixed(1)},${y(h.posture).toFixed(1)}`).join(' ');
@@ -44,6 +46,8 @@ window.VIEWS.compliance = {
         <polyline points="${pts}" class="ln"/>${H.map(h => `<circle cx="${x(h.at).toFixed(1)}" cy="${y(h.posture).toFixed(1)}" r="3.5" class="pt"><title>${esc(fmtDate(h.at, true))}: ${h.posture}</title></circle>`).join('')}
       </svg>`;
     })();
+    const COUNT = [['pass', '✓', 'pass'], ['part', '!', 'in part'], ['fail', '✕', 'fail'], ['none', '–', 'not checked'], ['neutral', '○', 'nothing to compare']];
+    const countText = c => COUNT.filter(([k]) => c[k]).map(([k, , l]) => `${c[k]} ${l}`).join(', '), countCell = c => COUNT.filter(([k]) => c[k]).map(([k, i]) => `${c[k]}${i}`).join(' ');
     const heatBand = v => v < 2 ? 'h0' : v < 4 ? 'h1' : v < 6 ? 'h2' : v < 7 ? 'h3' : v < 8.5 ? 'h4' : 'h5';
     // Radar: every area with data, current against the client's target.
     const RA = m.areas.filter(a => a.score != null), under = RA.filter(a => a.score < m.target).sort((a, b) => a.score - b.score);
@@ -61,13 +65,13 @@ window.VIEWS.compliance = {
       </svg>`;
     })();
     // Area strip: each area across the saved snapshots (the last 12).
-    const SH = m.history.filter(h => h.areas).slice(-12);
+    const SH = m.history.filter(h => h.areas && h.v === m.snapshot.v).slice(-12);
     const strip = SH.length < 2 ? '<p class="sub">This fills in as data pulls are saved: one column per pull.</p>'
       : `<div class="tw"><div class="cp-strip" style="grid-template-columns:90px repeat(${SH.length}, minmax(38px,1fr))"><div></div>${SH.map(h => `<div class="sub" style="margin:0;text-align:center;font-size:var(--fs-12)">${esc(fmtDate(h.at))}</div>`).join('')}
         ${m.areas.map(a => `<button type="button" class="rl" data-area="${esc(a.name)}">${esc(a.name)} ›</button>` + SH.map(h => { const v = h.areas[a.name]; return v == null ? '<div class="c na">–</div>' : `<div class="c ${heatBand(v)}" title="${esc(a.name)}, ${esc(fmtDate(h.at, true))}: ${v}">${v.toFixed(1)}</div>`; }).join('')).join('')}</div></div>`;
     const qOf = fw => m.questions.filter(q => !fw || (q.refs[fw] || []).length);
     return `
-      ${statusBand(m, { fixes: (m.gains || []).slice(0, 4).map(g => ({ t: g.name, why: g.fix || '', tab: 'fix-once-improve-many', label: 'Show' })), noFixes: 'No failing check with evidence to fix.' })}
+      ${statusBand(m, { fixes: (m.fixes || []).map(g => ({ t: g.t, why: g.why || '', tab: 'fix-once-improve-many', label: 'Show' })), noFixes: 'No failing check with evidence to fix.' })}
       <section class="card cp-profile no-print${m.profile && !m.profile.fromDefaults ? '' : ' unset'}" aria-labelledby="cpProfH">
         <div class="cp-phead"><span class="cp-plabel" id="cpProfH">Client profile</span><span class="cp-req">${m.profile && !m.profile.fromDefaults ? 'Used by every tab on this page' : 'Required: not set yet'}</span> <b>${esc(profileLine)}</b></div>
         <p class="sub" style="margin:4px 0 0">The profile decides which frameworks apply to this client, and so what every other tab shows. Keep it up to date.${viaReports ? ' It is the same profile Compliance reports uses: one set of answers per client.' : ''}</p>
@@ -99,11 +103,12 @@ window.VIEWS.compliance = {
       <h3 data-tab="Posture">Security posture</h3>
       <div class="cp-two">
         <div class="card cp-score">
-          <div class="cp-ring" style="--p:${(m.posture || 0) * 10};--c:${col10(m.posture)}"><div><b>${m.posture == null ? '—' : m.posture.toFixed(1)}</b><small>out of 10</small>${base ? delta(m.posture, base.posture) : ''}</div></div>
+          <div class="cp-ring" style="--p:${(m.posture || 0) * 10};--c:${col10(m.posture)}"><div><b>${m.posture == null ? '—' : m.posture.toFixed(1)}</b><small>out of 10</small>${back ? delta(m.posture, back.posture) : ''}</div></div>
+          <p class="sub cp-read" style="margin:6px 0 0"><b>${esc(readText)}</b>${m.read.n < m.read.of ? `. The ${m.read.of - m.read.n === 1 ? 'one that couldn’t be read isn’t' : `${m.read.of - m.read.n} that couldn’t be read aren’t`} in the score` : ''}. It isn’t a compliance percentage: it only shows whether the checks Liongard can read are getting better.</p>
           <div class="cp-areas">${m.areas.map(a => `<div class="cp-area"><button type="button" class="linkish cp-alink" data-area="${esc(a.name)}">${esc(a.name)}</button>
-            <div class="cp-track" title="${a.score == null ? 'No evidence' : `${a.score} out of 10`}"><i style="width:${(a.score || 0) * 10}%;background:${col10(a.score)}"></i>${base && base.areas && base.areas[a.name] != null ? `<em style="left:${base.areas[a.name] * 10}%" title="${esc(fmtDate(base.at, true))}: ${base.areas[a.name]}"></em>` : ''}</div>
-            <b>${a.score == null ? '<span class="sub" style="margin:0" title="No evidence">No data</span>' : a.score.toFixed(1)}</b></div>`).join('')}
-            <span class="sub" style="margin:0">${base ? `Tick = score on ${esc(fmtDate(base.at, true))}, the snapshot nearest a quarter ago.` : 'Pass = 1, partial = 0.5, fail = 0, over the checks with data.'}</span></div>
+            <div class="cp-track" title="${a.score == null ? 'No evidence' : `${a.score} out of 10`}"><i style="width:${(a.score || 0) * 10}%;background:${col10(a.score)}"></i>${back && back.areas && back.areas[a.name] != null ? `<em style="left:${back.areas[a.name] * 10}%" title="${esc(fmtDate(back.at, true))}: ${back.areas[a.name]}"></em>` : ''}</div>
+            <b>${a.score == null ? '<span class="sub" style="margin:0" title="No evidence">No data</span>' : a.score.toFixed(1)}</b>${a.read < a.checks - (a.neutral || 0) ? `<span class="sub" style="margin:0">${a.read} of ${a.checks - (a.neutral || 0)} read</span>` : ''}</div>`).join('')}
+            <span class="sub" style="margin:0">Pass = 1, partial = 0.5, fail = 0, over the checks that could be read.${back ? ` Tick = score on ${esc(fmtDate(back.at, true))}, the snapshot nearest a quarter ago.` : ''}</span></div>
         </div>
         <div class="card"><b>Score by area against the target</b>${radar}
           <div class="cp-rleg"><span class="c">Current score</span><span class="t">Target ${m.target}</span></div>
@@ -111,14 +116,14 @@ window.VIEWS.compliance = {
       </div>
 
       <h3 data-with>Where the gaps are</h3>
-      <p class="sub">Each framework’s score in each area, out of 10, from the same checks. A dashed outline is below the client’s target (${m.target}). Click a cell to see the checks, then the people, devices and network gear behind them.</p>
+      <p class="sub">How many checks pass, pass in part, fail or weren’t checked, for each framework and area. These are counts, not a score. Click a cell to see the checks, then the people, devices and network gear behind them.</p>
       <div class="card"><div class="tw"><div class="cp-heat" id="cpHeat" style="grid-template-columns:minmax(150px,1.4fr) repeat(${m.areas.length}, minmax(64px,1fr))">
         <div></div>${m.areas.map(a => `<div class="ch">${esc(a.name)}</div>`).join('')}
-        ${m.heat.map(f => `<div class="rh">${esc(f.key === 'INS' ? 'Cyber insurance' : f.short ? f.short : f.name.replace(/ \(.*\)$/, '').replace(/ v[\d.]+$/, ''))}</div>` + f.cells.filter(c => m.areas.some(a => a.name === c.area)).map(c => c.score == null
-          ? `<div class="cp-cell na" title="${esc(f.name)} has no ${esc(c.area)} checks with data">–</div>`
-          : `<button type="button" class="cp-cell ${heatBand(c.score)}${c.score < m.target ? ' under' : ''}" data-area="${esc(c.area)}" data-fw="${f.key}" title="${esc(f.name)} · ${esc(c.area)}: ${c.score.toFixed(1)}">${c.score.toFixed(1)}</button>`).join('')).join('')}
+        ${m.heat.map(f => `<div class="rh">${esc(f.key === 'INS' ? 'Cyber insurance' : f.short ? f.short : f.name.replace(/ \(.*\)$/, '').replace(/ v[\d.]+$/, ''))}</div>` + f.cells.filter(c => m.areas.some(a => a.name === c.area)).map(c => !c.keys.length
+          ? `<div class="cp-cell na" title="${esc(f.name)} has no ${esc(c.area)} checks">–</div>`
+          : `<button type="button" class="cp-cell ${c.fail ? 'h0' : c.part ? 'h2' : c.pass ? 'h5' : 'na'}" data-area="${esc(c.area)}" data-fw="${f.key}" title="${esc(f.name)} · ${esc(c.area)}: ${esc(countText(c))}" aria-label="${esc(f.name)}, ${esc(c.area)}: ${esc(countText(c))}">${countCell(c)}</button>`).join('')).join('')}
       </div></div>
-      <div class="cp-hleg">Score: ${[['h0', '0–2'], ['h1', '2–4'], ['h2', '4–6'], ['h3', '6–7'], ['h4', '7–8.5'], ['h5', '8.5–10']].map(([c, l]) => `<i class="cp-cell ${c}"></i>${l}`).join(' ')} <i class="cp-cell na"></i>no checks with data</div></div>
+      <div class="cp-hleg">${[['h0', 'at least one check fails'], ['h2', 'none fails, some in part'], ['h5', 'every check read passes'], ['na', 'not checked, or no check in this area']].map(([c, l]) => `<i class="cp-cell ${c}"></i>${l}`).join(' ')} · ✓ pass, ! in part, ✕ fail, – not checked, ○ nothing to compare</div></div>
 
       <h3 data-with>Over time</h3>
       <div class="cp-two">
@@ -141,12 +146,12 @@ window.VIEWS.compliance = {
         </div>`).join('')}</div>
       ${outScope.length ? `<div class="cp-out no-print"><span class="sub" style="margin:0">Not in scope for this profile:</span> ${outScope.map(f => `<button type="button" class="chip-btn" data-add="${f.key}" title="Add ${esc(f.name)} to this client’s scope">+ ${esc(f.name)}</button>`).join('')}</div>` : ''}
       <h3 data-tab="What to fix" style="margin-top:22px">Fix once, improve many</h3>
-      <p class="sub">Every check against every framework in scope. A row with red across many columns is the most valuable fix; “If fixed” is the framework points it would add. Click a row to see what’s affected.</p>
+      <p class="sub">Every check against every framework in scope. A row with red across many columns is the most valuable fix; “Holds back” is how many controls, in the frameworks in scope, it keeps from passing. Click a row to see what’s affected.</p>
       <div class="card"><div class="tw"><div class="cp-mx" style="grid-template-columns:minmax(230px,2fr) repeat(${inScope.length}, minmax(58px,1fr)) 86px">
-        <div></div>${inScope.map(f => `<div class="ch">${esc(shortOf(f.key))}</div>`).join('')}<div class="ch">If fixed</div>
+        <div></div>${inScope.map(f => `<div class="ch">${esc(shortOf(f.key))}</div>`).join('')}<div class="ch">Holds back</div>
         ${[...m.checks].sort((a, b) => (b.gain || 0) - (a.gain || 0) || ({ fail: 0, partial: 1, none: 2, pass: 3 }[a.status] - { fail: 0, partial: 1, none: 2, pass: 3 }[b.status])).map(c => `<button type="button" class="rh" data-check="${c.key}"><span class="n">${esc(c.name)}</span>${(c.items || []).length ? `<span class="sub" style="margin:0">${c.items.length} affected ›</span>` : ''}</button>` +
-          inScope.map(f => (c.refs[f.key] || []).length ? `<div class="sq s-${c.unread ? 'none' : c.status}" title="${esc(c.name)} · ${esc(f.name)}: ${esc(c.refs[f.key].join(', '))}">${{ pass: '✓', partial: '!', fail: '✕', none: '–' }[c.unread ? 'none' : c.status]}</div>` : '<div class="sq s-blank" title="Not in this framework"></div>').join('') +
-          `<div class="gn">${c.gain ? `+${c.gain} pts` : ''}</div>`).join('')}
+          inScope.map(f => (c.refs[f.key] || []).length ? `<div class="sq s-${c.byFw[f.key]}" title="${esc(c.name)} · ${esc(f.name)}: ${esc(c.refs[f.key].join(', '))}">${{ pass: '✓', partial: '!', fail: '✕', none: '–' }[c.byFw[f.key]]}</div>` : '<div class="sq s-blank" title="Not in this framework"></div>').join('') +
+          `<div class="gn">${c.gain ? `${c.gain} control${c.gain === 1 ? '' : 's'}` : ''}</div>`).join('')}
       </div></div>
       <div class="cp-hleg"><span class="sq s-pass">✓</span>Pass <span class="sq s-partial">!</span>Partial <span class="sq s-fail">✕</span>Fail <span class="sq s-none">–</span>No evidence <span class="sq s-blank"></span>Not in this framework</div></div>
 
@@ -161,7 +166,7 @@ window.VIEWS.compliance = {
       <h3 data-tab="Checks" style="margin-top:22px" id="ckTitle">Checks and evidence</h3>
       <div class="quick no-print" id="ckF">${[['all', 'All'], ['fail', 'Failing'], ['partial', 'Partial'], ['none', 'No evidence'], ['pass', 'Passing'], ['marked', 'Marked']].map(([k, l], i) => `<button type="button" data-s="${k}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div>
       <div class="tw"><table id="ckTable"></table></div>
-      <p class="sub">Frameworks show how many of their controls Liongard tests part of (no control is fully tested by data alone), and the results over those; a control fails if any check behind it fails. The posture and heat-map scores are an internal trend (pass 1, partial 0.5, fail 0, over checks with data). Attestations and your own evidence are shown beside the results and never count as a pass. <b>Marked done</b> becomes <b>Verified fixed</b> only when Liongard’s next data agrees, and <b>Reopened</b> if it doesn’t.</p>
+      <p class="sub">Frameworks show how many of their controls Liongard tests part of (no control is fully tested by data alone), and the results over those; a control fails if any check behind it fails. The posture score is an internal trend (pass 1, partial 0.5, fail 0, over the checks that could be read), never a compliance percentage. Attestations and your own evidence are shown beside the results and never count as a pass. <b>Marked done</b> becomes <b>Verified fixed</b> only when Liongard’s next data agrees, and <b>Reopened</b> if it doesn’t.</p>
 
       <h3 data-tab="Your answers" style="margin-top:22px" id="qTitle">Questions Liongard can’t answer</h3>
       <p class="sub" id="qSub"></p>
@@ -187,8 +192,8 @@ window.VIEWS.compliance = {
       <dialog id="mkDlg" class="cp-dlg"><form method="dialog" id="mkForm">
         <h3 id="mkTitle"></h3><p class="sub" id="mkSub"></p>
         <label>Note<textarea name="note" rows="3" maxlength="300"></textarea></label>
-        <label>Recorded by<input name="by" type="text" maxlength="80"></label>
-        <label id="mkUntilL">Accepted until<input name="until" type="date"></label>
+        <label><span id="mkByL">Recorded by</span><input name="by" type="text" maxlength="80"></label>
+        <label id="mkUntilL">Accepted until (12 months at most)<input name="until" type="date"></label>
         <div class="row-actions"><button class="btn" value="save">Save</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>
       </form></dialog>`;
   },
@@ -203,15 +208,15 @@ window.VIEWS.compliance = {
     }
     const shortOf = k => k === 'INS' ? 'Insurance' : (m.frameworks.find(f => f.key === k) || {}).short || k;
     const st = { pass: '<i class="tick t-ok">✓</i>', partial: '<i class="tick t-warn">!</i>', fail: '<i class="tick t-bad">✕</i>', none: '<i class="tick t-none">–</i>' };
-    const lab = { pass: 'Pass', partial: 'Partial', fail: 'Fail', none: 'No evidence' };
-    const STATE = { verified: ['ok', 'Verified fixed'], reopened: ['bad', 'Reopened'], awaiting: ['warn', 'Marked done'], attested: ['info', 'Attested'], exception: ['none', 'Exception'], expired: ['warn', 'Expired'], superseded: ['none', 'Evidence wins'] };
+    const lab = { pass: 'Pass', partial: 'Partial', fail: 'Fail', none: 'No evidence' }, labOf = c => (c.neutral ? 'Nothing to compare' : lab[c.status]);
+    const STATE = { verified: ['ok', 'Verified fixed'], reopened: ['bad', 'Reopened'], awaiting: ['warn', 'Marked done'], attested: ['info', 'Attested'], exception: ['none', 'Risk accepted'], expired: ['warn', 'Expired'], superseded: ['none', 'Evidence wins'] };
     const STATE_WHY = {
       verified: c => `Marked done ${fmtDate(c.mark.at, true)} · Liongard’s data confirms it`, reopened: c => `Marked done ${fmtDate(c.mark.at, true)} · Liongard’s newer data still shows it ${c.status === 'partial' ? 'partly' : 'failing'}`,
       awaiting: c => `Marked done ${fmtDate(c.mark.at, true)} · waiting for the next data pull`, attested: c => `Attested ${fmtDate(c.mark.at, true)}, renew by ${fmtDate(new Date(+new Date(c.mark.at) + 365 * 864e5).toISOString(), true)}`,
-      exception: c => `Risk accepted until ${c.mark.until ? fmtDate(c.mark.until, true) : 'further notice'}`, expired: c => c.mark.state === 'attested' ? `Attestation from ${fmtDate(c.mark.at, true)} is over 12 months old` : `Exception ended ${fmtDate(c.mark.until, true)}`,
-      superseded: c => `${c.mark.state === 'attested' ? 'Attested' : 'Exception recorded'} ${fmtDate(c.mark.at, true)}, but Liongard now has data for this check`,
+      exception: c => c.mark.until ? `Risk accepted until ${fmtDate(c.mark.until, true)}` : 'Risk accepted with no end date: accept it again with an approver and a date', expired: c => c.mark.state === 'attested' ? `Attestation from ${fmtDate(c.mark.at, true)} is over 12 months old` : `Accepted risk ended ${c.mark.until ? fmtDate(c.mark.until, true) : `12 months after ${fmtDate(c.mark.at, true)}`}`,
+      superseded: c => `${c.mark.state === 'attested' ? 'Attested' : 'Risk accepted'} ${fmtDate(c.mark.at, true)}, but Liongard now has data for this check`,
     };
-    const PAGE_NAME = { identity: 'Identity & access', coverage: 'Stack coverage', network: 'Network & firmware', email: 'Email & domain security', licences: 'Licence reconciliation', stack: 'Customer stack', inspectors: 'Inspector health' };
+    const PAGE_NAME = { identity: 'Identity & access', coverage: 'Stack coverage', network: 'Network & firmware', email: 'Email & domains', licences: 'Licence reconciliation', stack: 'Customer stack', inspectors: 'Inspector health' };
     const ANS = { yes: ['ok', 'Yes'], partly: ['warn', 'Partly'], no: ['bad', 'No'] };
     const reload = () => (typeof load === 'function' ? load(false) : location.reload());
     const srcText = c => !c.sources ? '' : `<div class="cp-src">${c.sources.tools.slice(0, 4).map(t => toolName(t)).join(' ')}${c.sources.tools.length > 4 ? ` +${c.sources.tools.length - 4} more` : ''} · ${c.sources.days == null ? 'no data yet' : c.sources.days === 0 ? 'read today' : `oldest read ${agoText(c.sources.days)}`}${c.sources.stale ? ` · <b class="cp-stale">${c.sources.stale} of ${c.sources.of} stale or failing</b>` : ''}</div>`;
@@ -219,10 +224,13 @@ window.VIEWS.compliance = {
     const whyText = c => c.status === 'none' && c.noEvidence && !String(c.evidence || '').includes(c.noEvidence.text) ? `<div class="sub" style="margin:2px 0 0">${esc(c.noEvidence.text)}</div>`
       : c.status === 'partial' && c.reason && c.reason.code !== 'seeEvidence' ? `<div class="sub" style="margin:2px 0 0">In part because ${esc(c.reason.text.charAt(0).toLowerCase() + c.reason.text.slice(1))}</div>` : '';
     const fixText = c => c.status === 'partial' && c.reason && c.reason.fix ? c.reason.fix : c.fix;
-    const stateTag = c => c.state ? `<div><span class="cp-tag t-${STATE[c.state][0]}">${STATE[c.state][1]}</span></div><div class="sub" style="margin:2px 0 0">${esc(STATE_WHY[c.state](c))}${c.mark.note ? ` · “${esc(c.mark.note)}”` : ''}${c.mark.by ? ` · ${esc(c.mark.by)}` : ''}</div>` : '';
+    // Every change to a mark is kept (main.js itemHistory): shown on demand, newest first.
+    const histBtn = key => window.portal && window.portal.itemHistory ? `<button type="button" class="linkish no-print" data-hist="${esc(key)}">History</button><div class="sub cp-hist" style="margin:0" hidden></div>` : '';
+    const STATE_WORD = { none: 'nothing recorded', done: 'marked done', attested: 'attested', exception: 'risk accepted', yes: 'yes', partly: 'partly', no: 'no' };
+    const stateTag = c => c.state ? `<div><span class="cp-tag t-${STATE[c.state][0]}">${STATE[c.state][1]}</span></div><div class="sub" style="margin:2px 0 0">${esc(STATE_WHY[c.state](c))}${c.mark.note ? ` · “${esc(c.mark.note)}”` : ''}${c.mark.by ? ` · ${c.mark.state === 'exception' ? 'approved by ' : ''}${esc(c.mark.by)}` : ''}</div>${histBtn(c.key)}` : '';
     const actions = c => c.unread ? '' : `<div class="cp-acts no-print">${
       c.mark ? `<button type="button" class="btn ghost sm" data-mk="clear" data-k="${c.key}">Clear mark</button>`
-      : c.status === 'none' ? '<span class="sub" style="margin:0">Record your own evidence on its controls under Record evidence below</span>'
+      : c.neutral ? '' : c.status === 'none' ? '<span class="sub" style="margin:0">Record your own evidence on its controls under Record evidence below</span>'
       : c.status === 'pass' ? '' : `<button type="button" class="btn ghost sm" data-mk="done" data-k="${c.key}">Mark done</button><button type="button" class="btn ghost sm" data-mk="exception" data-k="${c.key}">Accept risk</button>`}</div>`;
     // With no framework picked, references are listed for the frameworks in scope only.
     const scoped = new Set(m.frameworks.filter(f => f.scope !== 'out').map(f => f.key));
@@ -230,11 +238,11 @@ window.VIEWS.compliance = {
     let fw = '', s = 'all';
     const draw = () => {
       const f = m.frameworks.find(x => x.key === fw);
-      const rows = m.checks.filter(c => (!fw || (c.refs[fw] || []).length) && (s === 'all' || (s === 'marked' ? !!c.mark : c.status === s)));
+      const rows = m.checks.filter(c => (!fw || (c.refs[fw] || []).length) && (s === 'all' || (s === 'marked' ? !!c.mark : c.status === s && !(s === 'none' && c.neutral))));
       $('ckTitle').textContent = f ? `${f.name}: checks and evidence` : 'Checks and evidence';
       $('ckTable').innerHTML = `<thead><tr><th>Check</th><th>Result</th><th>Evidence from Liongard</th><th>What to do</th><th>${f ? esc(f.key) : 'Frameworks'}</th></tr></thead><tbody>` + (rows.map(c => `<tr>
         <td class="wrap" style="min-width:180px"><b>${esc(c.name)}</b>${c.page ? `<div class="sub" style="margin:0">${pageA(c.page, '', `${PAGE_NAME[c.page] || c.page} →`)}</div>` : ''}</td>
-        <td data-csv="${lab[c.status]}${c.state ? ` (${STATE[c.state][1]})` : ''}" style="min-width:150px"><span style="white-space:nowrap">${st[c.status]} ${lab[c.status]}</span>${stateTag(c)}</td>
+        <td data-csv="${labOf(c)}${c.state ? ` (${STATE[c.state][1]})` : ''}" style="min-width:150px"><span style="white-space:nowrap">${st[c.status]} ${labOf(c)}</span>${stateTag(c)}</td>
         <td class="wrap">${esc(c.evidence)}${(c.items || []).length ? ` <button type="button" class="linkish no-print" data-affected="${c.key}">See ${c.items.length} affected ›</button>` : ''}${whyText(c)}${srcText(c)}</td><td class="wrap">${esc(fixText(c))}${actions(c)}</td>
         <td class="wrap mono" style="font-size:var(--fs-12)">${f ? esc((c.refs[fw] || []).join(', ')) : refList(c.refs)}</td></tr>`).join('') || '<tr><td colspan="5">No checks match.</td></tr>') + '</tbody>';
       document.querySelectorAll('.fwcard').forEach(b => b.classList.toggle('picked', b.dataset.fw === fw));
@@ -252,7 +260,7 @@ window.VIEWS.compliance = {
     // ---------- Record evidence: every control of one framework, with buttons to record your own evidence ----------
     const PST = { pass: ['Pass', 'c-ok', 'var(--ok)'], partial: ['Partial', 'c-warn', 'var(--warn)'], inpart: ['Evidenced in part', 'c-warn', 'var(--warn)'], fail: ['Fail', 'c-crit', 'var(--crit)'],
       risk: ['Accepted risk', 'c-crit', 'var(--crit)'], attested: ['Attested', 'c-blue', 'var(--blue)'], recorded: ['Recorded by you', 'c-blue', 'var(--blue)'], awaiting: ['Awaiting attestation', 'c-none', 'var(--line)'],
-      expired: ['Record expired', 'c-warn', 'var(--warn)'], na: ['Not tested by Liongard', 'c-none', 'var(--line)'], noev: ['No evidence', 'c-none', 'var(--line)'] };
+      expired: ['Record expired', 'c-warn', 'var(--warn)'], na: ['Not tested by Liongard', 'c-none', 'var(--line)'], noev: ['No evidence', 'c-none', 'var(--line)'], neutral: ['Nothing to compare', 'c-none', 'var(--line)'] };
     const RES = { met: 'Met', partly: 'Partly met', notmet: 'Not met', na: 'Not applicable' };
     const remBy = Object.fromEntries((m.remediation || []).map(r => [r.id, r]));
     let evShow = 'all', evOpen = false;
@@ -262,7 +270,7 @@ window.VIEWS.compliance = {
       const f = m.frameworks.find(x => x.key === fwKey); if (!f) return '';
       const shown = f.controls.filter(c => evShow === 'all' || (evShow === 'ev' && ['pass', 'partial', 'inpart', 'fail', 'risk'].includes(c.status)) || (evShow === 'todo' && ['awaiting', 'na', 'expired'].includes(c.status)) || (evShow === 'mine' && c.mark));
       const block = c => {
-        const [label, chip, colr] = PST[c.status === 'na' && !c.outside ? 'noev' : c.status], res = c.checks.map(k => m.checks.find(x => x.key === k)).filter(Boolean);
+        const [label, chip, colr] = PST[c.neutral ? 'neutral' : c.status === 'na' && !c.outside ? 'noev' : c.status], res = c.checks.map(k => m.checks.find(x => x.key === k)).filter(Boolean);
         const liongard = ['full', 'partial'].includes(c.rating) && res.length;
         const items = liongard ? res.flatMap(x => (x.items || []).map(it => ({ ...it, check: x.key }))) : [];
         const mk = c.mark;
@@ -273,10 +281,10 @@ window.VIEWS.compliance = {
           ? `<div><span class="sub" style="margin:0">${esc(x.name)}</span>${x.sources.items.map(i => `<div>${esc(i.inspector)} · ${ago(i.days)}${i.role === 'population' ? ' · lists the population only' : ''}${i.context ? ' · context only' : ''}${i.stale ? ' <b class="cp-stale">· stale, set aside</b>' : ''}</div>`).join('')}</div>`
           : `<div>${esc(x.sources.tools.join(', '))} · ${ago(x.sources.days)}</div>`).join('') : '';
         const exRows = items.slice(0, 60).map(it => { const r = remBy[`${it.check}|${it.t}`.slice(0, 300)]; return `<tr><td>${esc(it.t)}</td><td>${esc(it.d || '')}</td><td>${r ? `${esc(r.owner || 'No owner')}${r.due ? ` · due ${esc(fmtDate(r.due, true))}` : ''} · ${esc((REM_STATE[r.state] || [r.state])[0])}` : '<span class="sub" style="margin:0">Not on the remediation list</span>'}</td></tr>`; }).join('');
-        const recordBox = mk ? `<div class="cp-rec${mk.state === 'exception' ? ' risk' : ''}"><h4>${mk.state === 'exception' ? `Accepted risk${mk.until ? ` until ${esc(fmtDate(mk.until, true))}` : ''}` : mk.state === 'recorded' ? `Recorded by you: ${esc(RES[mk.result] || '')}` : 'Attestation'}</h4>
+        const recordBox = mk ? `<div class="cp-rec${mk.state === 'exception' ? ' risk' : ''}"><h4>${mk.state === 'exception' ? `Accepted risk${mk.viaCheck ? ` on ${esc(mk.viaCheck.join(', '))}` : ''}${mk.until ? ` until ${esc(fmtDate(mk.until, true))}` : ''}` : mk.state === 'recorded' ? `Recorded by you: ${esc(RES[mk.result] || '')}` : 'Attestation'}</h4>
             <p>${mk.state === 'attested' ? '“' : ''}${esc(mk.note || '')}${mk.state === 'attested' ? '”' : ''}</p>
-            <p class="sub" style="margin:2px 0 0">${esc(mk.by || '')} · ${esc(fmtDate(mk.at, true))}${mk.ref ? ` · ${mk.state === 'exception' ? 'compensating controls' : 'evidence'}: ${esc(mk.ref)}` : ''} · ${mk.expired ? `<b class="cp-stale">expired${mk.until && new Date(mk.until) < new Date() ? ` ${esc(fmtDate(mk.until, true))}` : ' (12 months after it was recorded)'}: renew it</b>` : mk.until ? `${mk.state === 'exception' ? 'until' : 'expires'} ${esc(fmtDate(mk.until, true))}` : ''}${mk.state !== 'exception' ? ' · not verified by Liongard' : ''}</p></div>` : '';
-        const btns = `<div class="cp-acts no-print">${mk ? `<button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="${mk.state}">${mk.expired ? 'Renew' : 'Edit'}</button><button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="clear">Clear</button>`
+            <p class="sub" style="margin:2px 0 0">${mk.state === 'exception' && mk.by ? 'Approved by ' : ''}${esc(mk.by || '')} · ${esc(fmtDate(mk.at, true))}${mk.ref ? ` · ${mk.state === 'exception' ? 'compensating controls' : 'evidence'}: ${esc(mk.ref)}` : ''} · ${mk.expired ? `<b class="cp-stale">expired${mk.until && new Date(mk.until) < new Date() ? ` ${esc(fmtDate(mk.until, true))}` : ' (12 months after it was recorded)'}: renew it</b>` : mk.until ? `${mk.state === 'exception' ? 'until' : 'expires'} ${esc(fmtDate(mk.until, true))}` : ''}${mk.state !== 'exception' ? ' · not verified by Liongard' : ''}</p>${mk.viaCheck || mk.from === 'report' ? '' : histBtn(c.key)}</div>` : '';
+        const btns = `<div class="cp-acts no-print">${mk && mk.viaCheck ? '<span class="sub" style="margin:0">Accepted on the check itself: change it under Checks</span>' : mk && mk.from === 'report' ? '<span class="sub" style="margin:0">Accepted in Compliance reports: change it there</span>' : mk ? `<button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="${mk.state}">${mk.expired ? 'Renew' : 'Edit'}</button><button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="clear">Clear</button>`
           : c.status === 'awaiting' ? `<button type="button" class="btn sm" data-ctl="${esc(c.key)}" data-act="attested">Attest</button>`
           : c.status === 'na' ? `<button type="button" class="btn sm" data-ctl="${esc(c.key)}" data-act="recorded">Record your evidence</button>`
           : ['fail', 'partial'].includes(c.status) ? `<button type="button" class="btn ghost sm" data-ctl="${esc(c.key)}" data-act="exception">Accept risk</button>` : ''}</div>`;
@@ -325,7 +333,8 @@ window.VIEWS.compliance = {
       const mk = c.mark && c.mark.state === act ? c.mark : null;
       fm.elements.note.value = mk ? mk.note || '' : ''; fm.elements.by.value = mk ? mk.by || '' : ''; fm.elements.ref.value = mk ? mk.ref || '' : '';
       fm.elements.result.value = mk && mk.result ? mk.result : 'met';
-      fm.elements.until.value = mk && mk.until && !mk.expired ? mk.until : new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);   // 12 months by default
+      fm.elements.until.value = mk && mk.until && !mk.expired ? mk.until : new Date(Date.now() + (act === 'exception' ? 90 : 365) * 864e5).toISOString().slice(0, 10);   // 12 months by default; 90 days for a risk
+      fm.elements.until.max = act === 'exception' ? maxUntil() : '';
       ctlDlg.returnValue = '';
       ctlDlg.onclose = async () => {
         if (ctlDlg.returnValue !== 'save') return;
@@ -374,16 +383,24 @@ window.VIEWS.compliance = {
     }));
     $('ckF').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; [...$('ckF').children].forEach(x => x.setAttribute('aria-pressed', x === b)); s = b.dataset.s; draw(); });
     // Marks: Mark done / Attest / Accept risk open a short form; Clear removes the mark.
+    // The last day an accepted risk can run to: the same date next year.
+    const maxUntil = () => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10); };
     const dlg = $('mkDlg');
     const TITLES = { done: ['Mark done', 'It shows as “Marked done” until Liongard’s next data pull confirms it, then “Verified fixed”. If the data still fails, it reopens.'],
-      attested: ['Attest', 'Liongard has no evidence for this check. Record who confirmed it and how. Attestations count as a pass for 12 months, and Liongard evidence replaces them when it appears.'],
-      exception: ['Accept risk', 'The check keeps its result and score. The exception is shown in reports with your reason until the date you set.'] };
+      attested: ['Attest', 'Liongard has no evidence for this check. Record who confirmed it and how. Attestations last 12 months and never count as a pass. Liongard evidence replaces them when it appears.'],
+      exception: ['Accept risk', 'The check keeps its result and score. The accepted risk also shows in Compliance reports, on every control this check holds back, with the approver and reason, until the date you set.'] };
     const openMark = (key, state, isQ) => {
       const c = isQ ? m.questions.find(q => q.key === key) : m.checks.find(x => x.key === key);
       $('mkTitle').textContent = isQ ? `${ANS[state][1]}: ${c.name}` : `${TITLES[state][0]}: ${c.name}`;
       $('mkSub').textContent = isQ ? 'Add how you know (for example where the document is kept). The answer is shown beside the question.' : TITLES[state][1];
       $('mkUntilL').hidden = state !== 'exception';
-      $('mkForm').reset(); dlg.returnValue = '';
+      const risk = state === 'exception', fm = $('mkForm');
+      fm.reset(); dlg.returnValue = '';
+      // An accepted risk names who approved it and ends within 12 months.
+      $('mkByL').textContent = risk ? 'Approved by at the client (name and role)' : 'Recorded by';
+      fm.elements.by.required = risk; fm.elements.until.required = risk; fm.elements.note.required = risk;
+      const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+      fm.elements.until.min = day(1); fm.elements.until.max = maxUntil(); if (risk) fm.elements.until.value = day(90);
       dlg.onclose = async () => {
         if (dlg.returnValue !== 'save') return;
         const d = new FormData($('mkForm'));
@@ -397,6 +414,18 @@ window.VIEWS.compliance = {
       const isQ = !!b.dataset.q, key = b.dataset.q || b.dataset.k, state = b.dataset.a || b.dataset.mk;
       if (state === 'clear') { try { await window.portal.setComplianceMark({ key: isQ ? `q:${key}` : key, state: 'clear' }); reload(); } catch (err) { $('statusLine').textContent = `Couldn’t save: ${cleanErr(err)}`; } return; }
       openMark(key, state, isQ);
+    });
+    $('panelBody').addEventListener('click', async e => {
+      const b = e.target.closest('[data-hist]'); if (!b) return;
+      e.preventDefault();
+      const box = b.nextElementSibling;
+      if (!box.hidden) { box.hidden = true; return; }
+      try {
+        const list = await window.portal.itemHistory('compliance', b.dataset.hist);
+        const word = t => STATE_WORD[t] || String(t || '');
+        box.innerHTML = list.length ? [...list].reverse().map(x => `<div>${esc(fmtDate(x.at, true))}: ${esc(word(x.from))} → <b>${esc(word(x.to))}</b>${x.by ? ` · ${esc(x.by)}` : ''}${x.until ? ` · until ${esc(fmtDate(x.until, true))}` : ''}</div>`).join('') : 'No changes recorded yet.';
+      } catch (err) { box.textContent = `Couldn’t read the history: ${cleanErr(err)}`; }
+      box.hidden = false;
     });
     // ---------- Drill-down: area (or framework × area) → checks → the people, devices and network gear behind them ----------
     const AREA_KEYS = Object.fromEntries(m.areas.map(a => [a.name, a.keys]));
@@ -421,7 +450,8 @@ window.VIEWS.compliance = {
       root.querySelector('.cp-dr-x').focus();
       return root;
     };
-    const tagOf = c => `<span class="cp-tag t-${c.unread || c.status === 'none' ? 'none' : c.status === 'pass' ? 'ok' : c.status === 'partial' ? 'warn' : 'bad'}">${c.unread ? 'Not read' : lab[c.status]}</span>`;
+    // With a framework picked, the result as that framework reads it (the same as its cell and the reports).
+    const tagOf = (c, fwKey) => { const v = (fwKey && c.byFw[fwKey]) || c.status; return `<span class="cp-tag t-${c.unread || v === 'none' ? 'none' : v === 'pass' ? 'ok' : v === 'partial' ? 'warn' : 'bad'}">${c.unread ? 'Not read' : c.neutral ? labOf(c) : lab[v]}</span>`; };
     const openArea = (area, fwKey) => {
       const f = fwKey && m.frameworks.find(x => x.key === fwKey);
       const list = m.checks.filter(c => (AREA_KEYS[area] || []).includes(c.key) && (!f || (c.refs[fwKey] || []).length));
@@ -429,9 +459,9 @@ window.VIEWS.compliance = {
       const v = cell && cell.score;
       crumbs = [{ label: f ? `${shortOf(f.key)} · ${area}` : area, open: () => openArea(area, fwKey) }];
       const items = list.flatMap(c => (c.items || []).map(it => [c, it]));
-      const root = dr(`${f ? `${f.name} · ` : ''}${area}: ${v == null ? 'no data' : `${v.toFixed(1)} out of 10`}`,
+      const root = dr(`${f ? `${f.name} · ` : ''}${area}${f ? '' : `: ${v == null ? 'no data' : `${v.toFixed(1)} out of 10`}`}`,
         `${v != null && v < m.target ? `<span class="cp-tag t-bad">below target ${m.target}</span> · ` : ''}${list.length} check${list.length === 1 ? '' : 's'}${items.length ? ` · ${items.length} affected` : ''}. Pick a check to see what’s affected.`,
-        list.map(c => `<button type="button" class="cp-li" data-check="${c.key}"${(c.items || []).length ? '' : ' data-empty="1"'}>${tagOf(c)}<span><b>${esc(c.name)}</b><span class="sub" style="margin:0;display:block">${(c.items || []).length ? `${c.items.length} affected · ${esc(c.fix || '')}` : esc(c.evidence)}</span></span><span class="sub" style="margin:0">${(c.items || []).length ? 'Open ›' : ''}</span></button>`).join('') || '<p class="sub">No checks in this area.</p>',
+        list.map(c => `<button type="button" class="cp-li" data-check="${c.key}"${(c.items || []).length ? '' : ' data-empty="1"'}>${tagOf(c, fwKey)}<span><b>${esc(c.name)}</b><span class="sub" style="margin:0;display:block">${(c.items || []).length ? `${c.items.length} affected · ${esc(c.fix || '')}` : esc(c.evidence)}</span></span><span class="sub" style="margin:0">${(c.items || []).length ? 'Open ›' : ''}</span></button>`).join('') || '<p class="sub">No checks in this area.</p>',
         items.length ? `<button type="button" class="btn ghost msp" id="cpAddArea">Add all ${items.length} affected to the remediation list</button>` : '');
       root.querySelectorAll('[data-check]').forEach(b => b.onclick = () => { if (!b.dataset.empty) openCheck(b.dataset.check); });
       const all = root.querySelector('#cpAddArea'); if (all) all.onclick = () => addRem(items, () => openArea(area, fwKey));
@@ -441,11 +471,11 @@ window.VIEWS.compliance = {
       const items = c.items || [];
       crumbs = [...crumbs.filter(x => x.key !== key), { key, label: c.name, open: () => openCheck(key) }];
       const fws = m.frameworks.filter(f => f.scope !== 'out' && (c.refs[f.key] || []).length).map(f => shortOf(f.key)).join(', ');
-      const root = dr(c.name, `${tagOf(c)} · ${items.length} affected${fws ? ` · counts toward ${esc(fws)}` : ''}${c.gain ? ` · fixing it adds ${c.gain} framework points` : ''}`,
+      const root = dr(c.name, `${tagOf(c)} · ${items.length} affected${fws ? ` · counts toward ${esc(fws)}` : ''}${c.gain ? ` · it holds back ${c.gain} control${c.gain === 1 ? '' : 's'} in scope` : ''}`,
         `${c.fix ? `<div class="cp-fixbox"><b>How to fix:</b> ${esc(c.fix)}</div>` : ''}<p class="sub" style="margin:0 0 6px">${esc(c.evidence)}</p>` +
         (items.map((it, i) => `<div class="cp-li static"><span class="cp-kind">${esc(it.kind)}</span>
           <span><b>${it.link ? lgA(lgFor(ctx, it.link), esc(it.t)) : esc(it.t)}</b><span class="sub" style="margin:0;display:block">${esc(it.d)}</span>
-          <span class="sub" style="margin:0;display:block">${it.tool ? `${toolName(it.tool)} · ` : ''}${pageA(PAGE_FOR[it.kind] || c.page, it.t, `${{ identity: 'Identity & access', coverage: 'Stack coverage', email: 'Email & domain security', network: 'Network & firmware', inspectors: 'Inspector health', stack: 'Customer stack' }[PAGE_FOR[it.kind] || c.page] || 'Details'} →`)}</span></span>
+          <span class="sub" style="margin:0;display:block">${it.tool ? `${toolName(it.tool)} · ` : ''}${pageA(PAGE_FOR[it.kind] || c.page, it.t, `${{ identity: 'Identity & access', coverage: 'Stack coverage', email: 'Email & domains', network: 'Network & firmware', inspectors: 'Inspector health', stack: 'Customer stack' }[PAGE_FOR[it.kind] || c.page] || 'Details'} →`)}</span></span>
           ${onList.has(rid(key, it)) ? '<span class="cp-tag t-ok">On the list</span>' : `<button type="button" class="btn ghost sm msp" data-add="${i}">+ Remediation list</button>`}</div>`).join('') || '<p class="sub">Nothing listed for this check.</p>') +
         (c.items && c.items.length >= 500 ? '<p class="sub">Showing the first 500.</p>' : ''),
         items.some(it => !onList.has(rid(key, it))) ? `<button type="button" class="btn" id="cpAddAll">Add all ${items.filter(it => !onList.has(rid(key, it))).length} to the remediation list</button><span class="sub" style="margin:0">Severity: ${esc(m.severities[key] || 'Medium')} (you can change it on the list)</span>` : items.length ? '<span class="sub" style="margin:0">Everything here is on the remediation list.</span>' : '');
@@ -485,7 +515,7 @@ window.VIEWS.compliance = {
     draw(); drawEv();
   },
   how: m => [
-    'Built from the same data and rules as Stack coverage, Identity & access, Email & domain security, Network & firmware, Inspector health and Licence reconciliation, with the same coverage policy and shared Liongard metrics, so every page agrees.',
+    'Built from the same data and rules as Stack coverage, Identity & access, Email & domains, Network & firmware, Inspector health and Licence reconciliation, with the same coverage policy and shared Liongard metrics, so every page agrees.',
     'Framework references, the client profile rules, posture areas and scoring: src/main/panels/compliance.js',
     'Kept on this computer: the client profile (one per client, shared with Compliance reports and kept encrypted in its report data; the target and frameworks added or taken out here in settings.json), marks and answers (compliance-status.json) and a score snapshot per data pull (compliance-history.json).',
     `Snapshots saved for this client: ${m.history.length}.`,

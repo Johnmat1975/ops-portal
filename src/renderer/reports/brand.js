@@ -1,4 +1,4 @@
-// S9 Brand (WP13): the MSP's name, logo (with alt text or a "decorative" flag), one brand colour with live contrast
+// S9 Brand: the MSP's name, logo (with alt text or a "decorative" flag), one brand colour with live contrast
 // ratios and the status-collision warning, the disclaimer, sign-off defaults, default page size and report language,
 // and the picked client's logo.
 //

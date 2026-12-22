@@ -7,9 +7,9 @@ document.body.dataset.page = 'home';
 // Home.
 // Still a card launcher (the owner's model: data only behind the click), laid out to fit one 1440×900 screen:
 //   1. Start here: Overview, Action plan and Monthly maintenance as three larger cards, each with its status badge.
-//   2. This client: {name}, the four job groups (Today / Security / QBR & commercial / Estate & tools, from GROUPS) as four
+//   2. This client: {name}, every other page in the four job groups (Today / Security / QBR & commercial / Estate & tools, from GROUPS) as four
 //      columns of one-line cards: icon, name, one short line, count badge (the full description is on hover).
-//   3. All clients below: the Command Centre's seven views as the same one-line cards, unlocked by a key alone.
+//   3. All clients below: the Command Centre's views as the same one-line cards, unlocked by a key alone.
 // Badges come only from models already cached on this computer (panel:cached); with no cache there's no badge.
 // Both bands still fold away (remembered on this computer); Present mode hides All clients (it lists every client).
 const START = ['overview', 'actions', 'maintenance'];
@@ -21,7 +21,7 @@ const FT = '<span class="ft"><span class="badge" hidden></span></span>';
 // A one-line card (This client's columns and All clients): the name and one short line; the badge on the right.
 const rowCard = (x, attrs, href, line, title) => `<a class="lc lc-row"${attrs} href="${href}" title="${esc(title)}"><span class="ic">${svg(x.ic)}</span><span class="lc-t">${esc(x.t)}</span><span class="lc-s">${esc(line)}</span>${FT}</a>`;
 const pageCard = x => rowCard(x, ` data-id="${x.id}"${x.client ? ' data-client=""' : ''}`, pageHref(x), x.s || x.d, x.d);
-const ccCard = x => rowCard(x, `${x.v === 'today' ? ' id="ccCard"' : ''} data-cc="${x.v}"`, `command.html?v=${x.v}`, x.d, x.d).replace('class="lc lc-row"', 'class="lc lc-row cc-lc"');
+const ccCard = x => rowCard(x, `${x.v === 'today' ? ' id="ccCard"' : ''} data-cc="${x.v}"`, `command.html?v=${x.v}`, x.s || x.d, x.d).replace('class="lc lc-row"', 'class="lc lc-row cc-lc"');
 // A Start here card: bigger, with its name as a heading, the short line, and the status badge in words.
 const startCard = x => `<a class="lc lc-start" data-id="${x.id}"${x.client ? ' data-client=""' : ''} href="${pageHref(x)}" title="${esc(x.d)}"><span class="ic">${svg(x.ic)}</span><h3>${esc(x.t)}</h3><p>${esc(x.s || x.d)}</p><span class="ft"><span class="badge" hidden></span><span class="feeds"></span></span></a>`;
 $('launcher').innerHTML = '<div class="lw">' +
@@ -29,7 +29,7 @@ $('launcher').innerHTML = '<div class="lw">' +
   `<section class="hm-sec hm-client" id="clientBand" aria-labelledby="clientH"><h2 class="hm-h" id="clientH">${bandTog('client', 'clientBandBody', 'This client: <b id="bandClient">none picked yet</b>')}</h2>` +
   `<div class="card pick-card" id="pickCard" hidden><span class="ic">${svg('search')}</span><div><h3>Pick a client to open its pages</h3><p class="sub" id="launcherNote">Overview, Action plan, Identity, Stack coverage, Compliance and the rest open for one client at a time.</p></div><button type="button" class="btn" id="pickBtn">Pick a client</button></div>` +
   `<div class="hm-cols" id="clientBandBody"${bandOpen('client') ? '' : ' hidden'}>` +
-  NAV_GROUPS.map((g, i) => `<section class="group client-g" aria-labelledby="jobH${i}"><h3 class="hm-col-h" id="jobH${i}">${esc(g.g)}</h3><div class="cards">${g.items.map(pageCard).join('')}</div></section>`).join('') +
+  NAV_GROUPS.map((g, i) => `<section class="group client-g" aria-labelledby="jobH${i}"><h3 class="hm-col-h" id="jobH${i}">${esc(g.g)}</h3><div class="cards">${g.items.filter(x => !START.includes(x.id)).map(pageCard).join('')}</div></section>`).join('') +
   '</div></section>' +
   `<section class="hm-sec cc-band" aria-labelledby="ccH"><h2 class="hm-h" id="ccH">${bandTog('cc', 'ccBandBody', 'All clients')} <span class="band-note" id="ccNote"></span></h2><div class="cards hm-cc" id="ccBandBody"${bandOpen('cc') ? '' : ' hidden'}>${CC_NAV.map(ccCard).join('')}</div></section>` +
   '</div><div class="card stackline" id="stackCard" hidden></div>';
@@ -236,7 +236,6 @@ async function paintBadges(s) {
   if (!s.ready || !window.portal.cachedPanel) return;
   // Overview first: it also fills the health ribbon and the freshness pill. The Action plan next: a badge is red only
   // when its page holds an open Critical or High action (calmBadge), otherwise amber.
-  // A page can have two cards (Start here and its column), so each page is read once and both cards get the badge.
   const ids = [...new Set(['actions', 'overview', ...cards.map(el => el.dataset.id).filter(id => !BADGE_SKIP.includes(id))])];
   let hot = null;
   for (const id of ids) {

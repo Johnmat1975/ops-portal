@@ -41,7 +41,7 @@
     }
     if (!nav.alive()) return;
     const items = envs.items || [];
-    // U8: the picked client's live Liongard name is the one name shown everywhere (nav, subtitles, Settings).
+    // the picked client's live Liongard name is the one name shown everywhere (nav, subtitles, Settings).
     if (window.App.syncClientName && await window.App.syncClientName(items)) { const fresh = window.App.settings(); if (fresh && fresh.env) s.env = fresh.env; }
     if (!nav.alive()) return;
     const metaOf = new Map(((info && info.clients) || []).filter(c => c.instance === (s.instance || 'synth')).map(c => [c.envId, c]));
@@ -105,7 +105,7 @@
         if (before !== env.ID) window.App.resetWizard();
       } catch (err) { status.textContent = errorText(err); status.className = 'app-status is-error'; return; }
       announce(`${env.Name} picked.`);
-      // Wave 2c (UX9): the top bar's switcher opens this with `next` (the same section); the same client goes back.
+      // Wave 2c: the top bar's switcher opens this with `next` (the same section); the same client goes back.
       if (purpose === 'switch' && before === env.ID && window.App.goBack) return window.App.goBack();
       if (params.next) return go(params.next, params.nextParams || {});
       if (purpose === 'switch' || purpose === 'pick') return go('home');

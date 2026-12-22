@@ -1,4 +1,4 @@
-/* Screen styles for S0-S5 and S10 (WP11). Every class starts app- (UI §2: app- for the shell, rpt- for the report,
+/* Screen styles for S0-S5 and S10. Every class starts app- (UI §2: app- for the shell, rpt- for the report,
    so report CSS in the preview iframe never collides with these). Colours only from tokens.css; no raw colours here. Status colours mean status only, and every chip carries a word. */
 
 /* ---------- Page frame: the Ops page anatomy, docs/reviews/
@@ -38,9 +38,9 @@ main>.shell-powered{max-width:none;margin:0;padding:20px 0 0}
 .app-tab:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:-2px}
 .app-tab-n{min-width:20px;padding:0 6px;border-radius:999px;font:700 var(--fs-12)/1.5 var(--f-app);text-align:center;background:var(--surface-sunken);color:var(--text)}
 @media (max-width:640px){.app-tabslot{position:static}}
-/* "This client / All clients" on Drafts and Report history: an in-page filter (UX9). */
+/* "This client / All clients" on Drafts and Report history: an in-page filter. */
 .app-filterbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
-/* The wizard's action bar (UX7): the step's Back / summary / Continue row sticks to the foot of the window, on the page
+/* The wizard's action bar: the step's Back / summary / Continue row sticks to the foot of the window, on the page
    colour with a hairline above (no panel to sit in). */
 .app-actions.app-wizbar{position:sticky;bottom:0;z-index:15;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:20px 0 0;padding:12px 0;background:var(--surface-page);border-top:1px solid var(--line-frame)}
 .app-wizbar-sum{flex:1 1 220px;margin:0;text-align:center;color:var(--text-muted);font-size:var(--fs-sm)}
@@ -211,7 +211,7 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
 .app-part{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface-sunken)}
 .app-part-l{flex:1;min-width:200px;font-weight:700}
 .app-part-e{flex-basis:100%;margin:0;color:var(--sev-crit-ink);font-size:var(--fs-13)}
-/* B2: the reason beside a "Couldn't read (403)" chip in the Evidence by area table. */
+/* the reason beside a "Couldn't read (403)" chip in the Evidence by area table. */
 .app-secret{display:flex;gap:6px;align-items:stretch}
 .app-secret input{flex:1 1 auto;min-width:0}
 .app-reveal{flex:none;min-width:64px}
@@ -244,7 +244,7 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
 .app-dialog-a{justify-content:flex-end;margin-top:18px}
 
 /* ===================================================================================================================
-   Report builder S6 and Issue and export S7 (WP12). app-bld- prefix. Tokens only; the preview paper is always light.
+   Report builder S6 and Issue and export S7. app-bld- prefix. Tokens only; the preview paper is always light.
    Three panes on wide windows: outline | editor | preview. Below 1280px the preview becomes a toggle (spec S6).
    Each pane scrolls on its own under the sticky bar; nothing sticky sits inside a pane, so focus is never hidden
    (WCAG 2.4.11). Every control here is at least 24×24px (WCAG 2.5.8, AC-26).
@@ -375,7 +375,7 @@ body.is-builder .app-pb{padding:16px}
 .app-bld-pf-items li{font-size:var(--fs-13)}
 .app-bld-fix{margin-left:8px}
 
-/* ---------- WP13: Report history (S8) and Brand (S9). Colours from tokens only; the brand swatches take their colours
+/* ---------- WP13: Report history and Brand. Colours from tokens only; the brand swatches take their colours
    from main's brand slot at run time (they show the report paper, which is always light). ---------- */
 .app-hist{list-style:none;margin:0;padding:0}
 .app-hist-card>h2{margin-bottom:2px}
@@ -463,17 +463,17 @@ body.is-builder .app-pb{padding:16px}
 /* A quiet button: secondary actions in a busy toolbar (Delete draft…). */
 .app-btn--quiet{background:transparent;color:var(--text-muted);border-color:transparent}
 .app-btn--quiet:not(:disabled):hover{color:var(--sev-crit-ink);border-color:var(--sev-crit);background:var(--sev-crit-tint)}
-/* U10: a required section is one lock icon with a tooltip. */
+/* a required section is one lock icon with a tooltip. */
 .app-bld-req{width:24px;height:24px;justify-content:center;cursor:help}
 .app-bld-req .app-ic{width:15px;height:15px}
-/* U5: the loading layer over the print preview until the frame has loaded. */
+/* the loading layer over the print preview until the frame has loaded. */
 .app-bld-paper{position:relative}
 .app-bld-pv-veil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--surface-sunken);color:var(--text-muted);font-weight:700}
 .app-bld-pv-veil[hidden]{display:none}
 .app-dt .app-num{font-family:var(--f-app)}
 .app-dt .app-tag{font-size:var(--fs-sm)}
 .app-more:has(.app-more-b[aria-expanded="true"]){z-index:30}
-/* Home: the hero, then the three remaining cards share the row (Settings moved to the nav, UI review Q2). */
+/* Home: the hero, then the three remaining cards share the row. */
 @container view (min-width:600px){.app-launcher{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* Must-fix language-picker (lang-picker.js): one report-language row, shown on Profile, Frameworks, the builder header
    and Issue and export. Colours from tokens.css only, so light and dark both work. */

@@ -1,7 +1,7 @@
-// Email & domain security view: in short, the client's mail protection, every domain in one table (detail on demand),
+// Email & domains view: in short, the client's mail protection, every domain in one table (detail on demand),
 // the records to publish grouped by DNS host, certificates, and a printable DNS change request.
 window.VIEWS.email = {
-  title: 'Email & domain security',
+  title: 'Email & domains',
   kpiItems: {
     'Domains': (m, c) => m.domains.map(d => ({ t: d.name, d: `${d.sends ? `Sends email (${d.mailVendor || 'host not identified'})` : 'Doesn’t send email'} · grade ${d.grade}`, url: d.sys && LG.system(c, d.sys.systemId, d.sys.systemDetailId), sev: d.spoofable ? 'bad' : 'ok' })),
     'Can be spoofed': (m, c) => m.domains.filter(d => d.spoofable).map(d => ({ t: d.name, d: `${d.sends ? 'Sends email' : 'Doesn’t send'} · DMARC: ${d.dmarc[2]} · SPF: ${d.spf[2]}`, url: d.sys && LG.system(c, d.sys.systemId, d.sys.systemDetailId), sev: d.sends ? 'bad' : 'warn' })),
@@ -17,7 +17,8 @@ window.VIEWS.email = {
     const unread = (m.unread || []).length ? `<div class="card flag warn"><p style="margin:0"><b>Couldn’t read ${m.unread.length} from Liongard:</b> ${m.unread.map(u => `${esc(u.kind)} ${lgA(LG.system(ctx, u.sys && u.sys.systemId, u.sys && u.sys.systemDetailId), esc(u.name || 'unnamed'))}`).join(', ')}. They aren’t scored on this page; refresh to try again.</p></div>` : '';
     if (!m.domains.length) return unread + '<div class="card"><h3>No domains inspected</h3><p class="sub">This client has no Internet Domain/DNS launchpoints with data. Add the client’s domains in Liongard to see them here.</p></div>';
     const tool = t => `<span class="prod">${toolIcon(t.inspector || t.name)}${lgA(LG.system(ctx, t.systemId, t.systemDetailId), esc(t.name))}${t.health === 'Failing' || t.health === 'Stale' ? ' <span class="chip c-warn">not reporting</span>' : ''}</span>`;
-    const tiles = m.mailTools.map(t => { const ok = t.tools.length || (t.seen || []).length; return `<div class="pt" style="--sev:${ok ? 'var(--ok)' : 'var(--line)'};--sev-text:${ok ? 'var(--sev-ok-ink)' : 'var(--sev-none-ink)'}"><div style="padding:10px 12px"><div class="pt-t">${esc(t.k)}</div>
+    const tiles = m.mailTools.map(t => { const ok = t.tools.length || (t.seen || []).length, quiet = t.tools.length && t.tools.every(x => x.health === 'Failing' || x.health === 'Stale'), green = ok && !quiet;   // a tool that isn't reporting gets no green edge
+      return `<div class="pt" style="--sev:${green ? 'var(--ok)' : 'var(--line)'};--sev-text:${green ? 'var(--sev-ok-ink)' : 'var(--sev-none-ink)'}"><div style="padding:10px 12px"><div class="pt-t">${esc(t.k)}</div>
       <div style="font-size:var(--fs-13)">${t.tools.map(tool).join(', ') || ''}${(t.seen || []).filter(x => !t.tools.some(y => y.name === x)).length ? `${t.tools.length ? '<br>' : ''}<span class="sub" style="margin:0">From DNS: ${esc(t.seen.filter(x => !t.tools.some(y => y.name === x)).join(', '))}</span>` : ''}${!ok ? '<span class="sub" style="margin:0">Not monitored in Liongard</span>' : ''}</div></div></div>`; }).join('');
     const fwd = m.fwd.length ? `<div class="card flag"><h3>External mail forwarding</h3><ul class="plain">${m.fwd.map(f => `<li><span><b>${esc(f.value)}</b> rule${+f.value === 1 ? '' : 's'} in ${lgA(LG.system(ctx, f.systemId, f.systemDetailId), esc(f.system))}${(f.list || []).length ? `<div class="sub" style="margin:2px 0 0">${(f.list || []).slice(0, 6).map(x => esc(typeof x === 'string' ? x : Array.isArray(x) ? x.join(' · ') : JSON.stringify(x))).join('<br>')}</div>` : ''}</span></li>`).join('')}</ul>
       <p class="sub">Mail forwarded outside the organisation is a common sign of a compromised mailbox. ${pageA('identity', '', 'Check the people on the Identity page →')}</p></div>` : '';

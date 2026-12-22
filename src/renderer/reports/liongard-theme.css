@@ -1,4 +1,4 @@
-/* Compliance reports' own base styles (WP11): the Light / System / Dark switch, buttons, launcher cards and the
+/* Compliance reports' own base styles: the Light / System / Dark switch, buttons, launcher cards and the
    first-run setup card, lifted from the Ops Portal's liongard-theme.css and portal.css launcher (.lc). Since Wave 2c
    (14 Dec 2026) the top bar and side menu are the Ops shell's (../shell.css) and the page header is the Ops one.
    Colours come only from tokens.css. The navy bar is navy in both themes, so text on it is white (or white at

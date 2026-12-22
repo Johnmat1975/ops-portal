@@ -4,7 +4,7 @@
 
 /* The top bar and the side menu moved to shell.css. */
 
-/* ---------- Command bar (X1): Ctrl/⌘ K. Clients (stay on this page), pages, and free text handed to Lookup ---------- */
+/* ---------- Command bar: Ctrl/⌘ K. Clients (stay on this page), pages, and free text handed to Lookup ---------- */
 .cmdk{position:fixed;inset:0;background:rgba(5,20,35,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:12vh;z-index:90}
 .cmdk[hidden]{display:none}
 .cmdk .box{width:min(620px,92vw);background:var(--surface-card);color:var(--text);border:1px solid var(--line-frame);border-radius:12px;box-shadow:var(--shadow-pop);overflow:hidden}

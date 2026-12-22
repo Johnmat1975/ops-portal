@@ -1,6 +1,6 @@
 // Top bar and app-wide chrome: the client switcher, the Light / System / Dark switch,
-// the ⌘K / Ctrl K command bar (X1), the client health ribbon (X2), "Present to client" (X3), launcher and side-menu
-// status and the Overview delta chips (S1). Loaded after shared.js, before the page's own script.
+// the ⌘K / Ctrl K command bar, the client health ribbon, "Present to client", launcher and side-menu
+// status and the Overview delta chips. Loaded after shared.js, before the page's own script.
 // Nothing here calls Liongard: badges, dots and the ribbon come only from models already cached on this computer.
 // The pure helpers at the top have no DOM access, so the tests can run them on their own.
 
@@ -59,13 +59,18 @@ function calmBadge(id, b, hot) {
   if (!b || b.tone !== 'act') return b;
   return hot && hot.has(id) ? b : { ...b, tone: 'review' };
 }
-// Side-menu dots: only for pages behind an Overview area that is "Act now". Nothing for Review.
-// The Overview's areas name what needs action; `tones` adds every page whose own verdict is Act now (shared with its status band).
-function navDots(areas, tones) {
+// Side-menu counts: how many critical and high actions are open on each page, grouped as the Overview's area
+// cards group them (the mail-forwarding item counts under Email & domains in both). Red only for critical, amber for high, and always a number, so the menu ranks the pages instead of
+// marking most of them with the same red dot. Nothing for medium or low.
+function navCounts(areas) {
   const out = {};
-  for (const a of areas || []) if (a && a.state === 'act' && a.page) (out[a.page] = out[a.page] || []).push(a.t);
-  for (const [id, t] of Object.entries(tones || {})) if (t === 'act' && !out[id]) out[id] = ['see the page'];
+  for (const a of areas || []) if (a && a.page && (a.critical || a.high)) { const c = out[a.page] = out[a.page] || { critical: 0, high: 0 }; c.critical += a.critical || 0; c.high += a.high || 0; }
   return out;
+}
+function navMark(c) {
+  if (!c || !(c.critical || c.high)) return '';
+  const words = [c.critical ? `${c.critical} critical` : '', c.high ? `${c.high} high` : ''].filter(Boolean).join(', ');
+  return `<span class="nv-n ${c.critical ? 'crit' : 'high'}" aria-hidden="true" title="${words}">${c.critical || c.high}</span><span class="sr-only nv-sr">: ${words} open</span>`;
 }
 
 // Overview counts and the change since the last different snapshot (delta chips). Kept per instance and client.
@@ -143,9 +148,109 @@ function paintTheme() {
 }
 function setTheme(t) { themeApply(t, document.documentElement, localStorage); paintTheme(); }
 
-// ---------- Present to client (X3) ----------
+// ---------- Present to client ----------
+// On a shared screen the client sees client wording (data-print-text, as in a PDF), a row of the pages that suit them, and
+// "Person 3" in place of every name Liongard lists as a person, until someone chooses to show names. A page that's for the
+// team isn't shown at all. Names and wording come back on exit.
+const PR = { m: null, words: null, forEnv: '', swaps: [], masks: [], obs: null, run: 0, dev: new Map() };
+const PR_ROLE = /^(admin|administrator|support|info|sales|office|accounts|helpdesk|reception|service|test|user|guest|root|scanner|backup|system|network|security|owner|unknown|everyone|liongard)$/i;
+const PR_PEOPLE = /^(people|users|persons|members|dormant|unused|admins|leavers|staff)$/i;
+// Every person's name, email and login in some page models → Map(lower-case text → "Person n"). One number per person;
+// `base` keeps the numbers already given (Identity's people first), so "Person 4" is the same person on every page.
+function personWords(models, base = new Map()) {
+  const people = new Map(), seen = new Set();
+  const isMail = v => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()), txt = v => (typeof v === 'string' ? v.trim() : '');
+  const add = o => {
+    const mail = [o.email, o.upn, o.mail, o.e].find(isMail); let name = [o.name, o.person, o.n, o.displayName, o.full].map(txt).find(Boolean) || '';
+    if (/^[\w-]+(\.[\w-]+)+$/.test(name)) name = '';   // a domain with a contact address isn't a person
+    const k = (mail || name).trim().toLowerCase(); if (!k) return;
+    const set = people.get(k) || people.set(k, new Set()).get(k);
+    for (const v of [mail, name, txt(o.username), txt(o.login)]) if (v && v.length > 3 && !PR_ROLE.test(v)) set.add(v.trim());
+  };
+  const walk = (o, key, deep) => {
+    if (!o || typeof o !== 'object' || deep > 7 || seen.has(o)) return; seen.add(o);
+    if (Array.isArray(o)) { for (const x of o) { if (typeof x === 'string') { if (PR_PEOPLE.test(key)) add(isMail(x) ? { email: x } : { name: x }); } else walk(x, key, deep + 1); } return; }
+    if (/^(Person|Admin account|Guest)$/.test(o.kind) || [o.email, o.upn, o.mail, o.e].some(isMail) || (PR_PEOPLE.test(key) && !o.kind)) add(o);
+    for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, k, deep + 1);
+  };
+  for (const m of models) walk(m, '', 0);
+  const out = new Map(base); let n = new Set(base.values()).size;
+  for (const [, set] of [...people].sort((a, b) => a[0].localeCompare(b[0]))) { if (!set.size) continue; const old = [...set].map(v => out.get(v.toLowerCase())).find(Boolean), label = old || `Person ${++n}`; for (const v of set) if (!out.has(v.toLowerCase())) out.set(v.toLowerCase(), label); }
+  return out;
+}
+const PR_MAIL = /[\w.+'’-]+@[\w-]+(?:\.[\w-]+)+/g, PR_PART = /[\w.+'’-]{2,}@(?![\w-])/g, PR_ALIAS = /(\b(?:named|display name|known as)\s+[“"])[^”"]+([”"])/gi;
+// text → the same text with people's names replaced. Any email address goes, known or not, and so does the front half of one
+// ("dlindgren@"), a quoted other name (Named “…”), and a device name with a listed person's surname or login in it.
+function nameMasker(words) {
+  const alts = [...words.keys()].filter(k => !k.includes('@')).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+  const rx = alts.length ? new RegExp(`(?<![\\p{L}\\p{N}@])(?:${alts.join('|')})(?![\\p{L}\\p{N}@])`, 'giu') : null;
+  const frag = new Set(); for (const [k, v] of words) { const at = k.indexOf('@'), one = at > 0 ? k.slice(0, at).replace(/[^\p{L}\p{N}]/gu, '') : / /.test(k) ? k.split(/\s+/).pop().replace(/[^\p{L}\p{N}]/gu, '') : k; if (one.length > 3 && !PR_ROLE.test(one) && /^Person/.test(v)) frag.add(one); }
+  const inName = [...frag], device = x => { if (!/[-_\d]/.test(x) && x !== x.toUpperCase()) return x; if (!/[A-Z\d]/.test(x)) return x; const l = x.toLowerCase(); return inName.some(f => l.includes(f)) ? PR.dev.get(l) || PR.dev.set(l, `Device ${PR.dev.size + 1}`).get(l) : x; };
+  return t => { let s = String(t).replace(PR_MAIL, e => words.get(e.toLowerCase()) || 'email hidden').replace(PR_PART, x => (PR_ROLE.test(x.slice(0, -1)) ? x : 'email hidden')).replace(PR_ALIAS, '$1name hidden$2'); if (rx) s = s.replace(rx, x => words.get(x.toLowerCase().replace(/\s+/g, ' ')) || 'Name hidden'); return inName.length ? s.replace(/[A-Za-z0-9][\w-]{4,}/g, device) : s; };
+}
+const prNames = () => chSafe(() => sessionStorage.getItem('lg-present-names') === '1', false);   // true: names are shown
+const PR_FROM = ['identity', 'licences', 'network', 'ai'];   // the pages that list people; read from this computer only
+const PR_ATTR = ['title', 'aria-label', 'data-s'];
+function prMask(root, mask) {
+  if (!root || (root.nodeType === 1 && root.closest('#sideNav,#presBar,.hero,script,style'))) return;
+  const one = n => { const was = n.nodeValue, now = was && was.trim() ? mask(was) : was; if (now !== was) { n.nodeValue = now; PR.masks.push({ n, was, now }); } };
+  const attrs = el => { for (const a of PR_ATTR) if (el.hasAttribute(a)) { const was = el.getAttribute(a), now = mask(was); if (now !== was) { el.setAttribute(a, now); PR.masks.push({ el, a, was, now }); } } };
+  if (root.nodeType === 3) { one(root); return; } if (root.nodeType !== 1) return;
+  const w = document.createTreeWalker(root, 5, { acceptNode: n => (n.nodeType === 1 && n.matches('#sideNav,#presBar,.hero,script,style') ? 2 : 1) });   // 5: elements and text
+  attrs(root); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeType === 3) one(n); else attrs(n);
+}
+// Items about our own monitoring, whatever page they're on; then any tab with nothing left in it for a client.
+const PR_OURS = /monitoring gaps?|no liongard agent|launchpoint|aren’t reporting to liongard|liongard monitoring/i;
+function prTag() {
+  const body = document.getElementById('panelBody'); if (!body) return;
+  body.querySelectorAll('.mt-check,.sb-fixes li,.sb-facts li,.kpi-c,.ag,.psec,.pt').forEach(n => { const t = n.classList.contains('psec') ? n.querySelector('.psec-h') : n.querySelector('b,h3,h4,.k,.pt-t') || n; if (t && PR_OURS.test(t.textContent)) n.classList.add('msp'); });
+  body.querySelectorAll('.sb-boxes .sb-box').forEach(n => { if (n.querySelector('li') && ![...n.querySelectorAll('li')].some(l => !l.classList.contains('msp'))) n.classList.add('msp'); });
+  const tabs = [...body.querySelectorAll('.ptabs .ptab')], shows = n => { if (n.nodeType === 3) return !!n.nodeValue.trim(); if (n.nodeType !== 1 || n.hidden || n.matches('.msp,.tech,.csvbar,.filters,.review-only,.sr-only,.legend,.xref,.hide-x,script,style')) return false; return n.matches('svg,img,canvas') || [...n.childNodes].some(shows); };
+  for (const t of tabs) { const sec = document.getElementById(t.dataset.to), b = sec && sec.querySelector('.psec-body'); if (!sec) continue; const gone = sec.classList.contains('msp') || !b || ![...b.children].some(n => !n.matches('p.sub') && shows(n)); t.classList.toggle('pr-gone', gone); }
+  const cur = tabs.find(t => t.getAttribute('aria-selected') === 'true'), next = tabs.find(t => !t.classList.contains('pr-gone')); if (cur && cur.classList.contains('pr-gone') && next) next.click();
+}
+function prUnmask() { for (const x of PR.masks.reverse()) { if (x.n) { if (x.n.nodeValue === x.now) x.n.nodeValue = x.was; } else if (x.el.getAttribute(x.a) === x.now) x.el.setAttribute(x.a, x.was); } PR.masks = []; }
+function prSwap() { document.querySelectorAll('[data-print-text]').forEach(el => { if (PR.swaps.some(s => s.el === el)) return; PR.swaps.push({ el, html: el.innerHTML }); el.textContent = el.dataset.printText; }); }
+function prStop() { if (PR.obs) { PR.obs.disconnect(); PR.obs = null; } PR.run++; prUnmask(); document.body.classList.remove('names-wait'); }
+// Draw the page as the client should see it: after each page load, when Present starts, and when the names switch changes.
+async function presentPaint(m) {
+  if (m) PR.m = m;
+  if (!chPresenting() || !document.querySelector('main')) return;
+  // Rows about the data feed, on pages that don't mark them themselves.
+  prTag();
+  document.querySelectorAll('#panelBody dt').forEach(d => { if (/^(Inspector|Last good data)$/.test(d.textContent.trim())) [d, d.nextElementSibling].forEach(n => n && n.classList.add('msp')); });
+  prStop(); const run = PR.run; prSwap(); prBar();
+  if (prNames() || document.body.dataset.page === 'wallboard') return;   // the wallboard is the service desk's own screen
+  document.body.classList.add('names-wait');   // nothing is on screen until the names are out of it
+  try {
+    const key = chKey(CH.s);
+    if (!PR.words || PR.forEnv !== key) { const got = []; for (const p of PR_FROM) { try { got.push(await window.portal.cachedPanel(p)); } catch { got.push(null); } if (run !== PR.run) return; } PR.words = got.reduce((w, x) => personWords([x], w), new Map()); PR.known = !!got[0]; PR.forEnv = key; }
+    PR.words = personWords([PR.m], PR.words);
+    const mask = nameMasker(PR.words); prMask(document.body, mask); prBar();
+    // Rows drawn later (a filter, a drawer, another tab) are masked before they're painted.
+    PR.obs = new MutationObserver(l => { for (const r of l) { if (r.type === 'characterData') prMask(r.target, mask); else for (const n of r.addedNodes) if (n.isConnected) prMask(n, mask); } });
+    PR.obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  } finally { if (run === PR.run) document.body.classList.remove('names-wait'); }
+}
+// The row under the top bar: the pages a client may see, and the names switch.
+function prBar() {
+  const bar = document.querySelector('.hero'); if (!bar || typeof Shell === 'undefined') return;
+  let b = document.getElementById('presBar'); prGate();
+  if (!chPresenting() || document.body.dataset.page === 'wallboard') { if (b) b.remove(); return; }
+  const cur = document.body.dataset.page, on = prNames(), ready = CH.s && CH.s.ready;
+  if (!b) { b = document.createElement('div'); b.id = 'presBar'; b.className = 'pres-bar no-print'; bar.after(b); b.addEventListener('click', e => { if (!e.target.closest('#presNames')) return; chSafe(() => (prNames() ? sessionStorage.removeItem('lg-present-names') : sessionStorage.setItem('lg-present-names', '1'))); if (typeof closeDrawer === 'function') closeDrawer(); presentPaint(); const n = document.getElementById('presNames'); if (n) n.focus(); }); }
+  b.innerHTML = `${ready ? `<nav aria-label="Pages to show the client">${Shell.clientPages().map(x => `<a class="pn-a${x.id === cur ? ' on' : ''}" href="${pageHref(x)}"${x.id === cur ? ' aria-current="page"' : ''}>${esc(x.t)}</a>`).join('')}</nav>` : '<span></span>'}<button type="button" class="pn-b" id="presNames" aria-pressed="${on}" title="${on ? 'Replace people’s names with “Person 1”, “Person 2”' : `Hidden: names, logins and email addresses of everyone Liongard lists as a person, and device names with a surname or login in them. Not hidden: the client’s name, other device names, domains, shared accounts, and anyone Liongard doesn’t list.${PR.known === false ? ' This client’s identity data isn’t on this computer, so check for names yourself.' : ''}`}">${on ? 'Hide names' : 'Show names'}</button>`;
+}
+// A page for the team (Action plan, Lookup, Settings…) isn't put in front of a client: a short card stands in for it.
+function prTeamOnly() { const p = document.body.dataset.page; return !!p && !['home', 'command', 'qbr', 'wallboard', 'reports'].includes(p) && typeof Shell !== 'undefined' && !Shell.clientPage(p); }
+function prGate() {
+  const stop = chPresenting() && prTeamOnly(); document.body.classList.toggle('present-stop', stop);
+  if (stop && !$('presStop') && $('main')) $('main').insertAdjacentHTML('afterbegin', '<div class="card pres-stop" id="presStop" role="status"><h2>This page is for your team</h2><p>It isn’t shown while you’re presenting. Choose one of the pages above, or press Esc to leave Present.</p></div>');
+}
+
 function setPresent(on) {
   document.body.classList.toggle('present', on);
+  if (!on) { prStop(); for (const s of PR.swaps) if (s.el.isConnected) s.el.innerHTML = s.html; PR.swaps = []; chSafe(() => sessionStorage.removeItem('lg-present-names')); prBar(); }
   document.body.classList.remove('nav-open');
   chSafe(() => { if (on) sessionStorage.setItem('lg-present', '1'); else sessionStorage.removeItem('lg-present'); });
   const q = $('shellSearch'); if (q) q.disabled = !!on;   // no search on a shared screen
@@ -154,6 +259,7 @@ function setPresent(on) {
   // The switcher can't be used while presenting, so it leaves the tab order too.
   const sw = $('switcher'); if (sw) { sw.tabIndex = on ? -1 : 0; sw.setAttribute('aria-disabled', String(!!on)); }
   if (on) { closeCmd(); if (typeof closeDrawer === 'function') closeDrawer(); }
+  if (on) presentPaint();
   if (window.VIEWS && window.VIEWS.wallboard && window.VIEWS.wallboard._fit) setTimeout(() => window.VIEWS.wallboard._fit(), 50);
 }
 
@@ -174,7 +280,8 @@ function chromeSettings(s) {
   if (s.ready && page !== 'home' && page !== 'overview' && window.portal && window.portal.cachedPanel) {
     window.portal.cachedPanel('overview').then(m => { if (m && CH.s === s) chromeModel('overview', m, { ribbonOnly: true }); }).catch(() => {});
   }
-  if (typeof decorateNav === 'function') { decorateNav(); loadTones(); }
+  if (typeof decorateNav === 'function') decorateNav();
+  prBar();
 }
 function paintMeta() {
   const s = CH.s, el = $('swMeta'); if (!el || !s) return;
@@ -200,15 +307,9 @@ function chromeModel(id, m, opts = {}) {
     chSess.set(`lg-badges:${key}`, store);
   }
   if (key && m.pulledOn) { chSess.set(`lg-age:${key}`, m.pulledOn); paintMeta(); }
-  if (id === 'overview') { paintRibbon(m); if (key) chSess.set(`lg-areas:${key}`, (m.areas || []).map(a => ({ page: a.page, state: a.state, t: a.t }))); }
+  if (id === 'overview') { paintRibbon(m); if (key) chSess.set(`lg-nav:${key}`, navCounts(m.areas)); }
   if (id === 'overview' && document.body.dataset.page === 'overview' && !opts.badgeOnly) paintDeltas(m, key);
-  decorateNav(); loadTones();
-}
-// After a page has drawn (and after a refresh): every page's verdict, so the menu agrees with the pages it opens.
-let tonesRun = 0;
-function loadTones() {
-  const s = CH.s, run = ++tonesRun; if (!s || !s.ready || !window.portal || !window.portal.pageTones) return;
-  setTimeout(() => { if (run !== tonesRun) return; window.portal.pageTones().then(v => { if (run !== tonesRun || CH.s !== s) return; CH.tones = { key: chKey(s), v: v || {} }; decorateNav(); }).catch(() => {}); }, 400);
+  decorateNav();
 }
 function chromeForget(id) {
   const key = chKey(CH.s); if (!key) return;
@@ -234,20 +335,20 @@ function paintDeltas(m, key) {
   });
 }
 
-// ---------- Side menu status (S4): a dot per page and the open count on the Action plan ----------
+// ---------- Side menu status: critical and high counts per page, and the open count on the Action plan ----------
 function decorateNav() {
   const nav = document.getElementById('sideNav'); if (!nav || !CH.s) return;
   const store = chSess.get(`lg-badges:${chKey(CH.s)}`, {});
-  const dots = navDots(chSess.get(`lg-areas:${chKey(CH.s)}`, []), CH.tones && CH.tones.key === chKey(CH.s) ? CH.tones.v : null);
+  const marks = chSess.get(`lg-nav:${chKey(CH.s)}`, {});
   nav.querySelectorAll('a[data-id]').forEach(a => {
-    a.querySelectorAll('.nv-dot,.nv-cnt,.nv-sr').forEach(n => n.remove());
+    a.querySelectorAll('.nv-n,.nv-cnt,.nv-sr').forEach(n => n.remove());
     const b = store[a.dataset.id];
     if (a.dataset.id === 'actions' && b && typeof b.count === 'number' && b.count > 0) a.insertAdjacentHTML('beforeend', `<span class="nv-cnt" aria-hidden="true">${b.count}</span><span class="sr-only nv-sr">: ${b.count} open</span>`);
-    else if (dots[a.dataset.id]) a.insertAdjacentHTML('beforeend', `<span class="nv-dot act" aria-hidden="true" title="Act now: ${esc(dots[a.dataset.id].join(', '))}"></span><span class="sr-only nv-sr">: Act now</span>`);
+    else if (marks[a.dataset.id]) a.insertAdjacentHTML('beforeend', navMark(marks[a.dataset.id]));
   });
 }
 
-// ---------- Command bar (X1) ----------
+// ---------- Command bar ----------
 function chPages() {
   const ready = CH.s && CH.s.ready;
   return [{ t: 'Portal home', href: 'index.html' },

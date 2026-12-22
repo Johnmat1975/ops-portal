@@ -12,13 +12,15 @@ window.VIEWS.ai = {
   render(m, ctx) {
     const tick = v => v === 'YES' || v === 'enrolled' ? '<i class="tick t-ok">✓</i>' : v === 'NO' || v === 'not-enrolled' ? '<i class="tick t-bad">✕</i>' : '<i class="tick t-none">–</i>';
     if (!m.platforms.length) return '<div class="card"><h3>No AI inspectors</h3><p class="sub">This environment has no Anthropic or OpenAI launchpoint. Add one in Liongard to see AI usage, cost and keys here.</p></div>';
-    const max = Math.max(1, ...m.cost.map(c => c.usd));
+    // A round top for the axis, and enough decimals that its three labels always differ (US$0, US$0.10, US$0.20).
+    const peak = Math.max(0, ...m.cost.map(c => c.usd)) || 1, unit = 10 ** Math.floor(Math.log10(peak)), max = [1, 2, 4, 6, 8, 10].map(k => +(k * unit).toPrecision(6)).find(v => v >= peak - 1e-9) || peak;
+    const dec = [0, 2, 3, 4, 5, 6].find(d => Math.abs(+(max / 2).toFixed(d) - max / 2) < 1e-9) ?? 6;
     const W = 420, H = 130, l = 40, r = 8, t = 10, b = 24, bw = (W - l - r) / Math.max(1, m.cost.length);
-    let spark = ''; [0, .5, 1].forEach(f => { const v = max * f, y = t + (H - t - b) * (1 - f); spark += `<line x1="${l}" x2="${W - r}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${l - 6}" y="${y + 4}" font-size="10.5" fill="var(--muted)" text-anchor="end" font-family="IBM Plex Mono, monospace">$${v.toFixed(0)}</text>`; });
+    let spark = ''; [0, .5, 1].forEach(f => { const v = max * f, y = t + (H - t - b) * (1 - f); spark += `<line x1="${l}" x2="${W - r}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${l - 6}" y="${y + 4}" font-size="10.5" fill="var(--muted)" text-anchor="end" font-family="IBM Plex Mono, monospace">$${v === 0 ? '0' : v.toFixed(dec)}</text>`; });
     m.cost.forEach((c, i) => { const h = (H - t - b) * c.usd / max, x = l + i * bw + bw * .18; spark += `<rect x="${x}" y="${H - b - h}" width="${bw * .64}" height="${Math.max(h, .5)}" rx="2" fill="var(--gold)"><title>${esc(c.d)}: US$${c.usd.toFixed(2)}</title></rect><text x="${x + bw * .32}" y="${H - 8}" font-size="10.5" fill="var(--muted)" text-anchor="middle" font-family="IBM Plex Sans, Arial">${c.d.slice(8)}</text>`; });
     const plat = m.platforms.map(p => p.key);
     return `
-      ${statusBand(m)}
+      ${statusBand(m, { fixes: m.fixes })}
       ${m.platforms.filter(p => p.note).map(p => `<div class="card missing"><h3>${esc(p.label)}</h3><p class="sub" style="margin:0">${esc(p.note)}.</p></div>`).join('')}
       <div class="two">
         <div class="card"><h3>Claude spend by day</h3>${m.cost.length ? `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily Claude spend">${spark}</svg><p class="sub" style="margin:0">Total ${esc(fmtMoney(m.total, 'USD'))} across the days the inspector reports. Anthropic’s cost report covers a rolling window, so this isn’t a monthly bill.${m.usage && m.usage.length ? ` Tokens over the same days: ${(m.usage.reduce((t, u) => t + u.inTok, 0) / 1e6).toFixed(2)}M in, ${(m.usage.reduce((t, u) => t + u.outTok, 0) / 1e6).toFixed(2)}M out.` : ''}</p>` : '<p class="sub">No cost data reported.</p>'}</div>
@@ -43,10 +45,16 @@ window.VIEWS.ai = {
       </tbody></table></div>
       ${m.pendingInvites.length ? `<p class="sub">Pending invitations: ${m.pendingInvites.map(i => `${esc(i.email)} (${esc(i.role)})`).join(', ')}.</p>` : ''}`;
   },
-  after(m) {
+  async after(m) {
     if (!$('perUser')) return;
-    const store = `aiSeats:${m.instance}`;
-    let seats = {}; try { seats = JSON.parse(localStorage.getItem(store) || '{}'); } catch {}
+    // Seat prices live in the app's notes store (one list for the MSP), so they go with Export. Before 0.13.3 they were in
+    // this window's browser storage: anything there is moved across once, and never over a newer price.
+    const seats = Object.fromEntries(Object.entries(m.saved || {}).map(([k, x]) => [k, x.v])), store = `aiSeats:${m.instance}`;
+    const save = (role, v) => window.portal.notesSet('aiSeats', role, v).catch(err => { $('statusLine').textContent = `Not saved: ${cleanErr(err)}`; throw err; });
+    try {
+      const old = JSON.parse(localStorage.getItem(store) || 'null');
+      if (old && typeof old === 'object') { for (const [k, v] of Object.entries(old)) if (k && seats[k] == null) { seats[k] = String(v); await save(k, String(v)); } localStorage.removeItem(store); }
+    } catch { /* kept where it was, and tried again next time */ }
     const money = v => fmtMoney(v, 'USD');   // Anthropic bills in US dollars; seat prices here are entered in US dollars too
     const draw = () => {
       const rows = m.rows.map(r => {
@@ -65,7 +73,8 @@ window.VIEWS.ai = {
     };
     document.querySelectorAll('input.seat').forEach(i => {
       if (seats[i.dataset.role] != null) i.value = seats[i.dataset.role];
-      i.addEventListener('input', () => { const v = i.value.trim(); if (v === '') delete seats[i.dataset.role]; else seats[i.dataset.role] = v; try { localStorage.setItem(store, JSON.stringify(seats)); } catch {} draw(); });
+      i.addEventListener('input', () => { const v = i.value.trim(); if (v === '') delete seats[i.dataset.role]; else seats[i.dataset.role] = v; draw(); });
+      i.addEventListener('change', () => save(i.dataset.role, i.value.trim() || null).catch(() => {}));
     });
     draw();
   },

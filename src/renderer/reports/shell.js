@@ -1,4 +1,4 @@
-// App shell (WP11): the screen router, the lock (AC-01), focus handling, the live region, banners, confirm dialogs and
+// App shell: the screen router, the lock, focus handling, the live region, banners, confirm dialogs and
 // the tiny DOM helper every screen uses. Wave 2c (14 Dec 2026): the top bar and the side menu are the Ops Portal's own
 // (../shell.js); this file fills them, draws each screen's Ops page header and the panel's tab row (section tabs, or the
 // wizard's steps). One page (index.html), many screens; each screen file
@@ -201,7 +201,7 @@
   // steps(currentId, { done }?): with `done` (the step ids the wizard's state says are finished, U3) a step before the
   // current one is marked done only if it is in that list; otherwise it shows "to do" and is still a button back.
   // Without `done`, every step before the current one counts as done (the v0.1 behaviour).
-  // Wave 2c (UX7): the steps are the panel's tab row. On a wizard screen steps draws them there and returns null (so
+  // Wave 2c: the steps are the panel's tab row. On a wizard screen steps draws them there and returns null (so
   // `put(view, steps(…), …)` keeps working); called anywhere else it just returns the element.
   function stepsEl(currentId, opts) {
     const at = STEPS.findIndex(s => s.id === currentId);
@@ -221,7 +221,7 @@
     if (slot && current && navKeyOf(current.id, current.params) === 'new') { slot.replaceChildren(el); return null; }
     return el;
   }
-  // The wizard's action bar (UX7): the screen's own Back / Continue row becomes a bar that sticks to the foot of the
+  // The wizard's action bar: the screen's own Back / Continue row becomes a bar that sticks to the foot of the
   // window while the step is in view (CSS .app-wizbar), with a one-line summary between the buttons, and Continue is
   // repeated in the header. wizardBar({ next, summary }) takes the screen's real Continue button, which stays where the
   // screen's logic expects it (inside its form); the header copy clicks it and follows its label and disabled state.
@@ -338,16 +338,16 @@
   }
 
   async function go(id, params = {}, opts = {}) {
-    delete doc.body.dataset.ready;   // U5: QA captures wait for this to come back
+    delete doc.body.dataset.ready;   // QA captures wait for this to come back
     let s;
-    // U5: a failed refresh keeps the last known settings, so the chrome never repaints as "no key".
+    // a failed refresh keeps the last known settings, so the chrome never repaints as "no key".
     try { s = await refresh(); } catch (err) { s = settings || { hasKey: false }; }
     let def = screens.get(id) || screens.get('missing');
     const redirect = gate(id, def, s, params);
     if (redirect) { id = redirect.id; params = redirect.params; def = screens.get(id); }
     if (window.Help) window.Help.endTour(true);   // a guide belongs to one screen
     if (current && current.cleanup) { try { current.cleanup(); } catch {} }
-    // U6: a different client clears the back stack and the wizard, so Back never lands on another client's screen.
+    // a different client clears the back stack and the wizard, so Back never lands on another client's screen.
     const envId = s.env ? s.env.ID : null;
     const switched = lastEnvId !== undefined && envId !== lastEnvId;
     lastEnvId = envId;
@@ -441,7 +441,7 @@
     if (!live || !live.Name || live.Name === s.env.Name) return false;
     try { await window.lgcr.env.select({ ID: live.ID, Name: live.Name }); await refresh(); return true; } catch { return false; }
   }
-  // U3: every "New report" starts here: a fresh wizard, then the client step.
+  // every "New report" starts here: a fresh wizard, then the client step.
   function newReport() { resetWizard(); return go('client', { purpose: 'new' }); }
 
   // ---------- Chrome: the Ops Portal's top bar and side menu, drawn by ../shell.js ----------
@@ -495,7 +495,7 @@
   }
   const initials = name => String(name || '').split(/[\s\-_.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
 
-  // The section tabs: Overview · Drafts (n) · Report history · Drift · Brand, at the top of the panel (UX5). Page
+  // The section tabs: Overview · Drafts (n) · Report history · Drift · Brand, at the top of the panel. Page
   // navigation, so real buttons with aria-current="page" (not role=tab: each one opens a screen). ← / → move along.
   let draftCount = { envId: null, n: 0 };
   let stats = { envId: null, drafts: 0, lastIssued: null, read: false };
@@ -583,7 +583,7 @@
     }
     if (s.hasKey && s.env && ageFor.envId !== s.env.ID) readAge(s.env.ID);
   }
-  // The chip's second line on report screens: how old this client's newest evidence pull is (UX2), from data:info
+  // The chip's second line on report screens: how old this client's newest evidence pull is, from data:info
   // (dates on this computer only; nothing is pulled to fill it). Read once per client.
   async function readAge(envId) {
     ageFor = { envId, text: '' };
@@ -624,7 +624,7 @@
   // Client switch (UX9: one switcher, the Ops chip or the menu's "This client"). The picker screen comes back to the
   // same section: Overview, Drafts, Report history, Drift and Brand re-render for the new client; the builder and Issue
   // go to Drafts (they hold the old client's reportId); the wizard restarts at Profile. Picking the same client goes
-  // back to where the user was. go clears the back stack and the wizard when the client changes (U6).
+  // back to where the user was. go clears the back stack and the wizard when the client changes.
   function pickClient() {
     const s = settings || {};
     if (!s.hasKey) return false;
@@ -709,9 +709,13 @@
       S.hooks.search = q => { if ((settings || {}).hasKey) openJump(q); };
       S.hooks.pickClient = () => pickClient();
       S.mount({ current: 'reports', ready: !!(s.hasKey && s.env), env: s.env ? s.env.Name : null, base: '../' });
-      // The same Act now dots as on every other page (from cached pages; never a Liongard call).
-      const tones = s.hasKey && s.env && window.portal && window.portal.pageTones ? window.portal.pageTones() : null;
-      if (tones && tones.then) tones.then(v => { for (const [id, t] of Object.entries(v || {})) { const a = t === 'act' && id !== 'actions' && doc.querySelector(`#sideNav a[data-id="${id}"]`); if (!a || a.querySelector('.nv-dot')) continue; const dot = doc.createElement('span'), sr = doc.createElement('span'); dot.className = 'nv-dot act'; dot.setAttribute('aria-hidden', 'true'); dot.title = 'Act now: see the page'; sr.className = 'sr-only nv-sr'; sr.textContent = ': Act now'; a.append(dot, sr); } }).catch(() => {});
+      // The same critical and high counts as on every other page, as the Ops pages last worked them out in this window.
+      let marks = {}; try { if (s.env) marks = JSON.parse(sessionStorage.getItem(`lg-nav:${s.instance}|${s.env.ID}`) || '{}') || {}; } catch { /* no counts yet */ }
+      for (const [id, c] of Object.entries(marks)) {
+        const a = id !== 'actions' && doc.querySelector(`#sideNav a[data-id="${CSS.escape(id)}"]`); if (!a || a.querySelector('.nv-n') || !c || !(c.critical || c.high)) continue;
+        const words = [c.critical ? `${c.critical} critical` : '', c.high ? `${c.high} high` : ''].filter(Boolean).join(', '), n = doc.createElement('span'), sr = doc.createElement('span');
+        n.className = `nv-n ${c.critical ? 'crit' : 'high'}`; n.setAttribute('aria-hidden', 'true'); n.title = words; n.textContent = String(c.critical || c.high); sr.className = 'sr-only nv-sr'; sr.textContent = `: ${words} open`; a.append(n, sr);
+      }
     }
     // Present to client is an Ops page mode (it needs the Ops page state); report screens are internal, so no button.
     const pres = $('presentBtn'); if (pres) pres.remove();
@@ -763,7 +767,7 @@
     h, add, fill, put, icon, btn, banner, pageHead, loading, card, steps, announce, confirmDialog, errorText, themeSwitch, setTheme, themePref,
     register, go, goBack, refresh, settings: getSettings, currentScreen, wizardFor, resetWizard, newReport, start, focusTitle,
     refreshNav: () => countDrafts(settings || {}, seq, true), navKeyOf,
-    loadWizard, saveWizard, wizardDone, syncClientName,   // screen-fixes (U3, U8)
+    loadWizard, saveWizard, wizardDone, syncClientName,   // screen-fixes
     wizardBar, adoptHead, setTitle, pickClient, openJump, SECTIONS,   // Wave 2c: Ops page anatomy
     ST,
   };

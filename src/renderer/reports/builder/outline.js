@@ -1,4 +1,4 @@
-// Report builder (WP12), outline pane: the report's sections and its controls.
+// Report builder, outline pane: the report's sections and its controls.
 //
 // Sections (spec S6, accessibility §5 "Report outline"): one row per section, in the draft's order. Each row has a
 // button that opens the section in the editor (aria-current on the open one), a real checkbox "Include <section>"

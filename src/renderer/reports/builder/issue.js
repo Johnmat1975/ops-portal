@@ -41,7 +41,8 @@
       return { label: 'Go to the text', go: () => go('builder', { reportId, select: sel }) };
     }
     if (kind === 'meta') return { label: 'Choose the report language', go: () => go('builder', { reportId, select: 'section:cover', focus: 'fld:cvLang' }) };
-    if (kind === 'brand') return { label: 'Open Brand', go: () => go('brand', { focus: 'logoAlt' }) };   // WP13: lands on the alt text
+    if (kind === 'brand') return { label: 'Open Brand', go: () => go('brand', { focus: 'logoAlt' }) };   // lands on the alt text
+    if (kind === 'plan') return { label: 'Set owner and date', go: () => go('builder', { reportId, select: 'section:recommendations' }) };
     if (kind === 'run') return { label: 'Collect evidence', go: () => go('collect') };
     if (kind === 'frameworks') return { label: 'Open Frameworks', go: () => go('frameworks') };
     return null;
@@ -85,6 +86,7 @@
     const D = issued ? '' : 'DRAFT ';
     const multi = view.layout === 'perFramework' && (view.reports || []).length ? view.reports.length : 0;   // one-report-per-framework
     return card(
+      view.notice ? banner('warn', 'Before you send this version', view.notice) : null,
       h('h2', { text: issued ? `Export version ${view.draft.version}` : 'Export a DRAFT' }),
       h('p', { class: 'app-hint', text: issued ? 'Exports of an issued version are its frozen bytes, checked against their recorded hashes first.' : 'Draft exports carry the DRAFT watermark on every page until the report is issued.' }),
       h('div', { class: 'app-field app-inline' }, h('label', { for: 'xpPage', text: 'PDF page size' }), pageSel),
@@ -161,7 +163,7 @@
     }
     if (!nav.alive()) return;
     const back = btn('Back to the builder', () => go('builder', { reportId }), { icon: 'back' });
-    // U2: the same title format as Drafts and the builder: report title · client · frameworks · version.
+    // the same title format as Drafts and the builder: report title · client · frameworks · version.
     const fws = v.model && v.model.locked ? v.model.locked.frameworks.map(f => f.name).join(', ') : (v.draft.frameworks || []).map(f => String(f).toUpperCase()).join(', ');
     const lead = `${v.draft.title || 'Untitled report'} · ${nav.settings.env.Name || v.draft.clientName} · ${fws} · Version ${window.App.versionLabel ? window.App.versionLabel(v.draft) : v.draft.version}${v.draft.state === 'issued' ? ' (issued)' : ' (draft)'}`;
     const note = h('div', { class: 'app-bld-note', id: 'xpNote' });

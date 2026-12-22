@@ -41,8 +41,11 @@ const SEV_VAR = { ok: 'var(--ok-ink)', warn: 'var(--warn-ink)', bad: 'var(--crit
 const KPI_SEV = { bad: ['sev-bad', 'needs action'], warn: ['sev-warn', 'to review'], ok: ['sev-ok', 'fine'], none: ['sev-none', 'not covered'] };
 // sev 'none' = not covered (no tool of that kind): neutral slate with a dashed frame, never amber.
 // print: false keeps a tile on screen but out of client reports.
-const kpiStrip = list => list.map(x => { const sv = x.v === '—' ? null : KPI_SEV[x.sev];
-  return `<div class="kpi-c${x.print === false ? ' no-print' : ''}" data-hide-id="kpi:${esc(x.k)}" data-hide-label="${esc(x.k)}"><div class="kpi${sv ? ` ${sv[0]}` : ''}${x.v === '—' ? ' no-evidence' : ''}${x.sev === 'none' && x.v !== '—' ? ' dashed' : ''}" data-k="${esc(x.k)}" data-s="${esc(x.s)}" style="--sev:${SEV_VAR[x.sev] || SEV_VAR.info}"><span class="k">${esc(x.k)}</span><span class="v">${esc(x.v)}</span><span class="s" title="${esc(x.s)}">${esc(x.s)}</span>${sv ? `<span class="sr-only">, ${sv[1]}</span>` : ''}</div></div>`; }).join('');
+// Captions are cut between words, never through one; the full text is the tooltip, and what prints.
+const cutWords = (t, n = 56) => { t = String(t ?? ''); if (t.length <= n) return t; const i = t.lastIndexOf(' ', n - 1); return i < n / 3 ? t : `${t.slice(0, i).replace(/[\s,;:.·(&]+$/, '')}…`; };
+// pv, ps: what a client sees instead (PDF and Present), when that differs from the screen.
+const kpiStrip = list => list.map(x => { const sv = x.v === '—' ? null : KPI_SEV[x.sev], s = cutWords(x.s), ps = x.ps != null ? x.ps : s !== String(x.s ?? '') ? x.s : null;
+  return `<div class="kpi-c${x.print === false ? ' no-print msp' : ''}" data-hide-id="kpi:${esc(x.k)}" data-hide-label="${esc(x.k)}"><div class="kpi${sv ? ` ${sv[0]}` : ''}${x.v === '—' ? ' no-evidence' : ''}${x.sev === 'none' && x.v !== '—' ? ' dashed' : ''}" data-k="${esc(x.k)}" data-s="${esc(x.s)}" style="--sev:${SEV_VAR[x.sev] || SEV_VAR.info}"><span class="k">${esc(x.k)}</span><span class="v"${x.pv != null ? ` data-print-text="${esc(x.pv)}"` : ''}>${esc(x.v)}</span><span class="s"${ps != null ? ` data-print-text="${esc(ps)}"` : ''} title="${esc(x.s)}">${esc(s)}</span>${sv ? `<span class="sr-only">, ${sv[1]}</span>` : ''}</div></div>`; }).join('');
 
 // ---------- Status band ----------
 // Every per-client page opens with one band, always visible and never inside a tab: a status pill and a one-sentence
@@ -50,8 +53,10 @@ const kpiStrip = list => list.map(x => { const sv = x.v === '—' ? null : KPI_S
 // what couldn't be read, how old the data is). It replaces the old "In short" box + KPI strip, whose sentences repeated
 // the tiles. The verdict, Do first and About this data are screen only: like "In short" before them they never go in a
 // PDF or HTML report (the MSP's rule, 11 Dec 2026); the tiles print, each by its own print flag.
-// Page models still give `summary` lines; bandParts sorts them into verdict / fixes / notes.
+// Page models still give `summary` lines; bandParts sorts them into verdict / fixes / facts / notes. Only a line that says
+// what to do ("1. …", "Turn on…") or a fix the page passes is something "to do first"; any other line is a fact.
 const BAND_NOTE = /^(Not covered|Couldn[’']t|Not included because|Not available|No evidence for|Monitoring gap|This is evidence|API spend is reported|Hardware support:|Client profile not set|Security-relevant changes,|\d+ of \d+ devices haven[’']t been reviewed)/i;
+const BAND_ACT = /^(\d+\.\s|(Add|Agree|Ask|Delete|Enforce|Get|Assign|Block|Bring|Buy|Check|Close|Confirm|Connect|Cut|Decide|Disable|Enable|Enrol|Finish|Fix|Give|Install|Investigate|Lock|Make|Move|Publish|Put|Quote|Reclaim|Remove|Renew|Replace|Reset|Restore|Review|Revoke|Rotate|Set|Stop|Take|Turn|Update|Upgrade)\s)/;
 const BAND_TONE = { act: ['c-crit', 'Act now'], review: ['c-warn', 'Review'], ok: ['c-ok', 'All clear'], none: ['c-nc', 'Not covered'] };
 const kpiIsZero = v => v === 0 || v === '0' || /^0(\s|%|$)/.test(String(v ?? ''));
 // The page's state from its tiles: any non-zero "bad" tile = Act now; else any non-zero "warn" = Review; all "ok" = All clear.
@@ -73,6 +78,7 @@ function bandParts(lines, opts = {}) {
     else if (BAND_NOTE.test(l)) notes.push({ t: l });
     else plain.push(l);
   }
+  if (opts.verdict && opts.drop) plain.shift();
   let verdict = opts.verdict || '', title = '', rest = '';
   if (!verdict && plain.length && !/^\d+\.\s/.test(plain[0])) {
     title = plain.shift();
@@ -85,9 +91,42 @@ function bandParts(lines, opts = {}) {
   }
   // "1. Turn on MFA for 2 admin accounts. Admin accounts without MFA are…" → the fix, then why (muted, one line).
   const split = t => { t = t.replace(/^\d+\.\s*/, ''); const i = t.search(/\.\s+(?=[A-Z‘“])/); return i > 0 && i < 140 ? [t.slice(0, i), t.slice(i + 1).trim()] : [t.replace(/\.$/, ''), '']; };
-  const fixes = (opts.fixes || plain.map(l => { const [t, why] = split(l); return { t, why }; })).slice(0, opts.max || 5);
-  return { verdict, title, rest, fixes, notes: [...(opts.notes || []), ...notes] };
+  const fixes = (opts.fixes || plain.filter(l => BAND_ACT.test(l)).map(l => { const [t, why] = split(l); return { t, why }; })).slice(0, opts.max || 5);
+  return { verdict, title, rest, fixes, facts: plain.filter(l => !BAND_ACT.test(l)), notes: [...(opts.notes || []), ...notes] };
 }
+// The sentence a page opens with, from its own tiles, for pages whose summary starts with a plain count. { t, ct, drop }:
+// ct is the client's version (their counts, as on the tiles in Present and print); drop: the summary's first line says the
+// same thing. Null leaves the page's own first line in place.
+const BAND_HEAD = (() => {
+  const tile = (m, k) => (m.kpis || []).find(x => x.k === k) || {}, num = (m, k, c) => { const x = tile(m, k), v = c && x.pv != null ? x.pv : x.v; return /^\d+$/.test(String(v)) ? +v : null; };
+  const n = (c, one, many) => `${c} ${c === 1 ? one : many}`, join = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '');
+  const low = t => String(t).replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
+  return {
+    inspectors: m => { const f = num(m, 'Failing'), l = num(m, 'Due or stale'), all = num(m, 'Systems monitored'); if (f == null || l == null || !all) return null;
+      return { t: f || l ? `${join([f && n(f, 'inspector is failing', 'inspectors are failing'), l && `${l} ${l === 1 ? 'is' : 'are'} late`].filter(Boolean))}, so pages built on ${f + l === 1 ? 'it' : 'them'} may be out of date.` : `All ${all} inspectors are returning data on time.` }; },
+    maintenance: m => { const say = c => { const a = num(m, 'Need action', c), r = num(m, 'To review', c), g = num(m, 'Monitoring gaps') || 0; if (a == null || r == null) return null;
+        return a || r ? `${join([a && n(a, 'check needs action', 'checks need action'), r && `${r} ${r === 1 ? 'needs' : 'need'} a look`].filter(Boolean))} this month.` : g && !c ? `Nothing found this month, but ${n(g, 'check', 'checks')} couldn’t be made.` : 'Nothing to fix in the checks made this month.'; }; const t = say(false); return t ? { t, ct: say(true), drop: true } : null; },
+    network: m => { const all = num(m, 'Network devices'), bad = num(m, 'With issues'), mfa = num(m, 'Network admins without MFA'), fw = num(m, 'Models with firmware drift'); if (!all || bad == null) return null;
+      const l = [bad && `${bad} of ${n(all, 'network device', 'network devices')} ${bad === 1 ? 'has' : 'have'} a problem`, mfa && `${n(mfa, 'network admin account has', 'network admin accounts have')} no MFA`, !bad && !mfa && fw && `${n(fw, 'model runs', 'models run')} mixed firmware`].filter(Boolean); return l.length ? { t: `${join(l)}.` } : null; },
+    email: m => { const all = num(m, 'Domains'), bad = num(m, 'Can be spoofed'), cert = num(m, 'Certificates due'); if (!all || bad == null) return null;
+      const l = [bad && `${bad} of ${n(all, 'domain', 'domains')} can be used to send fake email`, cert && `${n(cert, 'certificate needs', 'certificates need')} renewing`].filter(Boolean); return l.length ? { t: `${join(l)}.` } : null; },
+    compliance: m => { const bad = num(m, 'Checks failing'), all = /\/\s*(\d+)/.exec(String(tile(m, 'Checks passing').v)), f = m.firstFix && (m.firstFix.t || m.firstFix.title || m.firstFix.name || m.firstFix); if (!bad || !all) return null;
+      return { t: `${bad} of ${all[1]} technical checks fail${typeof f === 'string' && f ? `. Start here: ${low(f).replace(/\.$/, '')}` : ''}.`, drop: true }; },
+    lookup: m => { const l = [['Accounts', 'account', 'accounts'], ['Devices', 'device', 'devices'], ['Domains', 'domain', 'domains']].map(([k, a, b]) => num(m, k) && n(num(m, k), a, b)).filter(Boolean); return l.length ? { t: `Search ${join(l)}.` } : null; },
+  };
+})();
+const bandHead = (m, opts) => { const f = !opts.verdict && m && !opts.lines && typeof document !== 'undefined' && document.body && BAND_HEAD[document.body.dataset.page], h = f ? f(m) : null; return h && h.t ? { ...opts, verdict: h.t, verdictC: h.ct, drop: h.drop } : opts; };
+// Parts of the page that couldn't be read this time, so the last good copy is shown (m.partial: [{ part, why, since }]).
+function bandPartial(list) {
+  const l = (Array.isArray(list) ? list : []).filter(x => x && x.part); if (!l.length) return '';
+  const old = l.filter(x => x.since), none = l.filter(x => !x.since), nm = x => `${x.part}${x.since ? ` (${fmtDate(x.since, true)})` : ''}`;
+  const t = [old.length ? `Some data is from an earlier pull: ${old.map(nm).join(', ')}.` : '', none.length ? `Couldn’t read this time: ${none.map(nm).join(', ')}.` : ''].filter(Boolean).join(' ');
+  // A client sees it too, in their words: some figures are older than the date on the page.
+  const ct = [old.length ? `Some figures are from an earlier check: ${old.map(nm).join(', ')}.` : '', none.length ? `Not assessed this time: ${none.map(nm).join(', ')}.` : ''].filter(Boolean).join(' ');
+  return `<p class="sb-partial" data-print-text="${esc(ct)}" title="${esc(l.map(x => `${x.part}: ${x.why || 'couldn’t be read'}`).join('\n'))}"><span class="sr-only">Warning: </span>${esc(t)}</p>`;
+}
+// "Data as at 13 October 2026": under the title in Present and in print, and on a report's cover.
+const dataAsAt = iso => { const d = new Date(iso || ''); return isNaN(d) ? '' : `Data as at ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`; };
 // A fix's way in: another page (pageA), a tab on this page (opened in place), or nothing.
 function bandGo(f, links) {
   let to = f.page || f.tab || f.anchor ? f : null;
@@ -105,49 +144,59 @@ const bandAge = pulledOn => {
   return h < 24 ? { t: `Pulled ${fmtWhen(pulledOn)}.` }
     : { t: `Data is ${h < 48 ? `${Math.round(h)} hours` : agoText(Math.round(h / 24)).replace(/ ago$/, '')} old (pulled ${fmtWhen(pulledOn)}).`, warn: true, refresh: true };
 };
-function bandTop(p, tone) {
+// The first thing on the page: why it has this status, then the first thing to do about it.
+function bandTop(p, tone, opts = {}, m = null) {
   const pill = BAND_TONE[tone];
   if (!p.verdict && !pill) return '';
-  return `<div class="sb-top no-print">${pill ? `<span class="chip sb-pill ${pill[0]}">${pill[1]}</span>${typeof helpBtn === 'function' ? helpBtn(tone, 'sb-help') : ''}` : ''}<p class="sb-v"${p.title && p.title !== p.verdict ? ` title="${esc(p.title)}"` : ''}>${esc(p.verdict)}</p>${p.rest ? `<p class="sb-rest" title="${esc(p.rest)}">${esc(p.rest)}</p>` : ''}</div>`;
+  const step = (f, cls) => `<p class="sb-next${cls}"><b>First:</b> <span${f.ct ? ` data-print-text="${esc(f.ct)}"` : ''}>${esc(f.t)}</span> ${bandGo(f, opts.links)}</p>`;
+  const f0 = p.fixes[0], f1 = f0 && f0.noPrint ? p.fixes.find(f => !f.noPrint) : null, here = typeof document !== 'undefined' && document.body ? document.body.dataset.page : '';
+  // Nothing on this page names a fix: the Action plan has the steps.
+  const next = f0 ? step(f0, f0.noPrint ? ' msp' : '') + (f1 ? step(f1, ' present-only') : '')
+    : (tone === 'act' || tone === 'review') && !['actions', 'overview'].includes(here) && typeof pageA === 'function' ? `<p class="sb-next msp"><b>First:</b> <span class="sb-go">${pageA('actions', '', 'open the fixes for this in the Action plan →')}</span></p>` : '';
+  return `<div class="sb-top no-print">${pill ? `<span class="chip sb-pill ${pill[0]}">${pill[1]}</span>${typeof helpBtn === 'function' ? helpBtn(tone, 'sb-help') : ''}` : ''}<p class="sb-v"${opts.verdictC ? ` data-print-text="${esc(opts.verdictC)}"` : ''}${p.title && p.title !== p.verdict ? ` title="${esc(p.title)}"` : ''}>${esc(p.verdict)}</p>${opts.rest || p.rest ? `<p class="sb-rest" title="${esc(opts.rest || p.rest)}"${opts.restC ? ` data-print-text="${esc(opts.restC)}"` : ''}>${esc(opts.rest || p.rest)}</p>` : ''}${next}</div>`;
 }
-function bandBoxes(p, opts, m) {
+function bandBoxes(p, opts, m, tone) {
   const age = bandAge(m && m.pulledOn);
   const notes = [...p.notes, ...(age ? [age] : [])];
-  const fixes = p.fixes.map((f, i) => `<li class="${f.sev ? `sb-${f.sev}` : ''}${f.noPrint ? ' no-print' : ''}"><span class="sb-n" aria-hidden="true">${i + 1}</span><span class="sb-ft"><b>${esc(f.t)}</b>${f.sev ? `<span class="sr-only"> (${f.sev === 'bad' ? 'critical or high' : 'to review'})</span>` : ''}${f.why || f.msp ? `<span class="sb-why" title="${esc([f.why, f.msp].filter(Boolean).join(' · '))}">${esc(f.why || '')}${f.msp ? `<span class="msp">${f.why ? ' · ' : ''}${esc(f.msp)}</span>` : ''}</span>` : ''}${opts.decorate ? opts.decorate(f) || '' : ''}</span>${bandGo(f, opts.links)}</li>`).join('');
-  const doFirst = `<div class="sb-box sb-do"><h2 class="sb-h">Do first</h2>${fixes ? `<ol class="sb-fixes">${fixes}</ol>` : `<p class="sub">${esc(opts.noFixes || 'Nothing to fix first.')}</p>`}${opts.doFoot || ''}</div>`;
+  const fixes = p.fixes.map(f => `<li class="${f.sev ? `sb-${f.sev}` : ''}${f.noPrint ? ' no-print msp' : ''}"><span class="sb-n" aria-hidden="true"></span><span class="sb-ft"><b${f.ct ? ` data-print-text="${esc(f.ct)}"` : ''}>${esc(f.t)}</b>${f.sev ? `<span class="sr-only"> (${f.sev === 'bad' ? 'critical or high' : 'to review'})</span>` : ''}${f.why || f.msp ? `<span class="sb-why" title="${esc([f.why, f.msp].filter(Boolean).join(' · '))}">${esc(f.why || '')}${f.msp ? `<span class="msp">${f.why ? ' · ' : ''}${esc(f.msp)}</span>` : ''}</span>` : ''}${opts.decorate ? opts.decorate(f) || '' : ''}</span>${bandGo(f, opts.links)}</li>`).join('');
+  // With nothing to do, the box says so only when everything on the page was checked; otherwise it isn't there at all.
+  const facts = p.facts.length ? `<div class="sb-box sb-facts"><h2 class="sb-h">Also on this page</h2><ul class="sb-notes">${p.facts.map(t => `<li><span>${esc(t)}</span></li>`).join('')}</ul></div>` : '';
+  const doFirst = (fixes ? `<div class="sb-box sb-do"><h2 class="sb-h">Do first</h2><ol class="sb-fixes">${fixes}</ol>${opts.doFoot || ''}</div>` : tone === 'ok' ? `<div class="sb-box sb-do"><h2 class="sb-h">Do first</h2><p class="sub">${esc(opts.noFixes || 'Nothing to fix first.')}</p></div>` : '') + facts;
   const about = `<div class="sb-box sb-about"><h2 class="sb-h">About this data</h2><ul class="sb-notes">${notes.map(n => `<li class="${n.warn ? 'sb-warn' : ''}${n.msp ? ' msp' : ''}">${n.warn ? '<span class="sr-only">Warning: </span>' : ''}<span>${esc(n.t)}${n.refresh ? ' <button type="button" class="linkbtn sb-refresh">Refresh all</button>' : ''}</span></li>`).join('')}</ul></div>`;
-  return { doFirst, about, nFix: p.fixes.length, nNote: notes.length, warn: notes.some(n => n.warn) };
+  return { doFirst, about, nFix: p.fixes.length, nFact: p.facts.length, nNote: notes.length, warn: notes.some(n => n.warn) };
 }
-function bandMore(p, opts, m) {
-  const b = bandBoxes(p, opts, m);
+function bandMore(p, opts, m, tone) {
+  const b = bandBoxes(p, opts, m, tone);
   if (opts.hub) return `<div class="sb-boxes no-print">${b.doFirst}${b.about}</div>`;
-  if (!b.nFix && !b.nNote) return '';
+  if (!b.nFix && !b.nFact && !b.nNote) return '';
   // Work pages: Do first and About this data fold into one line, so the work starts high on the page.
-  const first = p.fixes[0];
-  return `<details class="sb-fold no-print"${opts.open ? ' open' : ''}><summary><span class="sb-sum">${b.nFix ? `<b>${b.nFix} to do first</b><span class="sb-first">${esc(first.t)}</span>` : '<b>Nothing to fix first</b><span class="sb-first"></span>'}<em${b.warn ? ' class="sb-em-warn"' : ''}>${b.nNote} note${b.nNote === 1 ? '' : 's'} about this data</em></span></summary><div class="sb-boxes">${b.doFirst}${b.about}</div></details>`;
+  // The first fix is already in the line above, so this one only says how many there are.
+  return `<details class="sb-fold no-print${b.nFix || b.nFact ? '' : ' msp'}"${opts.open ? ' open' : ''}><summary><span class="sb-sum">${`<b>${b.nFix ? `${b.nFix} to do first` : tone === 'ok' ? 'Nothing to fix first' : b.nFact ? 'More about this page' : 'About this data'}</b><span class="sb-first"></span>`}<em${b.warn ? ' class="sb-em-warn"' : ''}>${b.nNote} note${b.nNote === 1 ? '' : 's'} about this data</em></span></summary><div class="sb-boxes">${b.doFirst}${b.about}</div></details>`;
 }
 // m: the page model (summary, kpis, pulledOn). opts: kpis (tile HTML instead of kpiStrip(m.kpis)), tone, verdict, fixes,
 // notes, links ([regex, 'tab:<id>' | '<page>' | {page,q,label}]), hub (Do first and About open, as on Overview),
 // ribbon (Overview's health strip), lines (summary lines when they aren't m.summary).
 function statusBand(m, opts = {}) {
+  opts = bandHead(m, opts);
   const p = bandParts(opts.lines || (m && m.summary), opts);
   const tone = opts.tone != null ? opts.tone : bandTone(m && m.kpis);
   const kpis = opts.kpis != null ? opts.kpis : kpiStrip((m && m.kpis) || []);
   return `<section class="sband${opts.hub ? ' hub' : ''}" data-band aria-label="Status of this page">
-    <div class="sb-head">${bandTop(p, tone)}</div>
+    <div class="sb-head">${bandTop(p, tone, opts, m)}${bandPartial(m && m.partial)}</div>
     ${opts.ribbon ? '<nav id="ribbon" class="sb-ribbon no-print" aria-label="Client health by area"></nav>' : ''}
     ${kpis ? `<div class="kpis sb-kpis">${kpis}</div>` : ''}
-    <div class="sb-more">${bandMore(p, opts, m)}</div>
+    <div class="sb-more">${bandMore(p, opts, m, tone)}</div>
   </section>`;
 }
 // Repaint the verdict and the boxes once a view has worked its lines out after drawing (Licences prices seats first).
 function paintBand(band, m, opts = {}) {
   if (!band) return;
+  opts = bandHead(m, opts);
   const p = bandParts(opts.lines || (m && m.summary), opts);
   const tone = opts.tone != null ? opts.tone : bandTone(m && m.kpis);
   const head = band.querySelector('.sb-head'), more = band.querySelector('.sb-more');
-  if (head) head.innerHTML = bandTop(p, tone);
-  if (more) { const was = more.querySelector('details.sb-fold'); more.innerHTML = bandMore(p, { ...opts, open: !!(was && was.open) }, m); }
+  if (head) head.innerHTML = bandTop(p, tone, opts, m) + bandPartial(m && m.partial);
+  if (more) { const was = more.querySelector('details.sb-fold'); more.innerHTML = bandMore(p, { ...opts, open: !!(was && was.open) }, m, tone); }
 }
 // Band links: a fix on this page opens its tab; "Refresh all" is the header's button.
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', e => {
@@ -173,6 +222,12 @@ function parsePrice(v) {
   s = s.replace(/,(?=\d{1,2}$)/, '.');
   s = s.replace(/[.,](?=\d{3}(\D|$))/g, '');
   return /^\d+(\.\d{1,4})?$/.test(s) ? +s : null;
+}
+// What the MSP sells a seat for: this client's own price (settings.clientPrices), else the MSP's list, else null (unknown).
+// Keep in step with priceMap in src/main/qbr/engine.js.
+function sellPrice(s, envId, product) {
+  const own = (o, k) => (o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null), mine = parsePrice(own(own(s && s.clientPrices, String(envId)), product));
+  return mine != null ? mine : parsePrice(own(s && s.prices, product));
 }
 const mspCurrency = () => ((typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.defaults) || {}).currency || '';
 const cleanErr = e => String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -201,7 +256,7 @@ async function exportPage() {
   return saved;
 }
 
-// ---------- Risk chips (M4) ----------
+// ---------- Risk chips ----------
 // One scale wherever Critical / High / Medium / Low appear: Critical solid red, High red tint, Medium amber, Low grey.
 const RISK_CHIP = {
   critical: ['r-critical', 'Critical'],
@@ -216,9 +271,9 @@ const riskChip = (r, label) => { const k = riskKey(r); return k ? `<span class="
 const SEV_CHIP = { bad: 'c-crit', warn: 'c-warn' };
 function moreSection(more, ctx) {
   if (!more) return '';
-  if (more.error) return `<div class="card flag warn more"><h3>Other inspectors</h3><p>Couldn’t read Liongard metrics for this client: ${esc(more.error)}</p></div>`;
+  if (more.error) return `<div class="card flag warn more msp"><h3>Other inspectors</h3><p>Couldn’t read Liongard metrics for this client: ${esc(more.error)}</p></div>`;
   const has = more.findings.length || more.expiries.length || more.drift.length || (more.facts || []).length;
-  const head = `<h3>${esc(more.title)}</h3><p class="sub">${more.tools.length ? `Read from Liongard’s metrics for ${more.tools.map(esc).join(', ')}.` : 'This client has no other inspectors that feed this page.'}${more.blind.length ? ` <b>${more.blind.length} of them aren’t returning fresh data</b> (${more.blind.slice(0, 4).map(esc).join(', ')}), so problems there won’t show.` : ''}</p>`;
+  const head = `<h3>${esc(more.title)}</h3><p class="sub">${more.tools.length ? `Read from Liongard’s metrics for ${more.tools.map(esc).join(', ')}.` : 'This client has no other inspectors that feed this page.'}${more.blind.length ? ` <b class="msp">${more.blind.length} of them aren’t returning fresh data</b><span class="msp"> (${more.blind.slice(0, 4).map(esc).join(', ')}), so problems there won’t show.</span>` : ''}</p>`;
   if (!has) return `<div class="card more">${head}${more.tools.length ? '<p>Nothing to report from these inspectors.</p>' : ''}</div>`;
   const findings = more.findings.length ? `<div class="tw"><table><thead><tr><th>Severity</th><th>What Liongard reports</th><th class="c">Value</th><th>Where</th></tr></thead><tbody>${more.findings.map(f => `<tr><td><span class="chip ${SEV_CHIP[f.sev]}">${f.sev === 'bad' ? 'Problem' : 'Review'}</span></td><td class="wrap">${esc(f.label)}${f.list && f.list.length ? `<details><summary class="sub">Show ${f.list.length}</summary><div class="sub">${f.list.map(x => esc(typeof x === 'string' ? x : JSON.stringify(x))).join('<br>')}</div></details>` : +f.value > 0 && f.metric && f.systemDetailId ? `<div><button type="button" class="linkbtn mi-look no-print" data-m="${esc(f.metric)}" data-sd="${esc(f.systemDetailId)}" data-t="${esc(f.label)}" data-s="${esc(`${f.system} · ${f.inspector}`)}">Show which ones →</button></div>` : ''}</td><td class="c mono">${esc(f.value)}</td><td class="wrap">${toolIcon(f.inspector)}${ctx && f.systemId ? lgA(LG.system(ctx, f.systemId, f.systemDetailId), esc(f.system), 'Open this system in Liongard') : esc(f.system)}<div class="sub" style="margin:0">${esc(f.inspector)}</div></td></tr>`).join('')}</tbody></table></div>` : '';
   const exp = more.expiries.length ? `<h4>Renewal dates</h4><div class="tw"><table><thead><tr><th>Date</th><th class="c">Days</th><th>What</th><th>Where</th></tr></thead><tbody>${more.expiries.map(e => `<tr><td class="num">${fmtDate(e.date, true)}</td><td class="c mono"><span class="chip ${e.days < 0 ? 'c-crit' : e.days <= 90 ? 'c-warn' : 'c-none'}">${e.days < 0 ? `${agoText(-e.days)}` : `${e.days}`}</span></td><td class="wrap">${esc(e.label)}</td><td class="wrap">${toolIcon(e.inspector)}${esc(e.system)}<div class="sub" style="margin:0">${esc(e.inspector)}</div></td></tr>`).join('')}</tbody></table></div>` : '';
@@ -277,7 +332,7 @@ function addCsvButtons(root, baseName) {
     const h = (tw.closest('.card') && tw.closest('.card').querySelector('h3')) || [...root.querySelectorAll('h3')].filter(x => x.compareDocumentPosition(tw) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
     const label = (h ? h.textContent : `table-${i + 1}`).trim();
     tw.insertAdjacentHTML('beforebegin', `<div class="csvbar"><button type="button" class="btn ghost sm" data-csv-i="${i}">CSV</button></div>`);
-    // Table standard (Wave 2a): the row count ("53 devices") joins the CSV button's row, right above the table.
+    // Table standard: the row count ("53 devices") joins the CSV button's row, right above the table.
     const bar = tw.previousElementSibling, cnt = bar.previousElementSibling;
     if (cnt && cnt.matches('p.sub[id]') && /Count$/.test(cnt.id)) bar.prepend(cnt);
     tw.previousElementSibling.querySelector('button').addEventListener('click', async () => {
@@ -287,7 +342,7 @@ function addCsvButtons(root, baseName) {
   });
 }
 
-// ---------- Table standard (calm workbench, Wave 2a) ----------
+// ---------- Table standard ----------
 // Columns menu: a table with data-cols-off="6 7 8" starts with those columns hidden and gets a "Columns (7 of 10)" menu
 // beside its CSV button; the choice is remembered on this computer per page and table. Hidden cells keep their text, so
 // the CSV still has every column (tableCsv), and the full PDF prints them all.
@@ -352,7 +407,7 @@ async function exportPdf(mode, title, kicker) {
   document.documentElement.setAttribute('data-theme', 'light');   // reports always print light
   const htmlBg = document.documentElement.style.background; document.documentElement.style.background = '#fff';
   body.classList.add('printing', mode === 'exec' ? 'print-exec' : mode === 'review' ? 'print-review' : 'print-full');
-  // Executive summary: a section whose tables are all left out prints nothing, not a heading over an empty space (MF-10).
+  // Executive summary: a section whose tables are all left out prints nothing, not a heading over an empty space.
   const skipped = [];
   if (mode === 'exec') document.querySelectorAll('.psec').forEach(sec => {
     const b = sec.querySelector('.psec-body');
@@ -360,7 +415,7 @@ async function exportPdf(mode, title, kicker) {
     if (!shows) { sec.classList.add('print-skip'); skipped.push(sec); }
   });
   const cover = document.getElementById('printCover');
-  // C1: the MSP's own logo (Settings › Your MSP) on every cover, and the Liongard text mark.
+  // the MSP's own logo (Settings › Your MSP) on every cover, and the Liongard text mark.
   let brand = null; try { brand = ((await window.portal.settings()) || {}).branding || null; } catch {}
   const logo = brand && typeof brand.logo === 'string' && /^data:image\/(png|jpeg|svg\+xml|webp);/.test(brand.logo) ? brand.logo : '';
   // Report branding (as in Compliance Reports): the MSP's colour on the cover rule and kicker, who prepared it, the
@@ -374,13 +429,13 @@ async function exportPdf(mode, title, kicker) {
     cover.classList.toggle('has-logo', !!(logo || clientLogo));
     if (color) { cover.style.setProperty('--brand', color); cover.style.setProperty('--brand-ink', inkOn(color)); } else { cover.style.removeProperty('--brand'); cover.style.removeProperty('--brand-ink'); }
     cover.classList.toggle('branded', !!color);
-    cover.innerHTML = `<div class="pc-k">${esc(kicker || (mode === 'exec' ? 'Executive summary' : mode === 'review' ? 'For client sign-off' : 'Technical report'))}</div><h1>${esc(title)}</h1><p>${esc(document.getElementById('portalTitle').textContent.replace(/ portal$/, ''))} · prepared ${brand && brand.name ? `by ${esc(brand.name)} ` : ''}${fmtDate(new Date().toISOString(), true)} · ${esc(document.body.dataset.pulled ? `Data pulled ${fmtWhen(document.body.dataset.pulled)}` : $('statusLine').textContent)}</p>${pb ? `<p class="pc-pb">Prepared by ${esc(pb)}</p>` : ''}${logo || clientLogo ? `<div class="pc-logos">${clientLogo ? `<img class="pc-logo pc-client" src="${esc(clientLogo)}" alt="Client logo">` : ''}${logo ? `<img class="pc-logo" src="${esc(logo)}" alt="${esc((brand && brand.name) || 'Logo')}">` : ''}</div>` : ''}<p class="pc-by">Powered by Liongard’s <em>Data Lake</em></p>`;
+    cover.innerHTML = `<div class="pc-k">${esc(kicker || (mode === 'exec' ? 'Executive summary' : mode === 'review' ? 'For client sign-off' : 'Technical report'))}</div><h1>${esc(title)}</h1><p>${esc(document.getElementById('portalTitle').textContent.replace(/ portal$/, ''))} · prepared ${brand && brand.name ? `by ${esc(brand.name)} ` : ''}${fmtDate(new Date().toISOString(), true)} · ${esc(dataAsAt(document.body.dataset.pulled) || $('statusLine').textContent)}</p>${mode === 'review' && document.querySelector('.sb-partial') ? `<p class="pc-partial">${esc(document.querySelector('.sb-partial').dataset.printText)}</p>` : ''}${pb ? `<p class="pc-pb">Prepared by ${esc(pb)}</p>` : ''}${logo || clientLogo ? `<div class="pc-logos">${clientLogo ? `<img class="pc-logo pc-client" src="${esc(clientLogo)}" alt="Client logo">` : ''}${logo ? `<img class="pc-logo" src="${esc(logo)}" alt="${esc((brand && brand.name) || 'Logo')}">` : ''}</div>` : ''}<p class="pc-by">Powered by Liongard’s <em>Data Lake</em></p>`;
   }
-  // Client wording (M9): an element with data-print-text prints that text instead ("Couldn't read" → "Not assessed").
+  // Client wording: an element with data-print-text prints that text instead ("Couldn't read" → "Not assessed").
   const swapped = [...document.querySelectorAll('[data-print-text]')].map(el => { const html = el.innerHTML; el.textContent = el.dataset.printText; return [el, html]; });
   let disc = null;
   if (brand && brand.disclaimer) {
-    // review-only too (M8, review 14 Dec 2026): "For client sign-off" PDFs hide every #panelBody child that isn't, and
+    // review-only too: "For client sign-off" PDFs hide every #panelBody child that isn't, and
     // those are the documents that most need the MSP's wording. .print-disclaimer shows it in every other mode.
     disc = document.createElement('div'); disc.className = 'print-disclaimer review-only';
     disc.innerHTML = `<h4>${esc(brand.name ? `About this report from ${brand.name}` : 'About this report')}</h4>${String(brand.disclaimer).split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}`;
@@ -403,7 +458,7 @@ async function exportPdf(mode, title, kicker) {
 
 // ---------- Data age ----------
 // "40 days ago", but "6.8 years ago" once it's past a year (QA: "2466 days ago" was hard to read).
-const agoText = d => d >= 365 ? `${(d / 365).toFixed(1).replace(/\.0$/, '')} years ago` : `${d} day${d === 1 ? '' : 's'} ago`;
+const agoText = d => d >= 365 ? `${(d / 365).toFixed(1).replace(/\.0$/, '')} year${d < 383 ? '' : 's'} ago` : `${d} day${d === 1 ? '' : 's'} ago`;
 
 // ---------- Tool icons (as in Liongard's Asset Inventory) ----------
 // Each inspector's icon, fetched once by the main process and handed over as data: URIs. toolIcon("SentinelOne") gives the
@@ -428,7 +483,7 @@ const toolIcon = name => { const src = toolIconSrc(name); return src ? `<img cla
 const toolName = (name, label) => `<span class="tn">${toolIcon(name)}${label != null ? label : esc(name)}</span>`;
 
 // ---------- Pages and the side menu: shell.js (Shell), loaded before this file ----------
-// The page list, icons and the menu moved to shell.js (UI redesign Wave 1, 14 Dec 2026) so the Compliance reports
+// The page list, icons and the menu moved to shell.js so the Compliance reports
 // section can draw the same shell. The old names stay as aliases for the launcher, panel.js and chrome.js.
 const { ICONS, svg, GROUPS, NAV_GROUPS, CC_NAV, pageHref } = Shell;
 let NAV_ENV = null;
@@ -438,7 +493,7 @@ function paintNav(current, ready = true) {
   return Shell.nav(current, {
     ready, env: NAV_ENV,
     pickClient: h => { if (typeof openCmd === 'function' && typeof CH !== 'undefined' && CH.s && CH.s.hasKey && !chPresenting()) { openCmd('clients', h); return true; } return false; },
-    decorate: () => { if (typeof decorateNav === 'function') decorateNav(); },   // S4: status dots and the Action plan count, from cached models only
+    decorate: () => { if (typeof decorateNav === 'function') decorateNav(); },   // status dots and the Action plan count, from cached models only
   });
 }
 // The footer line ("Powered by Liongard's Data Lake") on every Ops page.
@@ -545,7 +600,7 @@ document.addEventListener('click', async e => {
 
 // ---------- Long pages: one tab per section ----------
 // Every top-level heading (an <h3> directly in the page body) becomes a section, and a row of tabs shows one section at
-// a time instead of a long scroll. There is no Summary tab (calm workbench, Wave 2a): the status band and any warning
+// a time instead of a long scroll. There is no Summary tab: the status band and any warning
 // cards stay above the tabs, always visible, and the first tab is the work itself. A page opened from the menu starts on
 // its first tab; ?tab=<id> picks another, and a redraw on the same page (Refresh, time zone) keeps the tab you were on.
 // PDFs and Present print every section in order.
@@ -636,7 +691,7 @@ function wireRemTable(root, after) {
   root.addEventListener('click', e => { const b = e.target.closest('[data-rdel]'); if (b) save(b.closest('tr'), { remove: true }); });
 }
 
-// ---------- Hide tiles and areas per client (MSP review, 17 Nov 2026) ----------
+// ---------- Hide tiles and areas per client ----------
 // Any element with data-hide-id gets a small "Hide for this client" button (MSP only, never printed). Hidden ones are left
 // off the screen, the PDF and the HTML snapshot for this client only; a line at the foot of the page brings them back.
 // Saved on this computer, per Liongard instance and client.

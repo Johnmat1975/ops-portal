@@ -1,9 +1,9 @@
-// Report builder (WP12), preview pane: the live print preview.
+// Report builder, preview pane: the live print preview.
 //
 // The preview is the export itself: main renders the HTML (report:preview → render-html.js, the same string the
 // HTML export and the PDF print use), and the builder shows it in an <iframe sandbox srcdoc>. sandbox="" with no
 // tokens: no script, no same-origin access, no forms, no navigation. The iframe is a child frame, so even if a report
-// tried to call the app's IPC, the origin guard refuses it (WP2). The renderer never sends HTML back to main.
+// tried to call the app's IPC, the origin guard refuses it. The renderer never sends HTML back to main.
 //
 // Refresh: after each save, debounced (never per keystroke), and the newest answer wins (an older, slower answer is
 // dropped). The pane is always light: the paper is the report's own CSS (UI §2 "Print preview (always light)").
@@ -83,7 +83,7 @@
       } catch (err) {
         if (my !== S.pv.seq || !S.nav.alive()) return;
         S.pv.status.textContent = `The preview couldn’t be built: ${errorText(err)}`;
-        // U5: say so in the pane, with Try again (the last good preview, if any, stays behind it).
+        // say so in the pane, with Try again (the last good preview, if any, stays behind it).
         S.pv.empty.hidden = false;
         window.App.fill(S.pv.empty, banner('error', 'The preview couldn’t be built.', errorText(err), [btn('Try again', () => B.refreshPreview(S, { now: true }), { kind: 'primary' })]));
         pvState(S, 'error');

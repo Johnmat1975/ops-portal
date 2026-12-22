@@ -16,7 +16,7 @@ function loadView(id) {
 }
 
 let VIEW, SETTINGS, CURRENT = null;   // CURRENT: the page model last drawn (for exports that build their own file)
-const PAGE_LABEL = { overview: 'Overview', maintenance: 'Monthly maintenance', actions: 'Action plan', identity: 'Identity', coverage: 'Stack coverage', email: 'Email', network: 'Network', inspectors: 'Inspector health', changes: 'Change pulse', licences: 'Licences', lifecycle: 'Lifecycle', ai: 'AI usage', cyber: 'Cyber security', compliance: 'Compliance at a glance', wallboard: 'Wallboard', lookup: 'Lookup', stack: 'Customer stack', register: 'Function register' };
+const PAGE_LABEL = Object.fromEntries(GROUPS.flatMap(g => g.items).map(x => [x.id, x.t]));   // one name per page: the menu, the title and every message use the same words
 async function refreshAll() {
   $('refreshBtn').disabled = true;
   const off = window.portal.onRefreshProgress(p => { $('statusLine').textContent = `Pulling from Liongard: ${PAGE_LABEL[p.id] || p.id} (${p.n + 1} of ${p.of})…`; });
@@ -42,10 +42,10 @@ async function load(refresh) {
     // Lists Liongard returned only in part are flagged, so a page never looks complete when it isn't.
     const cut = (m.truncated || []).length ? `<div class="card flag warn trunc"><p style="margin:0"><b>Partial data:</b> Liongard returned only part of ${esc(m.truncated.join(', '))}. Counts on this page may be low.</p></div>` : '';
     // Saved work (statuses, marks, remediation) that was damaged and set aside: say so on every page until it's dealt with.
-    const warn = (m.warnings || []).length ? `<div class="card flag warn"><p style="margin:0"><b>Saved data:</b> ${esc(m.warnings.join(' '))}</p></div>` : '';
+    const warn = (m.warnings || []).length ? `<div class="card flag warn msp"><p style="margin:0"><b>Saved data:</b> ${esc(m.warnings.join(' '))}</p></div>` : '';
     // The data age shows in the client chip (top bar) and, with its timestamp, once in the status band's "About this
     // data" (a warning line when it's old): no separate banner, no "Data pulled…" status text.
-    document.body.dataset.pulled = m.pulledOn || '';
+    document.body.dataset.pulled = m.pulledOn || ''; $('panelAsAt').textContent = dataAsAt(m.pulledOn);
     $('panelBody').innerHTML = warn + cut + VIEW.render(m, ctx) + moreSection(m.more, ctx);
     // The status band leads the page, above any warning cards.
     const band = $('panelBody').querySelector(':scope > [data-band]'); if (band && band !== $('panelBody').firstElementChild) $('panelBody').prepend(band);
@@ -66,6 +66,7 @@ async function load(refresh) {
     safe('how', () => { $('howBuilt').textContent = VIEW.how(m, ctx); });
     // Long pages: an "On this page" bar and sections that fold (not the wallboard, which fits one screen).
     if (!['wallboard', 'register'].includes(PANEL_ID)) safe('sections', () => sectionize($('panelBody'), PANEL_ID));
+    safe('present', () => { presentPaint(m).catch(err => console.error('present', err)); });   // presenting: client wording, and people's names hidden
     if (/^(Pulling from Liongard|Data pulled)/.test($('statusLine').textContent)) $('statusLine').textContent = '';
     $('footer').textContent = `Built from the Liongard API for ${m.environment.Name}.`;
     $('footer').title = `Environment ID ${m.environment.ID}`;
@@ -92,6 +93,9 @@ async function load(refresh) {
   document.body.classList.add(`page-${PANEL_ID}`);   // lets a page adjust the shared layout (the wallboard drops the big header)
   paintNav(PANEL_ID);
   try { VIEW = await loadView(PANEL_ID); } catch (e) { $('panelBody').innerHTML = `<div class="card state st-blind"><span class="st-ic" aria-hidden="true">!</span><div><h3>${esc(e.message)}</h3><p class="sub"><a href="index.html">Back to the portal page</a></p></div></div>`; return; }
+  if (PAGE_LABEL[PANEL_ID]) VIEW.title = PAGE_LABEL[PANEL_ID];
+  // Which pages suit a client: said here, in the menu and in Present's own page list.
+  if (PANEL_ID !== 'wallboard') { const ok = Shell.clientPage(PANEL_ID), a = $('panelAud'); a.textContent = ok ? 'OK to show a client' : 'For your team'; a.title = ok ? 'Present hides your team’s items and people’s names' : 'Present doesn’t show this page'; a.hidden = false; }
   // breadcrumb (client › group › page), a 24px title and a one-line intro.
   $('crumbHome').textContent = SETTINGS.env.Name; $('crumbHome').title = 'Portal home for this client';
   // Opened from All clients: put it first in the breadcrumb (All clients › client › page) as a real button.
@@ -105,6 +109,7 @@ async function load(refresh) {
   $('panelTitle').textContent = VIEW.title;
   const [lead, more] = introParts(VIEW.intro);
   $('panelIntro').textContent = lead;
+  if (/\bLiongard\b|inspector/i.test(lead)) $('panelIntro').classList.add('msp');   // about how the page is made: not for a client
   if (more) {
     $('panelIntroMore').textContent = more;
     $('panelIntro').insertAdjacentHTML('beforeend', ' <button type="button" class="linkbtn" id="introMoreBtn" aria-expanded="false" aria-controls="panelIntroMore">How this is worked out</button>');

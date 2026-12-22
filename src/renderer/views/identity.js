@@ -97,6 +97,7 @@ window.VIEWS.identity = {
     return `
       ${statusBand(m, { links: [[/./, { tab: 'needs-attention', label: 'Show' }]] })}
       <p class="sub xref">“Stale” here means no sign-in for ${esc(m.staleDays)}+ days. Unused licences (no Microsoft 365 sign-in for 30+ days) are counted on ${pageA('licences', '', 'Licence reconciliation →')}</p>
+      ${m.leavers && m.leavers.systems.length ? `<p class="sub xref">Leavers are compared across ${esc(m.leavers.systems.join(', '))}.${m.leavers.notes.length ? ` ${esc(m.leavers.notes.join('. '))}.` : ''}</p>` : ''}
       <h3>Needs attention</h3>
       <div class="ags">${groups || '<p class="sub">Nothing needs attention.</p>'}</div>
       ${udSection(m)}

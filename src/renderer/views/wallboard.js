@@ -16,17 +16,19 @@ window.VIEWS.wallboard = {
     // a part that failed (tile shows —) says "Couldn’t read", never all-clear.
     const read = k => { const t = (m.kpis || []).find(x => x.k === k); return !!t && t.v !== '—'; };
     const clear = (ok, by, why) => ok ? `<li class="wb-clear"><div class="state st-ok"><span class="st-ic" aria-hidden="true">✓</span><div><b>All clear</b><p class="sub">${esc(by)}</p></div></div></li>`
-      : `<li class="wb-clear"><div class="state st-blind"><span class="st-ic" aria-hidden="true">!</span><div><b>Couldn’t read</b><p class="sub">${esc(why)}</p></div></div></li>`;
+      : `<li class="wb-clear"><div class="state st-blind"><span class="st-ic" aria-hidden="true">!</span><div><b>${/^Not checked/.test(why) ? 'Not checked' : 'Couldn’t read'}</b><p class="sub">${esc(why)}</p></div></div></li>`;
+    const nc = m.notChecked || {}, because = (k, t) => nc[k] ? `Not checked: ${nc[k]}.` : t;
     const col = (id, title, page, body) => `<section class="wb-col"><div class="wb-h"><h3>${title}</h3>${page === 'alerts' ? lgA(LG.alerts(ctx), 'All alerts', 'Open this client\u2019s alerts in Liongard') : pageA(page, '', 'Open →')}</div><ul class="plain wb-list" id="${id}">${body}</ul><div class="wb-more sub" data-for="${id}"></div></section>`;
     return `
       <div class="filters no-print wb-bar"><label class="sub" style="margin:0">Refresh every <select id="wbAuto" aria-label="Auto refresh"><option value="0">Off</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
         <button type="button" class="btn ghost sm" id="wbFull">Full screen</button><span class="sub" id="wbNext"></span></div>
       <div class="wall">
+        <p class="sub" id="wbVerdict"><b>${esc((m.summary || [])[0] || '')}</b></p>
         <div class="kpis wb-kpis">${kpiStrip(m.kpis)}</div>
         <div class="wb-grid" id="wbGrid">
           ${col('wbAlerts', `Open alerts <span class="sub">${m.alertGroups.reduce((t, a) => t + a.count, 0)}</span>`, 'alerts', m.alertGroups.map(a => `<li class="wb-${a.priority === 'Critical' || a.priority === 'High' ? 'bad' : a.priority === 'Medium' ? 'warn' : 'none'}">${riskChip(a.priority, a.priority)}<div>${toolIcon(a.inspector)}
             <b>${lgA(LG.alert(ctx, a.ids && a.ids[0]), esc(a.title), 'Open this alert in Liongard')}</b>${a.count > 1 ? ` <span class="mono">×${a.count}</span>` : ''}
-            <div class="sub">${a.targets.length ? esc(a.targets.length > 3 ? `${a.targets.slice(0, 3).join(', ')} +${a.targets.length - 3}` : a.targets.join(', ')) + ' · ' : ''}since ${fmtDate(a.oldest)}</div></div></li>`).join('') || clear(read('Open alerts'), 'Checked by Liongard alerts: nothing open.', 'Liongard’s alerts couldn’t be read. Refresh to try again.'))}
+            <div class="sub">${a.targets.length ? esc(a.targets.length > 3 ? `${a.targets.slice(0, 3).join(', ')} +${a.targets.length - 3}` : a.targets.join(', ')) + ' · ' : ''}since ${fmtDate(a.oldest)}</div></div></li>`).join('') || clear(read('Open alerts'), 'Checked by Liongard alerts: nothing open.', because('alerts', 'Liongard’s alerts couldn’t be read. Refresh to try again.')))}
           ${col('wbHealth', 'Inspector health', 'inspectors', `<li class="wb-static"><div style="width:100%"><div class="stack">${m.health.map(h => `<div style="width:${h.n / tot * 100}%;background:${hcol[h.h]}" title="${h.h}: ${h.n}"></div>`).join('')}</div>
               <div class="legend">${m.health.map(h => `<span><i class="tick" style="width:12px;height:12px;background:${hcol[h.h]}"></i>${h.h} ${h.n}</span>`).join('')}</div></div></li>` +
             m.failing.map(f => `<li class="wb-bad"><i class="tick t-bad">✕</i><div><b>${toolIcon(f.inspector)}${esc(f.name)}</b><div class="sub">${esc(f.why)}</div></div></li>`).join('') +
@@ -35,7 +37,7 @@ window.VIEWS.wallboard = {
           ${col('wbProblems', 'Problems and exposure', 'stack', spoof.map(d => `<li class="wb-bad"><i class="tick t-bad">✕</i><div><b>${d.sys ? lgA(LG.system(ctx, d.sys.systemId, d.sys.systemDetailId), esc(d.name)) : esc(d.name)}</b> <span class="sub">can be spoofed</span><div class="sub">Grade ${esc(d.grade)} · ${esc(d.dmarc)}</div></div></li>`).join('') +
             (m.problems || []).map(p => `<li class="wb-bad"><i class="tick t-bad">✕</i><div><b>${esc(p.label)}</b> <span class="mono">${esc(p.value)}</span><div class="sub">${toolIcon(p.inspector)}${lgA(LG.system(ctx, p.systemId, p.systemDetailId), esc(p.system))} · ${esc(p.inspector)}</div></div></li>`).join('') +
             m.domains.filter(d => !d.spoofable).map(d => `<li class="wb-warn"><i class="tick t-warn">!</i><div><b>${esc(d.name)}</b><div class="sub">${d.certState !== 'pass' ? `Certificate: ${esc(d.cert)}` : `Grade ${esc(d.grade)}`}</div></div></li>`).join('') ||
-            clear(read('Domains that can be spoofed'), 'Checked by the email and domain inspectors and Liongard metrics.', 'Domain data couldn’t be read. Refresh to try again.'))}
+            clear(read('Domains that can be spoofed') && !nc.problems, 'Checked by the email and domain inspectors and Liongard metrics.', because('problems', 'Domain data couldn’t be read. Refresh to try again.')))}
         </div>
       </div>`;
   },
@@ -74,7 +76,7 @@ window.VIEWS.wallboard = {
   retry: () => { const W = window.VIEWS.wallboard; if (W._rearm) W._rearm(); },
   how: m => [
     `GET /api/v1/tasks  (Environment/ID = ${m.environment.ID})  → open alerts, grouped by rule; the target is the quoted name at the end of each alert title`,
-    'Inspector health and domain rows use the same rules as the Inspector health and Email & domain security pages.',
+    'Inspector health and domain rows use the same rules as the Inspector health and Email & domains pages.',
     'Rules: src/main/panels/wallboard.js',
   ].join('\n'),
 };

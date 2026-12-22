@@ -5,7 +5,7 @@
 *{box-sizing:border-box}
 html{scrollbar-gutter:stable}
 body{background:var(--surface-page);color:var(--text);font:var(--fs-body)/1.5 var(--f-body);margin:0}
-@view-transition{navigation:auto}   /* C2: pages cross-fade instead of flashing white */
+@view-transition{navigation:auto}   /* pages cross-fade instead of flashing white */
 @media (prefers-reduced-motion: reduce){@view-transition{navigation:none}}
 select{font:inherit;font-size:var(--fs-13);color:var(--text);background:var(--surface-card);border:1px solid var(--line-frame);border-radius:var(--radius-control);padding:4px 8px}
 select:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
@@ -77,7 +77,7 @@ section.panel{background:var(--surface-card);border:1px solid var(--line-frame);
 .card.older summary{cursor:pointer;list-style-position:outside} .card.older ul{margin-top:10px}
 
 /* ---------- Tables ---------- */
-/* S3: density from --row-pad (Settings › Appearance), header row sticks while a long table scrolls, text cells wrap,
+/* density from --row-pad (Settings › Appearance), header row sticks while a long table scrolls, text cells wrap,
    numbers and counts stay on one line. */
 .tw{overflow:auto;max-height:72vh;border:1px solid var(--line-frame);border-radius:var(--radius-card)}
 table{border-collapse:collapse;width:100%;font-size:var(--fs-13)}

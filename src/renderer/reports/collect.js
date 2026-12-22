@@ -7,7 +7,7 @@
 // the count is the checks the chosen frameworks use, after the evidence gates (coverage.checks.scope 'frameworks').
 // States (Screens S5): partial pull (named parts couldn't be read; their checks show NO EVIDENCE, never a pass);
 // rate-limited ("Liongard is busy. Paused, resuming in 40 s."); a 403 on one endpoint ("This key can't read X").
-// Then "Build the report" creates the draft (report:create) and opens the builder (WP12).
+// Then "Build the report" creates the draft (report:create) and opens the builder.
 // Live should-fix (collect-engine):
 //   L14 — frameworks are named ("Essential Eight (lead)"), not by pack id; a clean pull with inspectors that have never
 //         produced data says "Liongard answered every request; N inspectors have never produced data" instead of
@@ -25,7 +25,7 @@
 
   async function render(view, _params, nav) {
     const s = nav.settings;
-    // U3: the frameworks chosen on S4 come from the wizard, seeded from the client's saved choices when empty.
+    // the frameworks chosen on S4 come from the wizard, seeded from the client's saved choices when empty.
     const wiz = window.App.loadWizard ? await window.App.loadWizard(s.env.ID) : window.App.wizardFor(s.env.ID);
     if (!nav.alive()) return undefined;
     put(view, steps('collect', window.App.wizardDone ? { done: window.App.wizardDone(wiz) } : undefined), pageHead('New report: collect evidence',
@@ -37,7 +37,7 @@
     let callsEl = null, pacingEl = null, paceTimer = null, names = {};
     const stopCountdown = () => { if (countdown) { clearInterval(countdown); countdown = null; } };
     const stopPacing = () => { if (paceTimer) { clearInterval(paceTimer); paceTimer = null; } };
-    // L14: a framework's name from main (run:status names), else its id in capitals (an older main).
+    // a framework's name from main (run:status names), else its id in capitals (an older main).
     const nameOf = id => (Object.hasOwn(names, id) && names[id] ? names[id] : String(id).toUpperCase());
     const callsText = n => `${ST.plural(n || 0, 'call')} to Liongard so far.`;
 
@@ -112,7 +112,7 @@
       countdown = setInterval(() => { left = Math.max(0, left - 1); msg.textContent = left ? `Liongard is busy. Paused, resuming in ${left} s.` : 'Liongard is busy. Resuming…'; if (!left) stopCountdown(); }, 1000);
     }
 
-    // L16: the app is waiting on its own rate limit (not Liongard refusing): say so, with a countdown and the count.
+    // the app is waiting on its own rate limit (not Liongard refusing): say so, with a countdown and the count.
     function pacing(p) {
       stopPacing();
       if (!pacingEl) return;
@@ -150,7 +150,7 @@
         partErrors.map(e => h('li', null, h('b', { text: `${e.label}: ` }), e.text)),
         itemErrors.map(e => h('li', null, h('b', { text: `${e.label}: ` }), e.text))) : null;
       const truncatedLine = cov.truncated ? `${ST.plural(cov.truncated, 'list was', 'lists were')} cut short at Liongard’s limit; the report says so.` : null;
-      // L14: never "every part was read" over an inspector that has never produced data.
+      // never "every part was read" over an inspector that has never produced data.
       const never = cov.neverRead || 0;
       const answeredLine = never ? `Liongard answered every request; ${ST.plural(never, 'inspector has', 'inspectors have')} never produced data.` : 'Every part was read.';
       const skippedLine = (cov.skipped || []).length ? `Not collected, because no chosen framework uses it: ${cov.skipped.map(x => x.label).join(', ')}.` : null;
@@ -173,7 +173,7 @@
           'No area has data from the last 30 days. Aging data prints labelled AGING; data over 90 days old prints NO EVIDENCE · STALE.', never ? answeredLine : null, skippedLine, truncatedLine].filter(Boolean));
       }
       const checks = cov.checks ? h('p', { class: 'app-hint', id: 'checkCount', text: checkLine(cov.checks) }) : null;
-      // L14: per chosen framework, the report's own "Liongard evidences N of M", before the draft is built.
+      // per chosen framework, the report's own "Liongard evidences N of M", before the draft is built.
       const fws = (cov.frameworks || []);
       const fwList = fws.length ? h('ul', { class: 'app-list', id: 'fwEvidenced', 'aria-label': 'What Liongard evidences per framework' },
         fws.map(f => h('li', null, h('b', { text: `${f.name}: ` }), `Liongard evidences ${f.evidenced} of ${f.total} ${f.unit}.`,
@@ -209,7 +209,7 @@
       }, { kind: 'primary', id: 'buildReport' });
       fill(slot, chosenLine(), head, h('div', { class: 'app-card' }, h('h2', { text: 'What Liongard could see' }), checks, fwList, teamEl, table, callsLine, h('details', { class: 'app-details' }, h('summary', { text: 'What the freshness words mean' }), legend)),
         h('div', { class: 'app-actions app-actions--end' }, btn('Collect again', () => ready()), buildBtn), status);
-      // Wave 2c (UX7): Collect again · summary · Build the report stick to the foot; Build is in the header too.
+      // Wave 2c: Collect again · summary · Build the report stick to the foot; Build is in the header too.
       if (window.App.wizardBar) window.App.wizardBar({ next: buildBtn, summary: wiz.frameworks.length ? `Report on ${wiz.frameworks.map(nameOf).join(', ')}` : 'No frameworks chosen yet' });
     }
 

@@ -125,13 +125,15 @@
   const guideSteps = (list, spare) => list.filter(s => s.none || find(s.at)).map(s => ({ t: s.t, d: find(s.at) ? s.d : s.none, at: () => find(s.at) || (spare ? find(spare) : null) }));
   const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>';
   const quiet = () => doc.querySelectorAll('.guide-offer').forEach(n => n.remove());
-  function guideButton(g) { const b = doc.createElement('button'); b.type = 'button'; b.id = 'guideBtn'; b.className = 'guide-b no-print'; b.innerHTML = `${ICON}<span>Show me around</span>`; b.addEventListener('click', () => run(g)); return b; }
-  function run(g) { mark(g.id); shown.delete(g.id); quiet(); if (g.run) return g.run(); const s = g.steps(); if (s.length) tour(s, stay => { const b = doc.getElementById('guideBtn'); if (!stay && b) { b.scrollIntoView({ block: 'nearest' }); b.focus({ preventScroll: true }); } }); }
+  function guideButton(g) { const b = doc.createElement('button'); b.type = 'button'; b.id = 'guideBtn'; b.className = 'guide-b no-print'; b.innerHTML = `${ICON}<span>Show me around</span>`; b.addEventListener('click', () => run(g)); if (!due(g.id)) mini(b); return b; }
+  // Once a guide has been seen or turned down, its button is just the icon, with the words as its name and tooltip.
+  function mini(b = doc.getElementById('guideBtn')) { if (!b) return; b.classList.add('mini'); b.title = 'Show me around this page'; b.setAttribute('aria-label', 'Show me around'); }
+  function run(g) { mark(g.id); shown.delete(g.id); quiet(); mini(); if (g.run) return g.run(); const s = g.steps(); if (s.length) tour(s, stay => { const b = doc.getElementById('guideBtn'); if (!stay && b) { b.scrollIntoView({ block: 'nearest' }); b.focus({ preventScroll: true }); } }); }
   function guideOffer(g) {
     if (!due(g.id)) return null; mark(g.id); shown.add(g.id);
     const n = doc.createElement('section'); n.className = 'guide-offer no-print'; n.setAttribute('aria-label', 'Guide to this page');
     n.innerHTML = `<p><strong>First time on this page?</strong> A short guide points out what matters. It changes nothing.</p><span><button type="button" class="go" data-offer="yes">Show me around</button><button type="button" data-offer="no">No thanks</button><button type="button" class="never" data-offer="never">Stop offering guides</button></span>`;
-    n.addEventListener('click', ev => { const b = ev.target.closest('[data-offer]'); if (!b) return; const a = b.dataset.offer; if (a === 'yes') return run(g); shown.delete(g.id); if (a === 'never') mark('*'); quiet(); const s = doc.getElementById('guideBtn'); if (s) s.focus({ preventScroll: true }); });
+    n.addEventListener('click', ev => { const b = ev.target.closest('[data-offer]'); if (!b) return; const a = b.dataset.offer; if (a === 'yes') return run(g); shown.delete(g.id); if (a === 'never') mark('*'); quiet(); mini(); const s = doc.getElementById('guideBtn'); if (s) s.focus({ preventScroll: true }); });
     return n;
   }
   // g: { id, acts, head, steps() or run(), offer: false to leave the offer out }. Safe to call again after a redraw.
