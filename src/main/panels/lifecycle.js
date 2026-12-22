@@ -16,12 +16,14 @@ const SUBS = {
 async function collect(api, env) {
   const [devices, sys, mail] = await Promise.all([api.inventory('devices', env.ID), api.systems(env.ID), email.collect(api, env)]);
   const subSys = sys.filter(s => s.enabled && s.systemDetailId && SUBS[s.inspector]);
+  const failed = [];   // reads that failed, so their last good dates are kept (last-good.js) instead of vanishing
   const subs = await pMap(subSys, 6, async s => ({ inspector: s.inspector, system: s.name, systemId: s.systemId, systemDetailId: s.systemDetailId,
-    rows: flat(await api.evaluate(s.systemDetailId, SUBS[s.inspector]).catch(() => [])) }));
+    rows: flat(await api.evaluate(s.systemDetailId, SUBS[s.inspector]).catch(err => { failed.push({ part: `Renewal dates from ${s.name || s.inspector}`, key: 'subs', by: 'systemId', id: s.systemId, why: String(err.message || err) }); return []; })) }));
   return {
     environment: env, mail, subs,
     devices: devices.filter(d => d.InventoryState !== 'Archive').map(d => ({ host: d.Hostname, os: d.OperatingSystem, type: d.Type, model: d.Model, manufacturer: d.Manufacturer,
       warranty: d.WarrantyExpiration, eol: d.EOLDate, licence: d.LicenseExpiration, purchased: d.PurchaseDate || null, state: d.InventoryState })),
+    ...(failed.length ? { failed } : {}),
   };
 }
 
@@ -114,7 +116,8 @@ function compute(input) {
     }
   }
 
-  const days = d => Math.round((Date.parse(d + 'T00:00:00Z') - now) / 864e5);
+  // Whole days from today's date (never from the pull, and not from the time of day): everything on the page counts from here.
+  const today = now.toISOString().slice(0, 10), days = d => Math.round((Date.parse(d) - Date.parse(today)) / 864e5);
   const bucket = n => n < 0 ? 'Expired' : n <= 90 ? 'Next 90 days' : n <= 365 ? 'Next 12 months' : 'Later';
   const rows = ev.map(e => ({ ...e, days: days(e.date), bucket: bucket(days(e.date)) })).sort((a, b) => a.date.localeCompare(b.date));
   // Expired more than 2 years ago is history, not a renewal (keep OS support, which still matters).
@@ -128,6 +131,8 @@ function compute(input) {
   const HW = /server|firewall|switch|router|access point|wireless|^ap$|nas|storage|ups/i;
   const hw = devices.filter(d => HW.test(`${d.type || ''} ${d.os || ''}`));
   const hwDated = hw.filter(d => parseDate(d.warranty) || parseDate(d.eol));
+  // Already past the date: the easiest quotes, so they lead the page, the renewal PDF and the QBR. Newest first.
+  const overdue = by('Expired').sort((a, b) => b.date.localeCompare(a.date));
   const summary = [
     c('Expired') ? `${c('Expired')} item${c('Expired') > 1 ? 's have' : ' has'} expired: ${by('Expired').slice(0, 5).map(item).join('; ')}${c('Expired') > 5 ? `; and ${c('Expired') - 5} more` : ''}.` : 'Nothing has expired.',
     c('Next 90 days') ? `${c('Next 90 days')} due in the next 90 days: ${by('Next 90 days').slice(0, 5).map(item).join('; ')}${c('Next 90 days') > 5 ? `; and ${c('Next 90 days') - 5} more` : ''}.` : 'Nothing renews in the next 90 days.',
@@ -136,9 +141,9 @@ function compute(input) {
     extended ? `${extended} device warrant${extended === 1 ? 'y is' : 'ies are'} shown with the extension you set, not the vendor date.` : '',
   ].filter(Boolean);
   return {
-    environment: input.environment, pulledOn: input.pulledOn, source: input.source, summary,
+    environment: input.environment, pulledOn: input.pulledOn, source: input.source, summary, today, overdue,
     kpis: [
-      { k: 'Expired', v: c('Expired'), s: 'Already past the date', sev: c('Expired') ? 'bad' : 'ok' },
+      { k: 'Expired', v: c('Expired'), s: c('Expired') ? 'Overdue: quote or renew now' : 'Nothing past its date', ps: c('Expired') ? 'Past the end date we hold' : 'Nothing past its date', sev: c('Expired') ? 'bad' : 'ok' },
       { k: 'Next 90 days', v: c('Next 90 days'), s: 'Act this quarter', sev: c('Next 90 days') ? 'warn' : 'ok' },
       { k: 'Next 12 months', v: c('Next 12 months'), s: 'Budget and quote now', sev: 'info' },
       { k: 'Later', v: c('Later'), s: 'Tracked for planning', sev: 'info' },

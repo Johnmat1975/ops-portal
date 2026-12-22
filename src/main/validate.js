@@ -36,4 +36,20 @@ function priceList(p) {
   return out;
 }
 
-module.exports = { envChoice, parsePrice, priceList, MAX_PRICES };
+// Prices for single clients: { "<client ID>": { product: price } }, the same products and limits as the MSP's own list.
+// Each client named replaces that client's list; the others in `have` stay. An empty list (or null) removes it.
+const MAX_CLIENTS = 5000;
+function clientPrices(p, have) {
+  if (p == null) return undefined;
+  if (typeof p !== 'object' || Array.isArray(p)) throw new Error('Bad request.');
+  const out = { ...(have || {}) };
+  for (const [id, list] of Object.entries(p)) {
+    envChoice({ ID: /^\d{1,10}$/.test(id) ? id : 0 });
+    if (list != null && (typeof list !== 'object' || Array.isArray(list))) throw new Error('Bad request.');
+    const l = priceList(list); if (Object.keys(l).length) out[id] = l; else delete out[id];
+  }
+  if (Object.keys(out).length > MAX_CLIENTS) throw new Error(`Too many clients with their own prices; the limit is ${MAX_CLIENTS}.`);
+  return Object.keys(out).length ? out : undefined;
+}
+
+module.exports = { envChoice, parsePrice, priceList, clientPrices, MAX_PRICES };

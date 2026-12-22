@@ -30,7 +30,7 @@ function register(host) {
     if (!/^[a-z0-9-]+$/i.test(s.instance || '')) throw new Error('Connect to Liongard first.');
     return { s, env: s.env, instance: s.instance, store: r.store, file: `clients/${s.instance}/${+s.env.ID}/qbr.json`, full: id => { if (!/^[\w-]{1,40}$/.test(id || '')) throw new Error('Bad request.'); return `clients/${s.instance}/${+s.env.ID}/qbr/${id}.json`; } };
   }
-  const read = c => { const x = c.store.read(c.file, {}); return { v: 1, draft: x.draft || null, issued: Array.isArray(x.issued) ? x.issued : [] }; };
+  const read = c => { const x = c.store.read(c.file, {}); return { v: 1, draft: x.draft || null, issued: Array.isArray(x.issued) ? x.issued : [], ...(x.dates ? { dates: x.dates } : {}) }; };
   const write = (c, x) => c.store.write(c.file, x);
   const brand = c => { const b = c.s.branding || {}; return { name: b.name || '', color: b.color || '', logo: b.logo || '', clientLogo: (b.clientLogos || {})[c.env.ID] || '' }; };
 
@@ -41,7 +41,7 @@ function register(host) {
     if (!models.actions) return null;
     const raw = host.readCache('lifecycle', c.env.ID, c.instance), ext = host.warrantyYears(c.env.ID);
     const devices = raw && raw.devices ? raw.devices.map(d => ({ ...d, warranty: ext(d) })) : [];
-    return E.facts({ client: c.env.Name, today: today(), models, devices, stack: host.readCache('stack', c.env.ID, c.instance), prev: issued[0] || null });
+    return E.facts({ client: c.env.Name, today: today(), models, devices, stack: host.readCache('stack', c.env.ID, c.instance), prev: issued[0] || null, prices: E.priceMap(c.s, c.env.ID) });
   }
   const compose = (c, F, draft) => Q.compose({ facts: F, draft, setup: setup(), brand: brand(c), currency: ((c.s.defaults || {}).currency) || '', today: today() });
   const meta = r => ({ id: r.id, period: r.period, date: r.date, finishedAt: r.finishedAt, slides: r.n, decisions: r.acts.filter(a => a.out).map(a => a.out.s) });
@@ -52,19 +52,34 @@ function register(host) {
   }
   // Approved, or agreed and shown: In progress. Declined: Risk accepted. One Action plan item can carry two parts; work going ahead wins.
   // An item with any part waiting for a quote stays open, whatever happens to the rest of it.
-  const changes = acts => { const m = new Map(), hold = new Set(acts.filter(a => a.out && a.out.s === 'Quote first').flatMap(a => a.keys.map(k => k.key))); for (const a of acts) { const st = a.unseen ? null : !a.out || a.out.s === 'Approved' ? 'progress' : a.out.s === 'Declined' ? 'accepted' : null; if (st && !(st === 'accepted' && !a.whole)) for (const k of a.keys) if (!hold.has(k.key) && (!m.has(k.key) || st === 'progress')) m.set(k.key, { ...k, status: st, t: a.t }); } return [...m.values()]; };
+  // Declined work is an accepted risk: it carries who declined it and the day that ends, 12 months away at most.
+  const ends = to => { const y = now(); y.setFullYear(y.getFullYear() + 1); const max = y.toISOString().slice(0, 10); return to && to > today() && to < max ? to : max; };
+  const changes = acts => { const m = new Map(), hold = new Set(acts.filter(a => a.out && a.out.s === 'Quote first').flatMap(a => a.keys.map(k => k.key))); for (const a of acts) { const st = a.unseen ? null : !a.out || a.out.s === 'Approved' ? 'progress' : a.out.s === 'Declined' ? 'accepted' : null; if (st && !(st === 'accepted' && !a.whole)) for (const k of a.keys) if (!hold.has(k.key) && (!m.has(k.key) || st === 'progress')) m.set(k.key, { ...k, status: st, t: a.t, who: (a.out && a.out.who) || '', ...(st === 'accepted' ? { until: ends(a.out.to) } : {}) }); } return [...m.values()]; };
   handle('qbr:state', (_e, p) => state(ctx(p)));
   handle('qbr:start', async (_e, p) => {
     const c = ctx(p), x = read(c);
-    if (!x.draft) { x.draft = E.newDraft({ id: `q-${crypto.randomUUID().slice(0, 8)}`, at: now().toISOString(), today: today(), setup: setup(), prev: x.issued[0] || null }); write(c, x); }
+    if (!x.draft) { x.draft = E.newDraft({ id: `q-${crypto.randomUUID().slice(0, 8)}`, at: now().toISOString(), today: today(), setup: setup(), prev: x.issued[0] || null }); const D = x.dates || {}; if (D.next && D.next >= today()) x.draft.date = D.next; if ('renew' in D) x.draft.renew = D.renew; write(c, x); }
     return state(c);
   });
   handle('qbr:save', (_e, p) => {
     const c = ctx(p), x = read(c), d = E.cleanDraft(p && p.draft);
     if (!x.draft || x.draft.id !== d.id) throw new Error('This review is no longer a draft, so your change wasn’t saved. Open the QBR builder again.');
+    if (d.date !== x.draft.date || d.renew !== x.draft.renew) x.dates = { ...(x.dates || {}), ...(d.date !== x.draft.date ? { next: d.date } : {}), ...(d.renew !== x.draft.renew ? { renew: d.renew } : {}) };   // the Reviews page shows the same dates
     x.draft = { ...d, createdAt: x.draft.createdAt, savedAt: now().toISOString() };
     write(c, x);
     return { savedAt: x.draft.savedAt };
+  });
+  // The next review and contract renewal dates, set from All clients › Reviews & maintenance for any client. Only what's sent
+  // changes; an empty date clears it. A draft in progress takes the same dates.
+  handle('qbr:dates', (_e, p) => {
+    const s = host.settings(), id = p && p.envId, r = host.reports(), day = v => { if (v === '' || v == null) return ''; if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) !== v || v < '2000-01-01' || v > '2100-01-01') throw new Error('Choose a real date.'); return v; };
+    if (!Number.isInteger(+id) || +id <= 0 || +id > 1e9) throw new Error('Bad request.');
+    if (!r) throw new Error('Encrypted storage couldn’t start, so dates can’t be saved on this computer.');
+    if (!/^[a-z0-9-]+$/i.test(s.instance || '')) throw new Error('Connect to Liongard first.');
+    const c = { store: r.store, file: `clients/${s.instance}/${+id}/qbr.json` }, x = read(c), d = { ...('next' in p ? { next: day(p.next) } : {}), ...('renew' in p ? { renew: day(p.renew) } : {}) };
+    x.dates = { ...(x.dates || {}), ...d };
+    if (x.draft) { if ('next' in d) x.draft.date = d.next; if ('renew' in d) x.draft.renew = d.renew; }
+    write(c, x); return x.dates;
   });
   handle('qbr:discard', (_e, p) => { const c = ctx(p), x = read(c); x.draft = null; write(c, x); return { ok: true }; });
 
@@ -84,7 +99,7 @@ function register(host) {
     r.n = full.slides.length;
     c.store.write(c.full(r.id), full);   // the locked copy first: the list never names a review that isn't there
     const all = [r, ...x.issued.filter(i => i.id !== r.id)], drop = all.slice(KEEP);
-    x.issued = all.slice(0, KEEP); x.draft = null;
+    x.issued = all.slice(0, KEEP); x.dates = { next: V.next || ((x.dates || {}).next > V.date ? x.dates.next : ''), renew: V.renew || (x.dates || {}).renew || '' }; x.draft = null;
     write(c, x);
     for (const d of drop) for (const f of [c.full(d.id), `${c.full(d.id)}.bak`]) c.store.remove(f);
     // Approved or agreed work moves to In progress; declined work becomes Risk accepted. Anything already in progress stays as it is.

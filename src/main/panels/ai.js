@@ -111,7 +111,17 @@ function compute(input) {
   const codeRows = rows.filter(r => r.code);
   const codeCost = codeRows.reduce((t, r) => t + r.code.cost, 0);
   const codeDays = new Set((an.code || []).map(r => String(r.d).slice(0, 10))).size;
+  // What to do, worst first; the page's verdict is the reason for its status, then the facts.
+  const some = (l, n = 3) => `${l.slice(0, n).map(r => r.name).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`;
+  const fixes = [
+    atRisk.length ? { t: `Turn on MFA for ${some(atRisk)}`, why: 'They use AI tools with no second sign-in step at all.', sev: 'bad', tab: 'people', label: 'Show' } : null,
+    oldKeys.length ? { t: `Rotate ${oldKeys.length} API key${oldKeys.length === 1 ? '' : 's'} over 90 days old`, why: 'They never expire, so a leaked one keeps working.', sev: 'warn' } : null,
+    partial.length ? { t: `Finish MFA for ${some(partial)}`, why: 'It’s on in one of Microsoft 365 and Duo, but not the other.', sev: 'warn', tab: 'people', label: 'Show' } : null,
+    unknownMfa.length ? { t: `Find out whether ${some(unknownMfa)} ${unknownMfa.length === 1 ? 'uses' : 'use'} MFA`, why: 'They aren’t in the client’s directory or Duo, so Liongard can’t tell.', sev: 'warn', tab: 'people', label: 'Show' } : null,
+  ].filter(Boolean);
+  const reason = [atRisk.length ? `${atRisk.length} AI user${atRisk.length === 1 ? ' has' : 's have'} neither MFA nor Duo` : '', oldKeys.length ? `${oldKeys.length} API key${oldKeys.length === 1 ? ' is' : 's are'} over 90 days old and never expire${oldKeys.length === 1 ? 's' : ''}` : '', partial.length ? `${partial.length} AI user${partial.length === 1 ? ' is' : 's are'} only partly protected by MFA` : ''].filter(Boolean).slice(0, 2).join(', and ');
   const summary = platforms.length ? [
+    reason ? `${reason.charAt(0).toUpperCase()}${reason.slice(1)}.` : '',
     `${rows.length} ${rows.length === 1 ? 'person uses' : 'people use'} ${platforms.map(p => p.label).join(' and ')}${(input.anthropic && input.anthropic.users) ? '' : ''}.`,
     cost.length ? (staleReport
       ? `Claude spend averaged ${usd(perDay)} a day over the ${cost.length} days reported. The latest report is from ${fmt(newest)}, ${reportAge} days before this data pull, so no monthly figure is projected from it.`
@@ -124,13 +134,14 @@ function compute(input) {
     !atRisk.length && !partial.length && !unknownMfa.length && rows.length ? 'Every AI user has MFA in Microsoft 365 and Duo, where the client uses them.' : '',
   ].filter(Boolean) : [];
   return {
-    environment: input.environment, pulledOn: input.pulledOn, source: input.source, platforms, summary, perDay, usage, reportAge, staleReport, codeCost, codeDays, hasCode: (an.code || []).length > 0,
+    environment: input.environment, pulledOn: input.pulledOn, source: input.source, platforms, summary, fixes, perDay, usage, reportAge, staleReport, codeCost, codeDays, hasCode: (an.code || []).length > 0,
     kpis: [
       { k: 'AI users', v: platforms.some(p => p.unread) && !rows.length ? '—' : rows.length, s: platforms.map(p => p.label).join(' · ') || 'No AI inspectors', sev: 'info' },
-      { k: 'Active API keys', v: keys.length, s: [`${keys.filter(k => !k.expires).length} with no expiry date`, oldKeys.length ? `${oldKeys.length} over 90 days old` : ''].filter(Boolean).join(', '), sev: oldKeys.length ? 'warn' : 'info' },
+      { k: 'Active API keys', v: platforms.some(p => p.unread) && !keys.length ? '—' : keys.length, s: platforms.some(p => p.unread) && !keys.length ? 'Not checked: the AI inspector couldn’t be read' : [`${keys.filter(k => !k.expires).length} with no expiry date`, oldKeys.length ? `${oldKeys.length} over 90 days old` : ''].filter(Boolean).join(', '), sev: oldKeys.length ? 'warn' : 'info' },
       // Say when the latest cost report is from, and flag it when it's more than a week behind the data pull.
       { k: `Spend (${cost.length} days reported)`, v: an._error ? '—' : usd(total), s: an._error ? 'Couldn’t read Claude spend from Liongard' : cost.length ? `${fmt(cost[0].d)} to ${fmt(newest)}. Latest report ${fmt(newest)}, ${reportAge === 0 ? 'the day of the pull' : `${reportAge} day${reportAge === 1 ? '' : 's'} old`}` : 'No cost data', sev: cost.length && (new Date(input.pulledOn || Date.now()) - new Date(cost[cost.length - 1].d)) / 864e5 > 7 ? 'warn' : 'info' },
-      { k: 'Users without MFA or Duo', v: atRisk.length, s: [atRisk.length ? atRisk.map(r => r.name).join(', ') : '', partial.length ? `${partial.length} partly protected` : '', unknownMfa.length ? `${unknownMfa.length} unknown` : ''].filter(Boolean).join('. ') || 'Everyone has MFA', sev: atRisk.length ? 'bad' : partial.length ? 'warn' : unknownMfa.length ? 'info' : 'ok' },
+      // Nobody listed is nobody checked, not "everyone has MFA".
+      !rows.length ? { k: 'Users without MFA or Duo', v: '—', s: platforms.some(p => p.unread) ? 'Not checked: the AI inspector couldn’t be read' : 'Not checked: no AI users are listed', sev: 'none' } : { k: 'Users without MFA or Duo', v: atRisk.length, s: [atRisk.length ? atRisk.map(r => r.name).join(', ') : '', partial.length ? `${partial.length} partly protected` : '', unknownMfa.length ? `${unknownMfa.length} unknown` : ''].filter(Boolean).join('. ') || 'Everyone has MFA', sev: atRisk.length ? 'bad' : partial.length ? 'warn' : unknownMfa.length ? 'info' : 'ok' },
     ],
     rows, keys, oldKeys: oldKeys.length, cost, total,
     pendingInvites: (an.invites || []).map(i => ({ email: i.e, role: i.r, sent: i.sent })),

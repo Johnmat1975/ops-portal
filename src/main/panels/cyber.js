@@ -1,18 +1,20 @@
 // Cyber security: where this client is exposed right now, which security-relevant changes landed together, and which
 // attack techniques Liongard can and can't see. Changes are classified against MITRE ATT&CK by keyword rules that read
 // what was actually added, removed or changed (so removing a forwarding rule isn't treated like creating one).
-// Counters, recurring timestamp churn and changes that flip back and forth are set aside as noise or data issues.
+// Counters, recurring timestamp churn and settings that flip back and forth three or more times are set aside as noise.
+// A protection or admin right that was changed and put back is never noise: it's shown with how long it was off.
 // These are leads for a human to check, not proof of an attack.
 const { MSP_HINT } = require('../hints');
 const changes = require('./changes');
 const identity = require('./identity');
-const { SIGNALS, current } = require('../stack');
+const { SIGNALS, evidence, lastKnown, goneLines, dayOf } = require('../stack');
 const coverage = require('./coverage');
 const inspectors = require('./inspectors');
 const email = require('./email');
 const network = require('./network');
 const { TACTICS, TECH, MITIGATIONS, ATTACK_VERSION, ATTACK_TOTAL } = require('../catalog');
 const { profileOf } = require('../stack-catalog');
+const { keptAt } = require('../last-good');
 
 // A part that fails becomes { error } (its tiles show "no evidence"); parts in `have` were already pulled (Refresh all).
 const part = (have, key, p, api, env) => have[key] || p.collect(api, env).catch(e => ({ error: e.message }));
@@ -24,29 +26,63 @@ async function collect(api, env, have = {}) {
 }
 
 // ---------- What a change actually did ----------
-const clean = s => String(s).replace(/^[\s\[\]{},"]+|[\s\[\]{},"]+$/g, '').replace(/\\"/g, '"').replace(/"\s*:\s*/, ': ').replace(/^"/, '').trim();
+const clean = s => String(s).replace(/^[\s\[\]{},"]+|[\s\[\]{},"]+$/g, '').replace(/\\"/g, '"').replace(/"\s*:\s*/, ': ').replace(/^"/, '').replace(/^([^"]*: )"([^"]*)$/, '$1$2').trim();
 const kv = x => { const m = /^([A-Za-z_][\w.\/]*(?: [A-Za-z_][\w.\/]*){0,6})\s*:\s*(.*)$/.exec(x); return m ? [m[1], m[2].replace(/^"|"$/g, '')] : null; };
 const normNum = x => x.replace(/-?\d+(?:[.:T\-\/]\d+)*Z?/g, '#');
 const bag = arr => arr.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
 const sameBag = (a, b) => { if (a.length !== b.length) return false; const m = bag(a); for (const x of b) { if (!m.get(x)) return false; m.set(x, m.get(x) - 1); } return true; };
 
+// A row that holds several settings ("Name: Allow web, Source: Any, Port: 443, Enabled: true"), as in firewall rule lists.
+// Its own name says which rule it is, so the same rule before and after is one change however many rules changed with it.
+const ROW_SPLIT = /\s*(?:,|\|\|?|;)\s*(?=[A-Za-z_][\w .\/-]{0,40}\s*:)/;
+const ROW_NAME = /^(rule ?name|policy ?name|display ?name|name|rule|policy|title|host ?name|device ?name|ssid|domain|e-?mail|user ?name|user|id|rule ?id|policy ?id)$/i;
+function rowOf(text) {
+  const f = String(text).split(ROW_SPLIT).map(kv).filter(Boolean); if (f.length < 2) return null;
+  const fields = new Map(); for (const [k, v] of f) fields.set(k, fields.has(k) ? `${fields.get(k)}, ${v}` : v);
+  const names = [...fields.keys()].filter(k => ROW_NAME.test(k)).sort((a, b) => /name/i.test(b) - /name/i.test(a));
+  return { id: fields.get(names[0] || f[0][0]), fields, text };
+}
+const RULE_FIELD = /source|destination|service|port|protocol|action|address|subnet|zone/i;
+
+// What a change added, removed and altered. Every line is accounted for: paired with its own earlier version, or listed.
 function delta(patch) {
   // One item per line; long comma-separated lists (role or feature lists) are split into their items.
   const split = x => !kv(x) && x.split(', ').length >= 3 ? x.split(', ').map(clean) : [x];
-  const lines = f => (patch || []).filter(f).flatMap(p => String(p.value || '').split('\n')).map(clean).flatMap(split).filter(x => x && !/^[\[\]{}]+$/.test(x))
-    .map(x => /^(undefined|null)$/.test(x) ? '(no value)' : x);   // Liongard records an emptied value as the text "undefined"
-  let removed = lines(p => p.removed), added = lines(p => p.added);
+  let hunk = 0;
+  const all = (patch || []).flatMap(p => { if (!p.added && !p.removed) { hunk++; return []; } return String(p.value || '').split('\n').map(clean).flatMap(split).filter(x => x && !/^[\[\]{}]+$/.test(x))
+    .map(x => ({ t: /^(undefined|null)$/.test(x) ? '(no value)' : x, add: !!p.added, h: hunk })); });   // Liongard records an emptied value as the text "undefined"
+  let removed = all.filter(x => !x.add), added = all.filter(x => x.add);
+  const T = l => l.map(x => x.t);
   // Only numbers moved: a countdown or counter. Not when an address changed (a DNS or gateway swap is a real change).
-  const counterOnly = !!(removed.length || added.length) && sameBag(removed.map(normNum), added.map(normNum)) && !removed.concat(added).some(x => /\b\d{1,3}(\.\d{1,3}){3}\b|[0-9a-f]{1,4}(:[0-9a-f]{0,4}){3,}/i.test(x));
+  let counterOnly = !!(removed.length || added.length) && sameBag(T(removed).map(normNum), T(added).map(normNum)) && !T(removed).concat(T(added)).some(x => /\b\d{1,3}(\.\d{1,3}){3}\b|[0-9a-f]{1,4}(:[0-9a-f]{0,4}){3,}/i.test(x));
   // Lines on both sides only moved.
-  const a = bag(added); removed = removed.filter(x => { if (a.get(x)) { a.set(x, a.get(x) - 1); return false; } return true; });
-  const r = bag(lines(p => p.removed)); added = added.filter(x => { if (r.get(x)) { r.set(x, r.get(x) - 1); return false; } return true; });
-  // key: value settings that changed value.
-  const rk = new Map(removed.map(kv).filter(Boolean)), ak = new Map(added.map(kv).filter(Boolean));
-  const changed = [...rk.keys()].filter(k => ak.has(k) && rk.get(k) !== ak.get(k)).map(k => ({ key: k, from: rk.get(k), to: ak.get(k) }));
-  const ck = new Set(changed.map(c => c.key));
-  const notChanged = x => { const p = kv(x); return !(p && ck.has(p[0])); };
-  return { added: added.filter(notChanged), removed: removed.filter(notChanged), changed, counterOnly };
+  const drop = (l, other) => { const b = bag(T(other)); return l.filter(x => { if (b.get(x.t)) { b.set(x.t, b.get(x.t) - 1); return false; } return true; }); };
+  [removed, added] = [drop(removed, added), drop(added, removed)];
+  const changed = [], rows = [], gone = new Set(), pair = (a, b) => { gone.add(a); gone.add(b); };
+  // Rows with several settings: matched by the rule's own name, then compared setting by setting.
+  for (const x of [...removed, ...added]) x.row = rowOf(x.t);
+  const byId = new Map(); for (const x of added.filter(x => x.row)) (byId.get(x.row.id) || byId.set(x.row.id, []).get(x.row.id)).push(x);
+  for (const a of removed.filter(x => x.row)) {
+    const b = (byId.get(a.row.id) || []).shift(); if (!b) continue;
+    pair(a, b); rows.push({ id: a.row.id, was: a.row.fields, now: b.row.fields, text: b.t });
+    const n0 = changed.length;
+    for (const f of new Set([...a.row.fields.keys(), ...b.row.fields.keys()])) { const from = a.row.fields.get(f), to = b.row.fields.get(f); if (from !== to) { changed.push({ key: `${a.row.id}: ${f}`, row: a.row.id, field: f, from: from ?? '(no value)', to: to ?? '(no value)' }); if (RULE_FIELD.test(f)) counterOnly = false; } }
+    if (changed.length === n0) changed.push({ key: a.row.id, row: a.row.id, field: '', from: a.t, to: b.t });
+  }
+  for (const x of [...removed, ...added]) if (x.row && !gone.has(x)) { rows.push({ id: x.row.id, was: x.add ? null : x.row.fields, now: x.add ? x.row.fields : null, text: x.t }); if ([...x.row.fields.keys()].some(k => RULE_FIELD.test(k))) counterOnly = false; }
+  // Single settings: the same key in the same place first (a list of accounts repeats "last_login" for each), then a key
+  // that appears once on each side.
+  const single = l => l.filter(x => !x.row && !gone.has(x) && (x.kv = x.kv || kv(x.t)));
+  const match = same => { for (const a of single(removed)) { const b = single(added).find(b => b.kv[0] === a.kv[0] && same(a, b)); if (b) { pair(a, b); changed.push({ key: a.kv[0], from: a.kv[1], to: b.kv[1] }); } } };
+  match((a, b) => a.h === b.h);
+  const once = (l, k) => single(l).filter(x => x.kv[0] === k).length === 1; match(a => once(removed, a.kv[0]) && once(added, a.kv[0]));
+  const left = l => T(l.filter(x => !gone.has(x)));
+  // A rule written over several lines ({ "name": …, "source": … }) is a row too, for the checks that read whole rules.
+  for (const p of patch || []) if (p.added || p.removed) for (const block of String(p.value || '').split(/[{}]/)) {
+    const L = block.split('\n').map(clean).filter(Boolean); if (L.length < 3 || L.some(rowOf)) continue;
+    const row = rowOf(L.join(', ')); if (row) rows.push({ id: row.id, was: p.removed ? row.fields : null, now: p.added ? row.fields : null, text: row.text });
+  }
+  return { added: left(added), removed: left(removed), changed, rows, counterOnly };
 }
 
 // Settings whose change in one direction weakens security: [key pattern, weaker when, technique, label]
@@ -73,7 +109,10 @@ const isOff = v => /^(false|off|disabled?|no|0|inactive|not licensed|expired)$/i
 function weakenings(changed, inspector) {
   const out = [];
   const host = inspector && !profileOf(inspector).caps.includes('network') && profileOf(inspector).known;
-  for (const c of changed) for (const [re, dir, tech0, label0] of WEAKEN) {
+  for (const c0 of changed) for (const [re, dir, tech0, label0] of WEAKEN) {
+    // One rule in a list: only its own on/off setting is a switch, and "Disabled: false → true" is a switch turned off.
+    if (c0.row != null && !/^(is ?)?(enabled|disabled|state|status|active)$/i.test(c0.field)) continue;
+    const flip = v => isOn(v) ? 'off' : isOff(v) ? 'on' : v, c = c0.row != null && /disabled/i.test(c0.field) ? { ...c0, from: flip(c0.from), to: flip(c0.to) } : c0;
     if (!re.test(c.key)) continue;
     const f = parseFloat(c.from), t = parseFloat(c.to);
     if ((dir === 'up' && t > f) || (dir === 'down' && t < f) || (dir === 'off' && isOn(c.from) && isOff(c.to)) || (dir === 'on' && isOff(c.from) && isOn(c.to))) {
@@ -82,11 +121,14 @@ function weakenings(changed, inspector) {
         if (/firewall/i.test(c.key)) { tech = /^Windows (Workstation|Server)$/.test(inspector) ? 'T1686.003' : 'T1686'; label = 'Host firewall turned off'; }
         else { tech = 'T1685'; label = 'Endpoint protection turned off'; }
       }
-      out.push({ tech, label, text: `${c.key} ${c.from} → ${c.to}` }); break;
+      out.push({ tech, label, text: `${c0.key} ${c0.from} → ${c0.to}` }); break;
     }
   }
   return out;
 }
+
+// One PC's own firewall or antivirus (a Liongard agent reported it), as against a tool that protects the whole client.
+const isHost = insp => profileOf(insp || '').role === 'Liongard agent';
 
 const AREAS = ['Identity & access', 'Email', 'Domain policy', 'Perimeter & network', 'Endpoints & assets', 'DNS & external'];
 const areaOf = (insp, name) => {
@@ -120,7 +162,7 @@ const RULES = [
   [/renamed|device (name|summary)|hostname|system name/i, ['T1036'], 'Contextual', 1, 'Renaming only fits masquerading if the hosts aren’t the expected ones'],
   [/firmware|software version|release/i, ['T1601'], 'Contextual', 1, ''],
   [/password (length|policy)|minimum password/i, [], 'Defensive', 0, 'Password policy change. Check the direction: stronger is mitigation M1027'],
-  // Added in the v20.0 review (docs/reviews/2026-10-29/attack-coverage-map.md). Each names a Liongard metric that produces detections.
+  // Added in the v20.0 review (the review notes Each names a Liongard metric that produces detections.
   // Direction is checked in classify(): these only count as Partial when something was added.
   [/conditional access|security defaults/i, ['T1556.009'], 'Partial', 4, 'Conditional access changed. Check no policy was turned off, put in report-only, or given new exclusions'],
   [/api keys?|api tokens?|access keys?/i, ['T1098.001'], 'Partial', 3, 'A new API key or token is a credential that works without MFA'],
@@ -137,8 +179,56 @@ const RULES = [
 const ADD_ONLY = new Set(['T1098.001', 'T1136.001', 'T1199', 'T1133', 'T1669', 'T1689', 'T1584.001', 'T1052.001']);
 const CONF = { Strong: 1, Partial: 0.7, Contextual: 0.4, Defensive: 0, None: 0 };
 
+// A rule or policy that was switched off before the edit and still is afterwards: the edit changed nothing in force, so it
+// can't be the second system in a change window. Read from the changed line itself, or the {…} block it sits in.
+const RULELIKE = /rule|polic|\bnat\b|vpn|forward|conditional|access list|\bacl\b/i;
+const STATE = /(?:^|[\s"',{[|])(enabled|disabled|state|status|active)"?\s*[:=]\s*"?(true|false|on|off|yes|no|enabled|disabled|active|inactive)\b/gi;
+const states = t => [...String(t).matchAll(STATE)].map(m => { const on = isOn(m[2]); return /disabled/i.test(m[1]) ? !on : on; });
+function inert(d) {
+  if (!RULELIKE.test(d.name || '')) return false;
+  const L = (d.patch || []).flatMap(p => String(p.value || '').split('\n').filter(t => t.trim()).map(t => ({ t, m: p.added ? '+' : p.removed ? '-' : '' })));
+  const edits = L.map((x, i) => ({ ...x, i })).filter(x => x.m && !/^[\s\[\]{},"]*$/.test(x.t));
+  if (!edits.some(x => x.m === '+') || !edits.some(x => x.m === '-')) return false;   // a rule added or removed is its own event
+  const off = v => v.length > 0 && v.every(on => !on);
+  return edits.every(e => {
+    const own = states(e.t); if (own.length) return off(own);
+    let a = e.i, b = e.i, deep = 0;
+    while (a >= 0) { deep += (L[a].t.match(/\{/g) || []).length - (a === e.i ? 0 : (L[a].t.match(/\}/g) || []).length); if (deep > 0) break; a--; }
+    if (a < 0) return false;
+    deep = 0;
+    while (b < L.length) { deep += (L[b].t.match(/\}/g) || []).length - (b === e.i ? 0 : (L[b].t.match(/\{/g) || []).length); if (deep > 0) break; b++; }
+    const block = L.slice(a, Math.min(b, L.length - 1) + 1), side = not => states(block.filter(x => x.m !== not).map(x => x.t).join('\n'));
+    return off(side('+')) && off(side('-'));
+  });
+}
+
+// ---------- Firewall and access rules, one by one ----------
+const FW_LIST = /firewall|access (control|rule|list|polic)|\bnat\b|port.?forward|forwarding (firewall )?rule|(security|filter) (polic|rule)|\bacl\b|inbound|virtual (server|ip)/i;
+const ANY = /^['"\s-]*(any|all|\*|internet|wan\d*|external|outside|untrust(ed)?|0\.0\.0\.0(\/0)?|::\/0)\b(?![\w.-])/i, WANISH = /^['"\s-]*(internet|wan\d*|external|outside|untrust(ed)?)\b/i, LANISH = /^['"\s-]*(lan|internal|inside|trust(ed)?|private|dmz)\b/i;
+const REMOTE = /\b(3389|rdp|ms-?term|remote desktop|22|ssh|23|telnet|445|smb|cifs|5900|vnc|5985|5986|winrm|3306|1433|all|any)\b|^\*$/i;
+const fieldOf = (f, re) => { const k = f && [...f.keys()].find(k => re.test(k)); return k ? String(f.get(k)) : null; };
+function ruleState(f) {
+  if (!f) return null;
+  const st = fieldOf(f, /^(is ?)?(enabled|state|status|active)$/i), dis = fieldOf(f, /^(is ?)?disabled$/i), act = fieldOf(f, /action|verdict|policy ?type|^type$/i) || '';
+  const src = fieldOf(f, /^(source|src|from)( ?(address|ip|network|object|addr))?$/i), zone = fieldOf(f, /^(source|src|from) ?(zone|interface|intf)$/i), dst = fieldOf(f, /^(destination|dst|dest|to)( ?(address|ip|network|object|zone|addr))?$/i) || '', svc = fieldOf(f, /^(destination ?)?(service|port|services|ports|dst ?port|application)s?$/i);
+  const on = !(st != null && isOff(st)) && !(dis != null && isOn(dis)), block = /deny|drop|block|reject|discard/i.test(act) || /^(block|deny|drop)\b/i.test(fieldOf(f, ROW_NAME) || '');
+  const open = on && !block && (zone != null ? WANISH.test(zone) || (ANY.test(zone) && (src == null || ANY.test(src))) : src != null && ANY.test(src)) && !(src != null && LANISH.test(src)) && !(zone == null && src != null && !WANISH.test(src) && WANISH.test(dst));
+  return { on, block, open: open && (src == null || ANY.test(src)), svc, dst, wide: svc == null || REMOTE.test(svc) };
+}
+function ruleRisks(d) {
+  if (!FW_LIST.test(d.name || '')) return [];
+  const out = [], seen = new Set();
+  for (const r of d.delta.rows || []) {
+    const a = ruleState(r.was), b = ruleState(r.now), say = `${r.id}${b && b.svc ? ` (${b.svc}${b.dst ? ` to ${b.dst}` : ''})` : ''}`;
+    if (b && b.open && !(a && a.open && a.svc === b.svc && a.dst === b.dst) && !seen.has(r.id)) { seen.add(r.id); out.push({ k: 'open', id: r.id, wide: b.wide, text: say }); }
+    else if (a && a.on && a.block && (!b || !b.on || !b.block)) out.push({ k: 'unblock', id: r.id, wide: false, text: `${r.id} ${!b ? 'removed' : !b.on ? 'switched off' : 'no longer blocks'}` });
+  }
+  return out;
+}
+
 function classify(d) {
   const x = d.delta;
+  if (inert(d)) return { tech: [], conf: 'Contextual', weight: 0, inert: true, note: 'Edited while it was switched off, and it still is, so nothing in force changed' };
   // A change whose only difference is a sign-in timestamp is sign-in activity, not an account change.
   const diff = `${d.fullBefore || ''} ${d.fullAfter || ''}`;
   const rest = diff.replace(/(last_?login|last.?sign.?in|lastactive)\s*:\s*\S+/gi, '').replace(/[\s·:]/g, '');
@@ -149,7 +239,11 @@ function classify(d) {
   const flag = v => isOn(v) || isOff(v);
   const scalar = !x.changed.length && x.removed.length === 1 && x.added.length === 1 && flag(x.removed[0]) && flag(x.added[0]) ? [{ key: short(d.name), from: x.removed[0], to: x.added[0] }] : [];
   const weak = weakenings(x.changed.concat(scalar), d.inspector);
-  if (weak.length) return { tech: [...new Set(weak.map(w => w.tech))], conf: 'Partial', weight: 4, note: `${weak.map(w => w.label).filter((v, i, a) => a.indexOf(v) === i).join('; ')}: ${weak.map(w => w.text).join(', ')}` };
+  const risky = ruleRisks(d), opened = risky.filter(x => x.k === 'open'), unblocked = risky.filter(x => x.k === 'unblock');
+  if (risky.length) return { tech: [...new Set([...(opened.length ? ['T1133'] : []), ...(unblocked.length ? ['T1686.002'] : []), ...weak.map(w => w.tech)])], conf: 'Strong', weight: opened.some(x => x.wide) ? 6 : 5, weak: true, critical: opened.some(x => x.wide) || unblocked.length > 0 || weak.some(w => /^T1556/.test(w.tech)),
+    note: [opened.length ? `Open from anywhere: ${names(opened.map(x => x.text))}. Check it was requested, and limit it to known addresses` : '', unblocked.length ? `Blocking rule${unblocked.length > 1 ? 's' : ''} changed: ${names(unblocked.map(x => x.text))}` : '', ...weak.map(w => `${w.label}: ${w.text}`)].filter(Boolean).join('. ') };
+  if (weak.length) return { tech: [...new Set(weak.map(w => w.tech))], conf: 'Partial', weight: 4, weak: true, critical: weak.some(w => /^T1556/.test(w.tech) || (/^T1685$|^T1686/.test(w.tech) && !isHost(d.inspector))),
+    note: `${weak.map(w => w.label).filter((v, i, a) => a.indexOf(v) === i).join('; ')}: ${weak.map(w => w.text).join(', ')}` };
   if (x.counterOnly) {
     if (/gpo|group policy/i.test(d.name)) {
       // A GPO edited after a long quiet spell is worth a look; one that changes every few days is churn (set aside later if it recurs).
@@ -179,7 +273,7 @@ function classify(d) {
     if (x.added.length) return { tech: ['T1098'], conf: 'Strong', weight: 4, note: `${uniqCount(x.added)} added${x.removed.length ? `, ${uniqCount(x.removed)} removed` : ''}. New admin accounts or roles are how attackers keep access` };
     const real = x.changed.filter(c => !/last_?login|last.?sign|lastactive/i.test(c.key));
     if (real.length) {
-      const ident = real.filter(c => /e-?mail|user.?name|upn|login|role|phone|name/i.test(c.key));   // an admin's identity or rights changed
+      const ident = real.filter(c => /e-?mail|user.?name|upn|login|role|phone|name/i.test(c.field || c.key));   // an admin's identity or rights changed
       return { tech: ['T1098'], conf: ident.length ? 'Strong' : 'Partial', weight: ident.length ? 4 : 3, note: `Admin ${ident.length ? 'identity' : 'setting'} changed: ${names(real.map(c => `${c.key} ${c.from} → ${c.to}`), 3)}` };
     }
     return { tech: ['T1098'], conf: 'Contextual', weight: 1, note: `${uniqCount(x.removed)} removed, none added` };
@@ -198,15 +292,15 @@ function classify(d) {
     if (neg || pos) {
       const worse = neg ? x.added : x.removed, better = neg ? x.removed : x.added;
       const admin = /privileg|admin/i.test(d.name);
-      if (worse.length) return { tech: ['T1556.006'], conf: 'Partial', weight: 3, level: admin ? 'crit' : 'high', label: admin ? 'Admin MFA weakened' : 'User without MFA', note: `${neg ? 'Now without MFA' : 'MFA removed for'}: ${names(worse.map(itemName))}` };
+      if (worse.length) return { tech: ['T1556.006'], conf: 'Partial', weight: 3, weak: true, critical: admin, level: admin ? 'crit' : 'high', label: admin ? 'Admin MFA weakened' : 'User without MFA', note: `${neg ? 'Now without MFA' : 'MFA removed for'}: ${names(worse.map(itemName))}` };
       if (better.length) return { tech: [], conf: 'Defensive', weight: 0, note: `MFA now enforced for: ${names(better.map(itemName))}` };
     }
   }
   // Conditional access by direction: a policy removed or switched off/report-only is Critical; a new policy is a check
   // (its exclusions), not an alarm.
   if (/conditional access/i.test(d.name)) {
-    const off = x.changed.filter(c => /state|enabled|status/i.test(c.key) && /disabled|report|false|\boff\b/i.test(String(c.to)));
-    if (off.length || (x.removed.length && !x.added.length)) return { tech: ['T1556.009'], conf: 'Partial', weight: 4, level: 'crit', label: 'Conditional access weakened', note: off.length ? `Policy switched off or to report-only: ${names(off.map(c => `${c.key} ${c.from} → ${c.to}`), 3)}` : `Policy removed: ${names(x.removed.map(itemName), 3)}` };
+    const off = x.changed.filter(c => /state|enabled|status/i.test(c.field || c.key) && !/disabled|report|false|\boff\b/i.test(String(c.from)) && /disabled|report|false|\boff\b/i.test(String(c.to)));
+    if (off.length || (x.removed.length && !x.added.length)) return { tech: ['T1556.009'], conf: 'Partial', weight: 4, weak: true, critical: true, level: 'crit', label: 'Conditional access weakened', note: off.length ? `Policy switched off or to report-only: ${names(off.map(c => `${c.key} ${c.from} → ${c.to}`), 3)}` : `Policy removed: ${names(x.removed.map(itemName), 3)}` };
     if (x.added.length && !x.removed.length && !x.changed.length) return { tech: ['T1556.009'], conf: 'Partial', weight: 2, level: 'med', label: 'New conditional access policy', note: 'New conditional access policy. Check it is on (not report-only) and its exclusions' };
   }
   const r = RULES.find(([re]) => re.test(d.name));
@@ -215,22 +309,89 @@ function classify(d) {
 }
 
 // Changes that undo an earlier change on the same system (A→B then B→A), and churn that recurs on many days.
+// Three or more flips of the same setting are noise (an inspector reading two tenants, a failing sync), but never for MFA,
+// access policy, EDR, firewall, logging, mail rules or admin rights: switching one of those off and back on is an attack
+// step, so those stay listed and say how long the setting was off.
+const FLIPS = 3;
+const PROTECT = /^T1556|^T1685$|^T1686|^T1098|^T1114|^T1564/;
+const PROTECT_N = /mfa|2fa|two.?factor|multi.?factor|conditional access|security defaults|\bedr\b|sensor|tamper|defender|anti.?virus|firewall|audit|logging|syslog|admin|privileg|forwarding rule/i;
+const isProtected = d => (d.tech || []).some(t => PROTECT.test(t)) || PROTECT_N.test(short(d.name));
+// A change to one of those that really did something (not a sign-in time or a counter).
+const isGuarded = c => !!c.weak || (['Strong', 'Partial'].includes(c.conf) && ((c.tech || []).some(t => PROTECT.test(t)) || PROTECT_N.test(short(c.name || ''))));
+const spanText = ms => { const m = Math.max(1, Math.round(ms / 6e4)), h = Math.round(m / 60), n = (v, w) => `${v} ${w}${v === 1 ? '' : 's'}`; return m < 60 ? n(m, 'minute') : h < 48 ? n(h, 'hour') : n(Math.round(h / 24), 'day'); };
 function markHistory(dets) {
   const pairs = new Map();
   for (const d of dets) { const k = `${d.source}\u0000${d.name}`; (pairs.get(k) || pairs.set(k, []).get(k)).push(d); }
-  const sig = (a, b) => JSON.stringify([[...a].sort(), [...b].sort()]);
+  const sig = (a, b, c, back) => JSON.stringify([[...a].sort(), [...b].sort(), c.map(x => back ? `${x.key}:${x.to}>${x.from}` : `${x.key}:${x.from}>${x.to}`).sort()]);
   for (const list of pairs.values()) {
     list.sort((a, b) => a.at.localeCompare(b.at));
-    const seen = new Map();
+    const seen = new Map(), flips = new Set(), undone = [];
     for (const d of list) {
-      const fwd = sig(d.delta.added, d.delta.removed), rev = sig(d.delta.removed, d.delta.added);
-      if ((d.delta.added.length || d.delta.removed.length) && seen.has(rev)) { d.noise = d.noise || 'flipflop'; seen.get(rev).noise = seen.get(rev).noise || 'flipflop'; }
+      const { added, removed } = d.delta, changed = d.delta.changed || [];
+      const fwd = sig(added, removed, changed, false), rev = sig(removed, added, changed, true);
+      if ((added.length || removed.length || changed.length) && !d.inert) { const a = seen.get(rev); if (a) { flips.add(a); flips.add(d); undone.push([a, d]); seen.delete(rev); } }
       seen.set(fwd, d);
+    }
+    const guarded = [...flips].some(isProtected);
+    const many = flips.size >= FLIPS;
+    if (many) for (const d of flips) { if (!guarded) d.noise = d.noise || 'flipflop'; else { d.flipped = true; if (d.noise === 'flipflop') d.noise = null; } }
+    // Changed and put back: the first change says how long it lasted; the second is the repair, not another exposure.
+    for (const [a, b] of undone) if (a.weak || (a.conf === 'Strong' && a.delta.added.length)) {
+      const ms = new Date(b.at) - new Date(a.at), t = spanText(ms), off = (a.tech || []).some(x => /^T1556|^T1685$|^T1686/.test(x));
+      a.undone = { at: b.at, ms };
+      a.note = `${a.note}. ${off ? 'Off' : 'In place'} for about ${t}, then put back on ${fmtD(b.at)}. Check who did both`;
+      Object.assign(b, { tech: [], conf: 'Defensive', weight: 0, weak: false, critical: false, label: undefined, level: undefined, restored: true, note: `Put back after about ${t} (changed ${fmtD(a.at)})` });
+    }
+    // The same protection flipping again and again is one thing to look at: one row that says how often and since when.
+    if (many && guarded) {
+      const all = [...flips].sort((a, b) => a.at.localeCompare(b.at)), rep = [...all].reverse().find(d => !d.restored) || all[all.length - 1];
+      rep.flips = { n: all.length, since: all[0].at }; rep.note = `Flipped ${all.length} times since ${fmtD(all[0].at)}. ${rep.note}`;
+      for (const d of all) if (d !== rep) d.collapsed = true;
     }
     const days = new Set(list.map(d => d.at.slice(0, 10))).size;
     if (days >= 4) for (const d of list) if (d.noise === 'timestamp') d.noise = 'recurring';
   }
 }
+
+// ---------- Shared words ----------
+const THREAT_F = /threat|infect|compromis|incident|ransom|malware (detected|found)/i, THREAT_NOT = /quarantin|without|enabled|protection|polic/i, THREAT_T = /threat|infect|compromis|incident|ransom|malware|detection/i;
+const FWD_F = /external forward/i;
+const cap1 = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+const joinAnd = l => l.length < 2 ? l[0] || '' : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;
+// The MSP's own review of a change window, saved by its start time (notes store, kind cyberTriage).
+const triageOf = (notes, start) => { const t = notes && start && notes[start]; return t && typeof t === 'object' && t.s ? t : { s: 'New', n: '' }; };
+const isReviewed = t => !!t && (t.s === 'Expected' || t.s === 'Resolved');
+// A problem in a few words, for the verdict on each page: what's wrong, not how many things were looked at.
+const n1 = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const PROBLEM = {
+  threats: n => n1(n, 'active threat is open', 'active threats are open'), privmfa: n => n1(n, 'admin account has no MFA', 'admin accounts have no MFA'), mfa: n => n1(n, 'user has no MFA everywhere', 'users have no MFA everywhere'),
+  mspmfa: n => n1(n, 'of your own accounts has no MFA', 'of your own accounts have no MFA'), netmfa: n => n1(n, 'network admin has no MFA', 'network admins have no MFA'),
+  fwd: n => n1(n, 'mail forwarding rule needs checking', 'mail forwarding rules need checking'), dark: () => 'passwords are exposed on the dark web',
+  edr: n => n1(n, 'managed device has no EDR', 'managed devices have no EDR'), patch: n => n1(n, 'system has patches missing', 'systems have patches missing'), encrypt: n => n1(n, 'device isn’t encrypted', 'devices aren’t encrypted'),
+  alerts: n => n1(n, 'security alert is open', 'security alerts are open'), 'alerts-critical': n => n1(n, 'critical alert is open', 'critical alerts are open'), 'alerts-high': n => n1(n, 'high-priority alert is open', 'high-priority alerts are open'),
+  leavers: n => n1(n, 'leaver still has access', 'leavers still have access'), leaverdevices: n => n1(n, 'leaver still has a device', 'leavers still have devices'), stale: n => n1(n, 'account isn’t used', 'accounts aren’t used'),
+  unmanaged: n => n1(n, 'device isn’t managed', 'devices aren’t managed'), 'eos-srv': n => n1(n, 'server runs an unsupported OS', 'servers run an unsupported OS'), 'eos-ws': n => n1(n, 'workstation runs an unsupported OS', 'workstations run an unsupported OS'),
+  hostfw: n => n1(n, 'device has its firewall off', 'devices have their firewall off'), avoff: n => n1(n, 'device has its antivirus off', 'devices have their antivirus off'), nobackup: n => n1(n, 'device has no backup', 'devices have no backup'),
+  bkfail: n => n1(n, 'backup job failed', 'backup jobs failed'), bkstale: n => n1(n, 'backup is overdue', 'backups are overdue'), spoof: n => n1(n, 'domain can be spoofed', 'domains can be spoofed'),
+  net: n => n1(n, 'network device needs fixing', 'network devices need fixing'), chg: n => n1(n, 'risky change hasn’t been reviewed', 'risky changes haven’t been reviewed'), expired: n => n1(n, 'item has expired', 'items have expired'),
+  failing: n => n1(n, 'inspector is failing', 'inspectors are failing'), 'stale-insp': n => n1(n, 'inspector has stopped reporting', 'inspectors have stopped reporting'),
+};
+const problem = (key, n) => (PROBLEM[key] ? PROBLEM[key](n) : '');
+// The same problems as something to do, for "Do first".
+const TODO = { threats: n => `Investigate ${n1(n, 'active threat', 'active threats')}`, privmfa: n => `Turn on MFA for ${n1(n, 'admin account', 'admin accounts')}`, fwd: n => `Check ${n1(n, 'mail forwarding rule', 'mail forwarding rules')}`,
+  dark: () => 'Reset the passwords exposed on the dark web', edr: n => `Install EDR on ${n1(n, 'managed device', 'managed devices')}` };
+// A mailbox that may be compromised, in the order that keeps the evidence and gets the attacker out. One list for the
+// Action plan and the change window, so the two never give different advice.
+const MAILBOX_STEPS = [
+  'Ask the mailbox owner by phone, not by email, whether they set the rule up. If you can’t reach them within minutes, carry on and contain it first. If it’s approved, record that and stop here.',
+  'Save the evidence: export the forwarding and inbox rules, the sign-in log and the audit log for this mailbox.',
+  'Block sign-in, or reset the password, so the attacker can’t sign in again.',
+  'Revoke the person’s sessions, so anyone already signed in is signed out.',
+  'Remove the rule, and check for other inbox rules that forward, hide or delete mail.',
+  'Check the account’s MFA methods and app consents, and remove any the owner doesn’t recognise.',
+  'Check sent and deleted mail for messages the owner didn’t send, and tell anyone who received them.',
+  'Block automatic forwarding to outside addresses (Microsoft 365: outbound spam policy; Google Workspace: Gmail end-user access).',
+];
 
 // Alerts about security (the Action plan uses the same rule, so the two pages split alerts the same way).
 const SEC = /mfa|admin|privileg|forward|threat|malware|virus|defender|firewall|bitlocker|encrypt|password|breach|dark web|risk|vulnerab|patch|bypass|lockout|intrusion|edr|sentinel|crowdstrike|huntress|expired cert/i;
@@ -243,6 +404,7 @@ function compute(input) {
   const cov = ok(input.cov) ? coverage.compute({ ...input.cov, pulledOn: P, asOf: input.asOf, stack: input.stack, policy: input.coveragePolicy, thresholds: input.thresholds }) : null;
   const ih = ok(input.insp) ? inspectors.compute({ ...input.insp, pulledOn: P }) : null;
   const em = ok(input.mail) ? email.compute({ ...input.mail, pulledOn: P, asOf: input.asOf, stack: input.stack }) : null;
+  const alertsAt = keptAt(input, 'alerts'), chgAt = keptAt(input, 'chg');   // shown from an earlier pull, because the last read failed
   const st = input.stack || null;   // Liongard metric findings for every inspector (added by the main process)
   const alerts = Array.isArray(input.alerts) ? input.alerts : [];
 
@@ -250,14 +412,15 @@ function compute(input) {
   const all = ok(input.chg) ? input.chg.detections : [];
   const routine = new Set(chg ? chg.routineSources : []);
   const dets = all.map(d => { const full = changes.diffText(d.patch || [], true); return { ...d, source: d.system || d.inspector, fullBefore: full.before, fullAfter: full.after, delta: delta(d.patch) }; })
-    .filter(d => !routine.has(`${d.source}: ${d.name}`) && !/count$|asset count|total .*count/i.test(d.name))
+    .filter(d => !/count$|asset count|total .*count/i.test(d.name))
     .map(d => { const c = classify(d); return { ...d, area: areaOf(d.inspector, d.name), ...c }; })
+    .filter(d => isGuarded(d) || !routine.has(`${d.source}: ${d.name}`))   // daily churn is left out, but never a protection or admin right that changed
     .sort((a, b) => a.at.localeCompare(b.at));
   markHistory(dets);
-  // A strong match is never hidden: if it flips, it stays visible with a note to check the inspector first.
-  for (const d of dets) if (d.noise === 'flipflop' && d.conf === 'Strong') { d.flipped = true; d.noise = null; d.note = `${d.note}. This keeps flipping back and forth, so check the inspector is pointed at the right tenant first`; }
+  // A strong match or a protection is never hidden: if it flips, it stays visible with a note to check the inspector first.
+  for (const d of dets) { if (d.noise === 'flipflop' && d.conf === 'Strong') { d.flipped = true; d.noise = null; } if (d.flipped && !d.restored) d.note = `${d.note}. This keeps flipping back and forth, so check the inspector is pointed at the right tenant first`; }
   for (const d of dets) if (d.noise === 'timestamp') d.noise = null;   // one-off GPO edits stay; recurring ones were marked above
-  const signal = dets.filter(d => !d.noise);
+  const signal = dets.filter(d => !d.noise && !d.collapsed);
   const flip = dets.filter(d => d.noise === 'flipflop' || d.flipped);
   const quiet = dets.filter(d => d.noise && d.noise !== 'flipflop');
 
@@ -276,18 +439,19 @@ function compute(input) {
     const relevant = [...new Set(key.map(d => d.source))];
     const score = Math.round(w.items.reduce((s, d) => s + d.weight * CONF[d.conf], 0) * Math.max(1, relevant.length) * 10) / 10;
     const strongCollection = w.items.some(d => d.conf === 'Strong' && d.tech.some(t => /T1114|T1564/.test(t)));
-    const level = strongCollection || score >= 12 ? 'High' : score >= 5 ? 'Elevated' : 'Low';
-    const techs = [...new Set(w.items.flatMap(d => d.tech))];
+    // One critical change (MFA, access policy, EDR, firewall or logging switched off) is a High window on its own.
+    const level = strongCollection || key.some(d => d.critical) || score >= 12 ? 'High' : score >= 5 ? 'Elevated' : 'Low';
+    const techs = [...new Set(w.items.flatMap(d => d.tech))], keyTechs = [...new Set(key.flatMap(d => d.tech))];   // advice comes only from the listed matches
     const strongT = new Set(), weakT = new Set();
     w.items.forEach(d => d.tech.forEach(t => TECH[t][1].forEach(tac => (rel(d) ? strongT : weakT).add(tac))));
-    const row = d => ({ at: d.at, repeats: d.repeats || 1, flipped: !!d.flipped, system: d.source, inspector: d.inspector, area: d.area, name: d.name, tech: d.tech, conf: d.conf, note: d.note, systemId: d.systemId, systemDetailId: d.systemDetailId,
-      added: counted(d.delta.added).slice(0, 12), removed: counted(d.delta.removed).slice(0, 12), more: Math.max(0, counted(d.delta.added).length - 12) + Math.max(0, counted(d.delta.removed).length - 12),
+    const row = d => ({ at: d.at, repeats: d.repeats || 1, flipped: !!d.flipped, critical: !!d.critical, undone: d.undone || null, id: d.id, system: d.source, inspector: d.inspector, area: d.area, name: d.name, tech: d.tech, conf: d.conf, note: d.note, systemId: d.systemId, systemDetailId: d.systemDetailId,
+      added: counted(d.delta.added).slice(0, 12), removed: counted(d.delta.removed).slice(0, 12), more: Math.max(0, counted(d.delta.added).length - 12) + Math.max(0, counted(d.delta.removed).length - 12) + Math.max(0, d.delta.changed.length - 10),
       changed: d.delta.changed.slice(0, 10) });
     return { start: w.start, end: w.items[w.items.length - 1].at, systems, relevant, level, techs, score,
       tactics: { strong: [...strongT], weak: [...weakT].filter(t => !strongT.has(t)) },
-      title: titleFor(w.items, systems), reason: reasonFor([...key].sort((a, b) => CONF[b.conf] * b.weight - CONF[a.conf] * a.weight), relevant), why: whyFor(techs, relevant.length ? relevant : systems), check: checkFor(techs),
+      title: titleFor(w.items, systems), reason: reasonFor([...key].sort((a, b) => CONF[b.conf] * b.weight - CONF[a.conf] * a.weight), relevant), why: whyFor(keyTechs, relevant), check: checkFor(keyTechs), triage: triageOf(input.cyberTriage, w.start),
       key: once(key.sort((a, b) => CONF[b.conf] * b.weight - CONF[a.conf] * a.weight)).map(row), other: once(w.items.filter(d => !rel(d))).map(row) };
-  }).filter(c => c.key.length && (c.relevant.length >= 2 || c.key.some(x => x.conf === 'Strong')))
+  }).filter(c => c.key.length && (c.relevant.length >= 2 || c.key.some(x => x.conf === 'Strong' || x.critical)))
     .sort((a, b) => b.start.localeCompare(a.start))
     .map((c, i) => ({ ...c, wid: `w${i}` }));
 
@@ -306,9 +470,11 @@ function compute(input) {
   const idRows = ids => id ? id.rows.filter(r => ids.includes(r.id)) : [];
   const privNoMfa = id ? idRows(id.mfa.admins) : [];   // the same people as Identity's "Admins without MFA"
   const usersNoMfa = id ? idRows(id.mfa.users) : [];
-  const fwdNow = st ? st.findings.filter(f => /external forward/i.test(f.label)) : [];
+  const fwdNow = st ? st.findings.filter(f => !f.old && FWD_F.test(f.label)) : [];
   const noEdr = cov ? cov.managed.filter(r => r.tools.edr === 'bad') : [];
   const fwdRules = signal.filter(d => d.tech.includes('T1114.003'));
+  // A new forwarding rule nobody has reviewed yet: with one of those, "no forwarding rules" can't be green.
+  const fwdOpen = fwdRules.filter(d => !isReviewed(triageOf(input.cyberTriage, (clusters.find(c => d.at >= c.start && d.at <= c.end) || {}).start)));
 
   // ---------- What Liongard can see, per ATT&CK technique ----------
   // One row per technique Liongard data can speak to for *some* client ( says
@@ -448,28 +614,74 @@ function compute(input) {
     privmfa: !SUITE.length && !DIR.length && !MFA.length && 'Not covered: no directory, productivity suite or MFA tool is connected for this client',
     mfa: !SUITE.length && !DIR.length && !MFA.length && 'Not covered: no directory, productivity suite or MFA tool is connected for this client',
   } : {};
-  const add = (key, title, sev, count, detail, items, page) => posture.push(NO[key]
-    ? { key, title, sev: 'none', count: null, detail: NO[key], items: [], page, unknown: true }
-    : NONE[key] && !count ? { key, title, sev: 'none', count: null, detail: NONE[key], items: [], page: 'stack', unknown: true, notCovered: true }
-    : { key, title, sev: count ? sev : 'ok', count, detail: count ? detail : detailOk[key], items: items || [], page });
+  // The evidence rule (stack.evidence): a zero is green only when every tool that would show the problem was read and is current.
+  const base = st || { systems: live, now, findings: [] };
+  const MFA_SRC = s => role(/Productivity suite|MFA|SSO/)(s) || s.inspector === 'JumpCloud', EDR_SRC = role(/EDR|MDR|Antivirus|Backup & protection/);
+  const src = {
+    threats: evidence(base, EDR_SRC, { topic: THREAT_T, noun: 'threats' }),
+    dark: evidence(base, role(/Dark web/), { topic: /breach|stealer|expos|compromis|credential|dark web|leak/i, noun: 'exposed credentials' }),
+    fwd: evidence(base, role(/Productivity suite/), { topic: /forward/i, noun: 'mail forwarding' }),
+    edr: evidence(base, EDR_SRC), mfa: evidence(base, MFA_SRC),
+    alerts: evidence(base, s => (s.caps || []).some(c => c === 'security' || c === 'identity'), { any: true }),
+    patch: evidence(base, s => !isHost(s.inspector) && (s.caps || []).some(c => c === 'management' || c === 'security'), { topic: coverage.PATCH_F, noun: 'patching', any: true }),
+    encrypt: evidence(base, s => !isHost(s.inspector) && (s.caps || []).some(c => c === 'management' || c === 'security'), { topic: SIGNALS.encrypt, noun: 'disk encryption', any: true }),
+  };
+  src.privmfa = src.mfa;
+  const KNOWN = { threats: [THREAT_F, f => f.sev === 'bad' && !THREAT_NOT.test(f.label)], dark: [/breach|stealer|exposure/i, f => /dark web/i.test(f.inspector)], fwd: [FWD_F] };
+  // GAP[key]: why this tile's zero can't be trusted, or false. NOTE[key]: what a green tile says when only part was checked.
+  const gapOf = k => !src[k].none && !src[k].ok && src[k].why ? [`Not checked: ${src[k].why}`, KNOWN[k] ? lastKnown(st, ...KNOWN[k]) : ''].filter(Boolean).join('. ') : false;
+  const GAP = Object.fromEntries(['threats', 'dark', 'fwd', 'edr', 'mfa', 'privmfa', 'alerts'].map(k => [k, gapOf(k)])), NOTE = {};
+  if (st && st.pulledOn && now - new Date(st.pulledOn) > 6 * 36e5) for (const k of ['threats', 'dark', 'fwd']) GAP[k] = GAP[k] || `Not checked: Liongard’s metrics couldn’t be read this time. Last known: 0 on ${dayOf(st.pulledOn, now)}`;
+  const nil = (key, title, detail, page, more) => ({ key, title, sev: 'none', count: null, detail, items: [], page, unknown: true, ...more });
+  const add = (key, title, sev, count, detail, items, page) => posture.push(!count && NO[key] ? nil(key, title, NO[key], page)
+    : !count && NONE[key] ? nil(key, title, NONE[key], 'stack', { notCovered: true })
+    : !count && GAP[key] ? nil(key, title, GAP[key], page, { stale: true })
+    : { key, title, sev: count ? sev : 'ok', count, detail: count ? detail : NOTE[key] || detailOk[key], items: items || [], page });
   const detailOk = { threats: 'No active threats reported by the security tools', privmfa: 'Every privileged account has MFA', mfa: 'No users without MFA reported', fwd: 'No external forwarding rules', edr: 'Every managed endpoint has EDR', patch: 'No failed or missing patches reported', encrypt: 'No unencrypted drives reported', alerts: 'No open security alerts', dark: 'No exposed credentials reported', blind: 'Every security inspector is returning data' };
-  const threats = F(/threat|infect|compromis|incident|ransom|malware (detected|found)/i).filter(f => f.sev === 'bad' && !/quarantin|without|enabled|protection|polic/i.test(f.label));
+  const threats = F(THREAT_F).filter(f => f.sev === 'bad' && !THREAT_NOT.test(f.label));
   add('threats', 'Active threats', 'bad', threats.reduce((s, f) => s + (+f.value || 1), 0), names(threats.map(f => `${f.value} on ${f.inspector}`)), threats.map(ref), 'stack');
   // MFA: the people Identity names. Counts a tool reports without names are shown, not added.
   const toolMfa = admin => (id ? id.mfa.tools : []).filter(f => f.admin === admin);
   const toolLine = admin => toolMfa(admin).length ? `Tools’ own counts (all account types): ${toolMfa(admin).map(f => `${f.inspector} ${f.n}`).join(', ')}` : '';
   const toolRefs = admin => toolMfa(admin).map(f => ({ t: f.system, sub: `${f.label}: ${f.n} (the tool’s own count, not added)`, systemId: f.systemId, systemDetailId: f.systemDetailId }));
+  // "Every admin has MFA" needs an answer for every admin; people with no MFA data are said, never counted as fine.
+  if (id) {
+    const adm = id.rows.filter(r => r.enabled && r.privileged), blank = adm.filter(r => !r.mfa && !r.mfaMissingIn.length);
+    if (!adm.length) GAP.privmfa = 'Not checked: no accounts with admin rights were found, so admin MFA can’t be judged';
+    else if (blank.length && !GAP.privmfa) GAP.privmfa = `Not checked: ${plural(blank.length, 'admin account has', 'admin accounts have')} no MFA data (${names(blank.map(r => r.name))})`;
+    const J = (id.mfa.judged || []).length, none = (id.mfa.noData || []).length;
+    if (!J) GAP.mfa = GAP.mfa || 'Not checked: no tool reports MFA for this client’s people';
+    else if (none) NOTE.mfa = `Everyone with MFA data has MFA (${J}). ${plural(none, 'person has', 'people have')} no MFA data, so they weren’t checked`;
+  }
   add('privmfa', 'Admins without MFA', 'bad', privNoMfa.length, [names(privNoMfa.map(r => r.name)), toolLine(true)].filter(Boolean).join('. '), privNoMfa.map(r => ({ t: r.name, sub: r.mfaMissingIn.length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : r.email, identityId: r.id })).concat(toolRefs(true)), 'identity');
   add('mfa', 'Users without MFA', 'warn', usersNoMfa.length, [names(usersNoMfa.map(r => r.name)), toolLine(false)].filter(Boolean).join('. '), usersNoMfa.map(r => ({ t: r.name, sub: r.mfaMissingIn.length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : r.email, identityId: r.id })).concat(toolRefs(false)), 'identity');
-  add('fwd', 'External mail forwarding', 'bad', fwdNow.reduce((s, f) => s + (+f.value || 1), 0), names(fwdNow.map(f => `${f.value} rule${+f.value > 1 ? 's' : ''} in ${f.inspector}`)), fwdNow.map(ref), 'identity');
+  const fwdN = fwdNow.reduce((s, f) => s + (+f.value || 1), 0), last = fwdOpen[fwdOpen.length - 1];
+  if (!fwdN && fwdOpen.length) add('fwd', 'External mail forwarding', src.fwd.ok ? 'warn' : 'bad', fwdOpen.length,
+    `${plural(fwdOpen.length, 'new forwarding rule')} not reviewed yet, latest ${fmtD(last.at)}: ${names(last.delta.added.filter(a => /forward/i.test(a)).map(a => itemName(a).split(' || ')[0]), 2)}. ${src.fwd.ok ? 'No rule is reported now, so check who removed it' : GAP.fwd || NO.fwd || 'Whether it’s still there couldn’t be checked'}`,
+    fwdOpen.map(d => ({ t: d.source, sub: `Added ${fmtD(d.at)}: ${names(d.delta.added.map(itemName), 3)}`, systemId: d.systemId, systemDetailId: d.systemDetailId })), 'cyber');
+  else add('fwd', 'External mail forwarding', 'bad', fwdN, names(fwdNow.map(f => `${f.value} rule${+f.value > 1 ? 's' : ''} in ${f.inspector}`)), fwdNow.map(ref), 'identity');
+  if (cov && !noEdr.length) {
+    const has = cov.managed.filter(r => r.tools.edr === 'ok').length, all = cov.managed.length, ask = cov.managed.filter(r => r.unconfirmed.includes('edr')).length;
+    if (!all) GAP.edr = GAP.edr || 'Not checked: no managed endpoints were found';
+    else if (ask) GAP.edr = GAP.edr || `Not checked: ${plural(ask, 'managed endpoint')} can’t be confirmed, because the EDR doesn’t report its devices to Liongard`;
+    else if (!has) GAP.edr = GAP.edr || 'Not checked: no endpoint has EDR data in Liongard';
+    const rest = [all - has ? `${all - has} managed without EDR, which the coverage policy doesn’t ask for` : '', cov.unmanaged.length ? `${cov.unmanaged.length} unmanaged and not checked` : ''].filter(Boolean);
+    if (rest.length) NOTE.edr = `${has} of ${all} managed endpoints have EDR; ${rest.join('; ')}`;
+  }
   add('edr', 'Endpoints without EDR', 'bad', noEdr.length, names(noEdr.map(r => r.host)), noEdr.map(r => ({ t: r.host, sub: r.os, deviceId: r.id })), 'coverage');
   // encryption and patching from the device rows plus the tools' findings, the same inputs as
   // Compliance (coverage.endpointEvidence), so Cyber, Maintenance and the client report give one number.
   const ev = coverage.endpointEvidence(cov, st);
   const devItem = (r, sub) => ({ t: r.host, sub, deviceId: r.id });
   // No evidence either way is never "0": couldn't read the devices, or nothing in Liongard reports it (not covered).
+  // A device counts as checked while its own Liongard agent is still reporting; a fleet that went quiet months ago isn't.
+  const deadSys = new Set(live.filter(inspectors.freshness.notReporting).map(s => s.systemId)), lastSeen = live.filter(s => isHost(s.inspector)).map(s => s.lastGood).filter(Boolean).sort().pop();
+  const fresh = r => !(r.agent || []).length || r.agent.some(a => !deadSys.has(a.systemId));
   for (const k of ['patch', 'encrypt']) {
-    if (ev[k].judged) { NONE[k] = false; continue; }
+    const devs = ev[k].devices, now_ = devs.filter(fresh), said = src[k].current, what = k === 'patch' ? 'updates waiting' : 'open BitLocker alert';
+    if (devs.length && !now_.length && !said.length) GAP[k] = `Not checked: the Liongard agents on ${plural(devs.length, 'device')} haven’t reported${lastSeen ? ` since ${dayOf(lastSeen, now)}` : ' recently'}`;
+    else if (devs.length || said.length) NOTE[k] = [now_.length ? `No ${what} on the ${plural(now_.length, 'device')} checked` : '', said.length ? `none reported by ${names(said, 3)}` : '', devs.length - now_.length ? `${devs.length - now_.length} not checked, because the agent there isn’t reporting` : ''].filter(Boolean).join('; ').replace(/^n/, 'N');
+    if (ev[k].judged || said.length) { NONE[k] = false; continue; }
     if (!cov) NO[k] = NO[k] || 'Couldn’t read device coverage from Liongard';
     else NONE[k] = NONE[k] || `Not covered: no device or tool in Liongard reports ${k === 'patch' ? 'patch status' : 'disk encryption'} for this client`;
   }
@@ -479,7 +691,9 @@ function compute(input) {
   add('encrypt', 'Disk encryption off', 'warn', ev.encrypt.off.length, names(ev.encrypt.off),
     [...ev.encrypt.offDevices.map(r => devItem(r, 'BitLocker off or not confirmed')), ...bySystem(ev.encrypt.findings.filter(f => !encDevHosts.has(f.system)))], 'coverage');
   const openSec = alerts.filter(a => !/clos|resolv|complete|silenc/i.test(a.status || '') && SEC.test(`${a.name} ${a.inspector}`)).sort((a, b) => String(b.created).localeCompare(String(a.created)));
-  add('alerts', 'Open security alerts', 'warn', openSec.length, names(openSec.map(a => short(a.name)), 2), openSec.slice(0, 25).map(a => ({ t: short(a.name), sub: `${a.priority || ''} · ${fmtD(a.created)}`, alertId: a.id })), 'wallboard');
+  if (alertsAt) GAP.alerts = `Not checked: the alerts couldn’t be read this time. Last known: 0 on ${dayOf(alertsAt, now)}`;
+  if (src.alerts.silent.length && src.alerts.ok) NOTE.alerts = `No open security alerts. Not checked: ${names(src.alerts.silent, 3)}, which ${src.alerts.silent.length === 1 ? 'isn’t' : 'aren’t'} reporting`;
+  add('alerts', 'Open security alerts', 'warn', openSec.length, `${names(openSec.map(a => short(a.name)), 2)}${alertsAt ? `. As of ${dayOf(alertsAt, now)}: they couldn’t be read again since` : ''}`, openSec.slice(0, 25).map(a => ({ t: short(a.name), sub: `${a.priority || ''} · ${fmtD(a.created)}`, alertId: a.id })), 'wallboard');
   const dark = F(/breach|stealer|exposure/i).filter(f => /dark web/i.test(f.inspector));
   // Dark web tools report several overlapping counts (sources, users, breaches): take the largest per system, don't add them up.
   const darkN = [...new Set(dark.map(f => f.systemId))].reduce((s, sid) => s + Math.max(...dark.filter(f => f.systemId === sid).map(f => +f.value || 1)), 0);
@@ -492,7 +706,7 @@ function compute(input) {
 
   const last7 = once(signal.filter(d => (now - new Date(d.at)) / 864e5 <= 7 && rel(d)).map(d => ({ ...d })));
   const order = { High: 0, Elevated: 1, Low: 2 };
-  const top = [...clusters].sort((a, b) => order[a.level] - order[b.level] || b.score - a.score)[0];
+  const top = [...clusters].sort((a, b) => isReviewed(a.triage) - isReviewed(b.triage) || order[a.level] - order[b.level] || b.score - a.score)[0];
   const n = l => clusters.filter(c => c.level === l).length;
   // Monitoring gaps (tools not reporting) are kept apart from security problems.
   for (const p of posture) if (p.key === 'blind') p.gap = true;
@@ -500,11 +714,21 @@ function compute(input) {
   const gapN = posture.filter(p => p.gap && p.count).reduce((s, p) => s + p.count, 0);
   const lcT = p => p.title.replace(/^./, c => c.toLowerCase()).replace(/\b(Mfa|Edr)\b/gi, w => w.toUpperCase());
   const blindT = cover.filter(c => c.status === 'Blind');
+  const unread = posture.filter(p => p.unknown), unsure = unread.filter(p => !p.notCovered), openW = clusters.filter(c => c.level === 'High' && !isReviewed(c.triage));
+  // Would a new change have been seen? Changes come from comparing dataprints, so a tool that stopped reporting shows none.
+  const seen = evidence(base, s => (s.caps || []).some(c => c === 'security' || c === 'identity' || c === 'email'), { any: true });
+  const noChg = !chg ? 'Couldn’t read the changes from Liongard' : chgAt ? `Not checked: the changes couldn’t be read this time. Last known: ${last7.length} on ${dayOf(chgAt, now)}` : !seen.none && !seen.ok ? `Not checked: ${seen.why}` : '';
+  const reasons = [...bad, ...warn].map(p => problem(p.key, p.count)).concat(openW.length ? [`${plural(openW.length, 'risky change window hasn’t', 'risky change windows haven’t')} been reviewed`] : []);
 
   const summary = [
-    bad.length ? `${bad.length} exposure${bad.length > 1 ? 's' : ''} need action now: ${bad.map(p => `${p.title.replace(/^./, c => c.toLowerCase()).replace(/\b(Mfa|Edr)\b/gi, w => w.toUpperCase())} (${p.count})`).join(', ')}.` : posture.some(p => p.unknown) ? 'No urgent exposures found by the tools Liongard can read.' : 'No urgent exposures right now.',
+    // The verdict says why: "3 admin accounts have no MFA and 2 active threats are open", never only a count of areas.
+    reasons.length ? `${cap1(joinAnd(reasons.slice(0, 2)))}${reasons.length > 2 ? `, with ${reasons.length - 2} more to look at` : ''}.` : unsure.length ? `No exposures found by the tools Liongard can read, but ${plural(unsure.length, 'check')} couldn’t be made.` : unread.length ? 'No urgent exposures found by the tools Liongard can read.' : 'No urgent exposures right now.',
+    ...bad.filter(p => TODO[p.key]).map(p => `${TODO[p.key](p.count)}. ${p.detail}`),
+    openW.length ? `Review ${plural(openW.length, 'risky change window')} under What changed. ${cap1(openW[0].reason)}, ${fmtD(openW[0].start)}.` : '',
+    unsure.length ? `Couldn’t check: ${unsure.map(p => `${lcT(p)} (${p.detail.replace(/^Not checked: |^Couldn’t read .*$/, '') || 'not read'})`).join('; ')}.` : '',
     posture.some(p => p.notCovered) ? `Not covered, because no tool of that kind is connected: ${posture.filter(p => p.notCovered).map(p => p.title.replace(/^./, c => c.toLowerCase()).replace(/\b(Mfa|Edr)\b/gi, w => w.toUpperCase())).join(', ')}.` : '',
-    top ? `${top.level === 'Low' ? 'Highest' : `${top.level}-risk`} change window ${fmtD(top.start)}: ${top.reason}.` : 'No correlated security changes in 90 days.',
+    ...goneLines(st && st.gone),
+    top ? `${top.level === 'Low' ? 'Highest' : `${top.level}-risk`} change window ${fmtD(top.start)}: ${top.reason}.` : noChg ? `Couldn’t judge changes: ${noChg.replace(/^Not checked: /, '')}.` : 'No correlated security changes in 90 days.',
     MSP_HINT + `Liongard evidences ${coverSummary.evidenced} of ${cover.length} mapped attack techniques for this client (${coverSummary.Visible} visible, ${coverSummary.Partial} partly)${blindT.length ? ` and can’t see ${blindT.length}` : ''}. ATT&CK Enterprise v${ATTACK_VERSION} has ${ATTACK_TOTAL} techniques and sub-techniques in all; most need endpoint or log telemetry Liongard doesn’t collect.`,
     gapN ? `Monitoring gap, not a security problem: ${gapN} security tool${gapN > 1 ? 's aren’t' : ' isn’t'} reporting to Liongard, so the checks above may be incomplete.` : '',
     flipPairs.length ? MSP_HINT + `${flipPairs.length} setting${flipPairs.length > 1 ? 's keep' : ' keeps'} flipping back and forth, which usually means an inspector problem.` : '',
@@ -518,13 +742,14 @@ function compute(input) {
     recent, older,
     environment: input.environment, pulledOn: P, source: input.source, windowDays: changes.WINDOW_DAYS, summary,
     kpis: [
-      { k: 'Exposures now', v: bad.length + warn.length, s: [bad.length ? `Act now: ${bad.map(p => `${lcT(p)} (${p.count})`).join(', ')}` : '', warn.length ? `Review: ${warn.map(p => `${lcT(p)} (${p.count})`).join(', ')}` : '', !bad.length && !warn.length ? 'None found' : '', posture.some(p => p.unknown && !p.notCovered) ? `${posture.filter(p => p.unknown && !p.notCovered).length} couldn’t be checked` : '', posture.some(p => p.notCovered) ? `${posture.filter(p => p.notCovered).length} not covered` : ''].filter(Boolean).join(' · '), sev: bad.length ? 'bad' : warn.length ? 'warn' : 'ok' },
-      { k: 'Changes to review, 7 days', v: last7.length, s: last7.length ? `${last7.filter(d => d.conf === 'Strong').length} strong match${last7.filter(d => d.conf === 'Strong').length === 1 ? '' : 'es'}` : 'Quiet week', sev: last7.some(d => d.conf === 'Strong') ? 'bad' : last7.length ? 'warn' : 'ok' },
-      { k: `Highest in ${changes.WINDOW_DAYS} days`, v: top ? top.level : 'None', s: top ? `Risky changes together on ${fmtD(top.start)}: ${top.reason}` : 'No correlated windows', sev: top ? (top.level === 'High' ? 'bad' : top.level === 'Elevated' ? 'warn' : 'info') : 'ok' },
-      { k: 'Techniques Liongard can’t see', print: false, v: blindT.length, s: `of ${cover.length} mapped${cover.length - blindT.length - cover.filter(c => c.status === 'Visible').length ? `, ${cover.length - blindT.length - cover.filter(c => c.status === 'Visible').length} only partly visible` : ''}`, sev: blindT.length ? 'bad' : 'ok' },
+      // Nothing found while something couldn't be checked is "—", never a green zero.
+      { k: 'Exposures now', v: bad.length + warn.length || (unread.length ? '—' : 0), s: [bad.length ? `Act now: ${bad.map(p => `${lcT(p)} (${p.count})`).join(', ')}` : '', warn.length ? `Review: ${warn.map(p => `${lcT(p)} (${p.count})`).join(', ')}` : '', !bad.length && !warn.length ? 'None found' : '', unsure.length ? `${unsure.length} couldn’t be checked` : '', posture.some(p => p.notCovered) ? `${posture.filter(p => p.notCovered).length} not covered` : ''].filter(Boolean).join(' · '), sev: bad.length ? 'bad' : warn.length ? 'warn' : unread.length ? 'none' : 'ok' },
+      { k: 'Changes to review, 7 days', v: last7.length || (noChg ? '—' : 0), s: last7.length ? `${last7.filter(d => d.conf === 'Strong').length} strong match${last7.filter(d => d.conf === 'Strong').length === 1 ? '' : 'es'}` : noChg || [openW.length ? `Quiet week, but ${plural(openW.length, 'older window')} not reviewed` : 'Quiet week', seen.silent.length ? `not checked: ${names(seen.silent, 3)}` : ''].filter(Boolean).join(' · '), sev: last7.some(d => d.conf === 'Strong' || d.critical) ? 'bad' : last7.length ? 'warn' : noChg ? 'none' : seen.silent.length || openW.length ? 'info' : 'ok' },
+      { k: `Highest in ${changes.WINDOW_DAYS} days`, v: top ? top.level : noChg ? '—' : 'None', s: top ? `${isReviewed(top.triage) ? `Reviewed (${top.triage.s}). ` : ''}Risky changes together on ${fmtD(top.start)}: ${top.reason}` : noChg || 'No correlated windows', sev: top ? (isReviewed(top.triage) ? 'info' : top.level === 'High' ? 'bad' : top.level === 'Elevated' ? 'warn' : 'info') : noChg ? 'none' : seen.silent.length ? 'info' : 'ok' },
+      { k: 'Techniques Liongard can’t see', print: false, v: blindT.length, s: `of ${cover.length} mapped${cover.length - blindT.length - cover.filter(c => c.status === 'Visible').length ? `, ${cover.length - blindT.length - cover.filter(c => c.status === 'Visible').length} only partly visible` : ''}`, sev: 'info' },
       { k: 'Noise set aside', print: false, v: flipPairs.length, s: `flip-flopping setting${flipPairs.length === 1 ? '' : 's'}; ${quiet.length} counter or recurring change${quiet.length === 1 ? '' : 's'} also set aside`, sev: 'info' },
     ],
-    posture, areas: AREAS, clusters, flipPairs,
+    posture, areas: AREAS, clusters, flipPairs, gone: (st && st.gone) || [], chgRead: !noChg,
     dots: signal.filter(d => d.conf !== 'None').map(d => ({ at: d.at, area: d.area, conf: d.conf, label: `${fmtD(d.at)} · ${d.source} · ${d.name}`, wid: (clusters.find(c => d.at >= c.start && d.at <= c.end) || {}).wid || null })),
     cover, coverSummary, coverTactics, tacticsList: TACTICS,
   };
@@ -563,7 +788,7 @@ function whyFor(techs, systems) {
 }
 function checkFor(techs) {
   const c = [];
-  if (techs.includes('T1114.003')) c.push('Confirm who created the forwarding rule and whether the destination address is approved. If not, remove it, reset the user’s password and revoke sessions');
+  if (techs.includes('T1114.003') || techs.includes('T1564.008')) c.push(...MAILBOX_STEPS);
   if (techs.includes('T1484.001')) c.push('Confirm who edited the GPOs and what settings changed');
   if (techs.includes('T1098')) c.push('Confirm any new or changed admin accounts are known and approved');
   if (techs.includes('T1556.006')) c.push('Confirm MFA and bypass-code changes were requested');
@@ -582,4 +807,4 @@ function checkFor(techs) {
 }
 function fmtD(iso) { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
 
-module.exports = { id: 'cyber', collect, compute, usesStack: true, delta, weakenings, classify, markHistory, SEC };
+module.exports = { isGuarded, id: 'cyber', collect, compute, usesStack: true, delta, weakenings, classify, markHistory, SEC, MAILBOX_STEPS, problem, isReviewed, checkFor, reasonFor, cap1, joinAnd };

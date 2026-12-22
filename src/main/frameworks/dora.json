@@ -27,7 +27,7 @@
     "checks": [
       "os"
     ],
-    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date.",
+    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked.",
     "gap": "Capacity and resilience are not tested. Not mapped on the page today.",
     "source": "Regulation (EU) 2022/2554 (DORA), Article 7. https://eur-lex.europa.eu/eli/reg/2022/2554/oj ; text checked via https://www.digital-operational-resilience-act.com/Article_7.html Scope rationale:."
   },
@@ -61,7 +61,7 @@
     "checks": [
       "os"
     ],
-    "tested": "Supporting only: every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. It lists legacy systems the assessment should cover; it does not show whether the assessment was done.",
+    "tested": "Supporting only: every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked. It lists legacy systems the assessment should cover; it does not show whether the assessment was done.",
     "gap": "The financial entity confirms that it carries out a specific ICT risk assessment of all legacy ICT systems at least yearly, and before and after connecting technologies, applications or systems. Out-of-support endpoints Liongard sees are supporting input, not scored here.",
     "source": "Regulation (EU) 2022/2554 (DORA), Article 8. https://eur-lex.europa.eu/eli/reg/2022/2554/oj ; text checked via https://www.digital-operational-resilience-act.com/Article_8.html Scope rationale:."
   },
@@ -106,7 +106,7 @@
     "checks": [
       "boundary"
     ],
-    "tested": "Firewall inspectors that could be read, failed if any row is \"bad\" (for example support or security subscription expired, HA not configured, health errors, warranty ended). It does not read rules, admin exposure or admin credentials.",
+    "tested": "Firewalls Liongard could read. Ended support, firmware updates or security subscriptions, and protection turned off, fail; high availability, health and warranty findings alone count in part. It does not read rules, admin exposure or admin credentials.",
     "gap": "Segmentation and isolation capability are not tested. The page maps boundary to 9(4)(c), which is access control.",
     "source": "Regulation (EU) 2022/2554 (DORA), Article 9. https://eur-lex.europa.eu/eli/reg/2022/2554/oj ; text checked via https://www.digital-operational-resilience-act.com/Article_9.html Scope rationale:."
   },
@@ -120,7 +120,7 @@
       "stale",
       "adminAcct"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed. Enabled personal accounts that hold a top-level admin role (global admin, super admin, owner, domain admin) instead of a separate admin account.",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed. Enabled personal accounts that hold a top-level admin role (global admin, super admin, owner, domain admin) instead of a separate admin account.",
     "gap": "Physical access not seen; policy is a document.",
     "source": "Regulation (EU) 2022/2554 (DORA), Article 9. https://eur-lex.europa.eu/eli/reg/2022/2554/oj ; text checked via https://www.digital-operational-resilience-act.com/Article_9.html Scope rationale:."
   },
@@ -134,7 +134,7 @@
       "mfa",
       "encrypt"
     ],
-    "tested": "Enabled accounts with admin rights in any inspected identity system, and whether each has MFA reported in every system it exists in (Identity & access \"Admins without MFA\"). MFA here is registration as reported by the source (for Microsoft 365, isMFARegistered, which needs Entra ID P1 and stays \"Enabled\" after MFA is switched off). Share of enabled people and admin accounts with MFA reported in every system they exist in. Pass at 98% or more, partial at 80% or more. Registration, not enforcement. Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert counts as encrypted.",
+    "tested": "Enabled accounts with admin rights in any inspected identity system, and whether each has MFA reported in every system it exists in (Identity & access \"Admins without MFA\"). MFA here is registration as reported by the source (for Microsoft 365, isMFARegistered, which needs Entra ID P1 and stays \"Enabled\" after MFA is switched off). Share of enabled people and admin accounts with MFA reported in every system they exist in. Pass at 98% or more, partial at 80% or more. Registration, not enforcement. Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert is not proof of encryption, so this counts in part at most.",
     "gap": "MFA registration; disk encryption alert-based; key management not seen. The page maps encryption to 9(4)(c).",
     "source": "Regulation (EU) 2022/2554 (DORA), Article 9. https://eur-lex.europa.eu/eli/reg/2022/2554/oj ; text checked via https://www.digital-operational-resilience-act.com/Article_9.html Scope rationale:.",
     "caveats": [

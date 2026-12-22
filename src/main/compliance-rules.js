@@ -3,7 +3,7 @@
 // reports give the same answer for the same data.
 //
 // Every rule can only make a result less certain, never raise it: pass → in part, pass/in part → no evidence, and the
-// one exception (R5) moves a patch FAIL to IN PART because the engine can't see update age or severity. Each rule is a
+// one exception moves a patch FAIL to IN PART because the engine can't see update age or severity. Each rule is a
 // switch in GATES (all on by default). Compliance Reports turns them off when it freezes a snapshot (compute's
 // `input.gates: false`) and applies its own, report-language copy of the same rules, so nothing is applied twice.
 //
@@ -21,6 +21,7 @@
 //                  IN PART ("27 of 40 endpoints seen are not managed and were not checked").
 // Control rules (controlStatus, markExpiry):
 //   strictPopulation R1  under a framework's "all" rule (CE, PCI, E8 MFA) a pass whose own population shows a gap fails.
+//   cap        R7   a check listed in a control's `cap` (cap_checks) can't fail that control by itself (see capStatus).
 //   attestCap  R3  an attestation lasts 12 months from when it was recorded (or its own end date, if sooner); an accepted
 //                  risk is capped the same way.
 // Plus provenance: every source behind a check is listed with its own age and role (evidence or population).
@@ -37,6 +38,7 @@ const ATTEST_MONTHS = 12;
 const WHY = Object.freeze({
   noData: 'No data: the tool behind this control isn’t connected to Liongard or couldn’t be read',
   stale: 'No evidence: the data behind this control is over 90 days old, or the inspector has never produced data',
+  nothing: 'No disabled accounts to compare',
   zero: 'No evidence: Liongard had nothing to evaluate for this control (0 of 0)',
   checkStale: 'No evidence: the inspector behind this check has no data from the last 90 days (stale)',
   checkNever: 'No evidence: the inspector behind this check has never produced data',
@@ -46,9 +48,10 @@ const WHY = Object.freeze({
   coverage: noun => `not every ${noun} could be read`,
   patchAge: 'updates waiting; age and severity unknown',
   unmanaged: (n, of) => `${n} of ${of} endpoints seen are not managed and were not checked`,
+  capped: 'the evidence behind this covers only one part of the requirement, so it can’t fail it by itself',
   staleFix: 'Get the inspector reporting again in Liongard, then refresh',
 });
-// R6: device checks whose population is managed endpoints only, and the one that counts every endpoint seen.
+// device checks whose population is managed endpoints only, and the one that counts every endpoint seen.
 const DEVICE_MANAGED = Object.freeze(['malware', 'edrAll', 'patch', 'hostFw', 'encrypt']);
 const DEVICE_ALL = Object.freeze(['os']);
 // capabilities that give other checks context but are not their evidence.
@@ -94,7 +97,7 @@ function nounOf(unit) {
   return 'item';
 }
 const pastWindow = pop => !!pop && Number.isFinite(pop.pastWindow) && pop.pastWindow > 0;
-// R6: endpoints seen, managed and unmanaged, from the assets check (after recency). null when it has no current result.
+// endpoints seen, managed and unmanaged, from the assets check (after recency). null when it has no current result.
 function unmanagedOf(checks) {
   const a = checks.find(c => c && c.key === 'assets');
   if (!a || a.unread || a.status === 'none' || !a.pop) return null;
@@ -191,23 +194,29 @@ function applyChecks(checks, { pulledOn = null, gates = GATES, limits = LIMITS }
     }
   }
   // A check a rule changed explains itself in the page's own words ("In part because …").
-  for (const c of checks) if (c.was != null && c.status === 'partial' && c.reasons.length) c.reason = { code: 'rule', n: null, text: c.reasons[c.reasons.length - 1], fix: c.fix || '' };
+  for (const c of checks) if (c.was != null && c.status === 'partial' && c.reasons.length && !notEnforced(c)) c.reason = { code: 'rule', n: null, text: c.reasons[c.reasons.length - 1], fix: c.fix || '' };
   return checks;
 }
 
-// R1: a control's view of one check under a framework's strict ("all") keys: a partial, or a pass with a gap in what
+// a control's view of one check under a framework's strict ("all") keys: a partial, or a pass with a gap in what
 // was read, fails it; a pass capped only because some items couldn't be read stays in part (unknown is not a failure).
 function strictStatus(c, strict, gates = GATES) {
   const g = gatesOf(gates);
   const v = c.unread ? 'none' : c.status;
   if (!strict) return v;
   const popGap = g.strictPopulation && c.pop && c.pop.evaluated > 0 && c.pop.passing < c.pop.evaluated;
-  if (c.coverageCap) return popGap ? 'fail' : v;
+  if (c.coverageCap || notEnforced(c)) return popGap ? 'fail' : v;   // registered for everyone but not enforced: in part, never a pass or a plain fail
   if (v === 'partial' || (v === 'pass' && popGap)) return 'fail';
   return v;
 }
 
-// R3: when a mark stops counting (time value; Infinity = never). An unreadable `until` is ignored.
+// MFA registered for everyone Liongard can check, but known not to be enforced (the engine's reason on the check).
+const notEnforced = c => c.status === 'partial' && !!c.reason && c.reason.code === 'mfaNotEnforced';
+// evidence that covers only one part of a control (its `cap` list: DMARC on a phishing or
+// information-transfer control) can leave it in part, never fail it. Always on: it's about what the check means, not a gate.
+const capStatus = (status, capped) => (capped && status === 'fail' ? 'partial' : status);
+
+// when a mark stops counting (time value; Infinity = never). An unreadable `until` is ignored.
 function plusMonths(iso, months) { const t = Date.parse(iso); if (!Number.isFinite(t)) return NaN; const d = new Date(t); d.setUTCMonth(d.getUTCMonth() + months); return d.getTime(); }
 function markExpiry(mk, gates = GATES) {
   const g = gatesOf(gates);
@@ -220,4 +229,4 @@ function markExpiry(mk, gates = GATES) {
 }
 
 module.exports = { GATES, LIMITS, FACT_DAYS, ATTEST_MONTHS, WHY, DEVICE_MANAGED, DEVICE_ALL, CONTEXT_CAPS, gatesOf, band, modifierOf, roleOf, isContext,
-  unreadItems, nounOf, pastWindow, unmanagedOf, factAge, applyChecks, strictStatus, markExpiry };
+  unreadItems, nounOf, pastWindow, unmanagedOf, factAge, applyChecks, strictStatus, notEnforced, capStatus, markExpiry };

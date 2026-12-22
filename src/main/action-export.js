@@ -16,13 +16,14 @@ const short = s => createHash('sha256').update(String(s)).digest('hex').slice(0,
 const steps = l => (l || []).map((x, i, a) => (a.length > 1 ? `${i + 1}. ${x}` : x)).join(' ');
 
 // Actions whose own title is only a count and a problem, so it's safe without names. A domain isn't a person or a device.
-const PLAIN = /^(threats|privmfa|fwd|dark|mfa|edr|alerts|patch|encrypt|leavers|mspmfa|stale|bypass|licholders|leaverdevices|unmanaged|eos-srv|eos-ws|eos-soon|hostfw|avoff|nobackup|reglock|netmfa|expired|renewsoon|failing|stale-insp|unscheduled|spoof-.+)$/;
+const PLAIN = /^(threats|privmfa|fwd|dark|mfa|edr|alerts|patch|encrypt|leavers|mspmfa|stale|bypass|licholders|leaverdevices|unmanaged|eos-srv|eos-ws|eos-soon|hostfw|avoff|nobackup|reglock|netmfa|expired|renewsoon|failing|stale-insp|unscheduled|spoof-.+|bkfail-.+|bkstale-.+|bkwarn-.+|netha)$/;
 // Without names: licence, network and alert actions can carry a person or device in the title, the steps and even the
 // key, so they're said plainly. Anything new and unlisted is said plainly too, rather than risk a name.
 function unnamed(a) {
   if (PLAIN.test(a.key)) return { title: a.title, why: a.why, fix: steps(a.fix) };
   const see = 'Open the Action plan in the Ops Portal for the detail.';
   if (/^alerts-/.test(a.key)) return { title: String(a.title).split(': ')[0], why: a.why, fix: see };
+  if (/^chg-/.test(a.key)) return { title: String(a.title).split(': ')[0], why: 'Security settings changed close together and nobody has reviewed them yet.', fix: see };   // the rest names what changed, and where
   if (/^net-/.test(a.key)) return { title: 'Fix a network device with critical findings', why: 'This network device has critical findings.', fix: see };
   if (/^lic-/.test(a.key)) return { title: 'Review a licence change', why: 'Licence reconciliation suggests a change that could save money or close a gap.', fix: see };
   return { title: `${a.cat || 'Other'} action`, why: '', fix: see };

@@ -23,7 +23,7 @@
       "patch",
       "os"
     ],
-    "tested": "Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware. Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date.",
+    "tested": "Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware. Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked.",
     "gap": "Patch age is not measured, so the 2-week / one-month windows cannot be applied; network device firmware not tested; vulnerability scanning not evidenced.",
     "source": "ASD Essential Eight Maturity Model (November 2023), Maturity Level One, \"Patch operating systems\". https://www.cyber.gov.au/business-government/asds-cyber-security-frameworks/essential-eight/essential-eight-maturity-model ; ML1 thresholds paraphrased from memory, Unverified against the current model text.",
     "proposed_checks": [

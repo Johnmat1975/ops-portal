@@ -85,7 +85,7 @@
     "checks": [
       "leavers"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web).",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out).",
     "gap": "Evidences the technical consequence of termination, not the procedure or its timeliness.",
     "source": "45 CFR 164.308(a)(3)(ii)(C). https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-C/part-164/subpart-C",
     "required_or_addressable": "A"
@@ -420,7 +420,7 @@
     "checks": [
       "encrypt"
     ],
-    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert counts as encrypted.",
+    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert is not proof of encryption, so this counts in part at most.",
     "gap": "Alert-based; no alert counts as encrypted. BitlockerStatus / FileVault state would make it a direct reading.",
     "source": "45 CFR 164.312(a)(2)(iv). https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-C/part-164/subpart-C",
     "required_or_addressable": "A"

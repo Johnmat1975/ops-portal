@@ -34,11 +34,13 @@ async function collect(api, env, have = {}) {
 }
 
 function compute(input) {
-  const base = withSeats(rules.compute(input), input);
-  const m = withPeople(base, input, null);
+  // Identity first: it says which mailboxes are shared, so the licence rules never call one "missing a seat".
+  const idm = identityOf(input), shared = new Set(((idm && idm.rows) || []).filter(r => r.kind === 'Shared' && r.email).map(r => String(r.email).toLowerCase()));
+  const base = withSeats(rules.compute({ ...input, shared }), input);
+  const m = withPeople(base, input, null, idm);
   const cv = input.cov && !input.cov.error ? (() => { try { return coverage.compute({ ...input.cov, pulledOn: input.pulledOn, asOf: input.asOf, stack: input.stack, policy: input.coveragePolicy, thresholds: input.thresholds }); } catch { return null; } })() : null;
   if (!cv) return m;
-  const mp = withPeople(base, input, cv);
+  const mp = withPeople(base, input, cv, idm);
   const names = list => (list || []).map(x => x.name || x).filter(Boolean);
   const cell = (k, list) => ({ k: k === 'warn' ? 'warn' : k === 'ok' ? 'ok' : k === 'bad' ? 'bad' : 'none', last: names(list).join(', ') });
   const endpoints = cv.rows.filter(r => (r.kind === 'Server' || r.kind === 'Workstation') && !r.stale);
@@ -53,7 +55,7 @@ function compute(input) {
   const kpis = m.kpis.map(k => k.k !== 'Devices outside RMM and EDR' ? k
     : { k: 'Devices not managed', v: notManaged.length, s: notManaged.length ? 'No RMM or EDR. Same devices as “Not managed” on Stack coverage' : 'Every device has RMM or EDR', sev: notManaged.length ? 'bad' : 'ok' });   // same severity as Coverage's "Not managed"
   const actions = m.actions.filter(a => !/no RMM or EDR/.test(a.b));
-  if (notManaged.length) actions.push({ sev: 'warn', a: `Decide what to do with ${notManaged.slice(0, 6).map(r => r.host).join(', ')}${notManaged.length > 6 ? ` and ${notManaged.length - 6} more` : ''}.`, b: 'Liongard sees them, but no RMM or EDR manages them: enrol them or retire them.' });
+  if (notManaged.length) actions.push({ sev: 'warn', client: false, a: `Decide what to do with ${notManaged.slice(0, 6).map(r => r.host).join(', ')}${notManaged.length > 6 ? ` and ${notManaged.length - 6} more` : ''}.`, b: 'Liongard sees them, but no RMM or EDR manages them: enrol them or retire them.' });
   return { ...mp, kpis, actions, devices: [...devices, ...phones], unmanaged: notManaged.map(r => ({ name: r.host, id: r.id, os: r.os, seenBy: r.seenBy })), deviceSource: 'coverage' };
 }
 
@@ -63,16 +65,18 @@ function withSeats(m, input) {
   if (!auto.length) return m;
   const systems = { ...m.systems };
   for (const r of auto) if (!systems[r.source]) { const x = (input.seatData || {})[r.systemId] || {}; systems[r.source] = { systemId: r.systemId, systemDetailId: x.systemDetailId, inspectedOn: x.inspectedOn }; }
-  return { ...m, subs: [...m.subs, ...auto], systems };
+  return { ...m, subs: [...m.subs, ...auto.map(rules.seatPlan)], systems };
 }
 
 // Every seat and device product tied to each person (the per-person view). Identity is computed with the same settings
 // as the Identity page, so the people and their devices match it.
-function withPeople(m, input, cv) {
+function identityOf(input) {
+  if (!input.id || input.id.error) return null;
+  try { return identity.compute({ ...input.id, pulledOn: input.pulledOn, stack: input.stack, msp: input.msp, thresholds: input.thresholds }); } catch { return null; }
+}
+function withPeople(m, input, cv, id) {
   // idState: whether Identity (people and their devices) is loaded. A 0.5 cache has no id; say so rather than guess.
   const idState = !input.id ? 'missing' : input.id.error ? 'error' : 'ok';
-  let id = null;
-  if (idState === 'ok') { try { id = identity.compute({ ...input.id, pulledOn: input.pulledOn, stack: input.stack, msp: input.msp, thresholds: input.thresholds }); } catch { id = null; } }
   const pp = perPerson.build({ data: input.data, subs: m.subs, id, cov: cv, idState: idState === 'ok' && !id ? 'error' : idState });
   if (input.id && input.id.error) pp.idError = String(input.id.error).slice(0, 200);
   return { ...m, perPerson: pp };

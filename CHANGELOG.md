@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.14.0
+
+Seven specialists reviewed the app, twice. This version fixes what they found, starting with anything that could say "fine" when it wasn't.
+
+**Before you update:** saved work and client pages are now encrypted on your computer. Older versions can't read them, so don't go back to one. If you do, this version finds and restores your work when you return.
+
+### Fixed: things that could mislead
+
+- **No more false all-clears.** If a tool has stopped reporting, its tile says "Not checked", why, and the last known value. It used to show a green 0.
+- **Firewall rule changes.** When several rules changed at once, only one was listed. Every added, removed and changed rule now shows.
+- **Security switched off and back on** is no longer set aside as noise. It says how long it was off.
+- **Insurance report.** The suggested answers to "Is any end-of-life software in use?" and "Is a firewall in place at every site?" could be wrong. Each question now has its own reviewed answers, or says "Client to answer". If you've issued an insurance report, issue a new version.
+- **Supported operating systems.** A device whose version isn't known no longer counts as supported.
+- **Licence approval PDF.** It listed every licence a person had when only one was unused. It now names the unused licence only, with the evidence.
+- **MFA** isn't a pass when Microsoft 365 is known not to enforce it.
+- **A failed refresh** no longer replaces good data. The last good data stays, with its date.
+
+### New
+
+- **Backup actions.** Failed, overdue and never-run backups appear on the Action plan, Overview and the Risk Queue.
+- **Risky changes become actions**, with what to check.
+- **Reviews & maintenance** (All clients): last and next review, contract renewal, and this month's maintenance.
+- **Risk Queue** groups the same fix across clients, with search, filters, and status, ticket and owner for several at once.
+- **Lookup** shows a person's or device's recent changes, alerts and open actions, with a ticket to copy and a leaver checklist.
+- **A price list for each client**, used in licence savings and the QBR.
+- **Opportunities**: renewals, hardware refresh, spare seats and missing services, priced only where you've set a price.
+- **Fetch all clients** starts with the oldest data, skips recent clients, carries on if interrupted, and can run every night while the app is open.
+- **An all-clients wallboard** for the service-desk screen.
+- **Update notice.** Once a day the app asks GitHub if there's a newer version. It sends nothing about you or your clients. Turn it off in Settings.
+- **Export diagnostics** in Settings, with names and keys left out. Nothing is sent automatically.
+
+### Changed
+
+- **Present mode** hides names, your team's notes and Liongard housekeeping, shows the date of the data, and lets you move between client pages.
+- **Fix steps** say what to check before you start. The compromised-mailbox steps are complete and in a safe order.
+- **Tickets** include the date of the data, the system and the console.
+- **First QBRs** are shorter, with the rest in an appendix.
+- **Accepting a risk** needs who approved it and an end date, 12 months at most.
+- **The side menu** shows red only for critical items and amber for high, with a count.
+- **Compliance at a glance** leaves out checks it couldn't read instead of marking them down, so scores aren't comparable with earlier ones.
+
 ## 0.13.2
 
 The 20 inspectors Liongard released between October and December 2026 now show up properly. This version also includes everything in 0.13.1.

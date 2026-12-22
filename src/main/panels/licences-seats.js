@@ -11,12 +11,21 @@ const DETAILED = new Set(['Microsoft 365', 'KnowBe4', 'Duo Security', 'ThreatLoc
 const billable = def => def && def.unit && def.unit !== 'none' && def.used && def.used.q;
 const queryFor = def => `{u: ${def.used.q}${def.purchased && def.purchased.q ? `, p: ${def.purchased.q}` : ''}}`;
 
+// "One licence per system" is written as a constant (`1`) in the catalogue. The answer is known, so Liongard isn't asked:
+// on a client with many Windows or Mac agents that saves one request per computer. null: a real query, which must be run.
+const CONST = /^`(\d+(?:\.\d+)?)`$/;
+function constant(def) {
+  const u = CONST.exec(def.used.q.trim()), pq = def.purchased && def.purchased.q, p = pq ? CONST.exec(pq.trim()) : null;
+  return u && (!pq || p) ? { u: +u[1], ...(p ? { p: +p[1] } : {}) } : null;
+}
+
 // One read-only query per system of an inspector in the catalogue; a system that can't be read is skipped (the row says so).
 async function collect(api, systems) {
   const out = {};
   const todo = systems.filter(s => s.enabled && s.systemDetailId && !DETAILED.has(s.inspector) && billable(CATALOG[s.inspector]));
   await Promise.all(todo.map(async s => {
-    try { out[s.systemId] = { inspector: s.inspector, name: s.name, systemDetailId: s.systemDetailId, inspectedOn: s.inspectedOn, r: await api.evaluate(s.systemDetailId, queryFor(CATALOG[s.inspector])) }; }
+    const known = constant(CATALOG[s.inspector]);
+    try { out[s.systemId] = { inspector: s.inspector, name: s.name, systemDetailId: s.systemDetailId, inspectedOn: s.inspectedOn, r: known || await api.evaluate(s.systemDetailId, queryFor(CATALOG[s.inspector])) }; }
     catch (e) { out[s.systemId] = { inspector: s.inspector, name: s.name, systemDetailId: s.systemDetailId, error: String(e.message || e).slice(0, 160) }; }
   }));
   return out;
@@ -62,4 +71,4 @@ function rows(seatData = {}) {
   }).sort((a, b) => a.product.localeCompare(b.product));
 }
 
-module.exports = { CATALOG, DETAILED, collect, rows, count, queryFor };
+module.exports = { CATALOG, DETAILED, collect, rows, count, queryFor, constant };

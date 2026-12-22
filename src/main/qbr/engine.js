@@ -12,6 +12,8 @@ const { utcDate } = require('../metric-signals');
 const { canTell } = require('../panels/actions');
 const { computeEnv, EVIDENCE_DAYS } = require('../stack');
 const { profileOf } = require('../stack-catalog');
+const { seatPlan } = require('../panels/licences-rules');
+const { parsePrice } = require('../validate');
 const { pl } = Q;
 
 const has = (n, one = 'has', many = 'have') => (n === 1 ? one : many);
@@ -44,13 +46,19 @@ const WORDS = {
   'eos-ver': { t: n => `${pl(n, 'computer')} ${it(n, 'runs', 'run')} a Windows 11 release that no longer gets updates`, b: 'A newer release of Windows 11 is available. It’s an update, not a replacement.', a: n => `Update Windows 11 on ${pl(n, 'computer')}`, w: 'Windows 11 was updated on the computers we raised', pin: true, days: 30 },
   'eos-soon': { t: n => `${pl(n, 'device')} ${it(n, 'needs', 'need')} a Windows upgrade soon`, b: 'Their current version is close to its support date.', a: n => `Schedule Windows upgrades for ${pl(n, 'device')}`, w: 'Windows upgrades were completed before the support date', days: 60 },
   nobackup: { t: n => `${pl(n, 'device')} our policy says to back up ${it(n, 'isn’t', 'aren’t')} in a backup tool we can see`, b: 'If there’s no other copy, a failed disk or ransomware could mean losing that data.', a: n => `Add ${pl(n, 'device')} to backup and test it`, w: 'The backup gaps we raised have been closed', ask: true, days: 30, i: 'If one fails, its data may not be recoverable.' },
+  bkfail: { t: n => `${pl(n, 'backup job')} ${it(n, 'reports', 'report')} a failed last run`, b: 'There may be nothing recent to restore from if something goes wrong.', a: n => `Fix ${pl(n, 'failed backup job')}, then test a restore`, w: 'The backup failures we raised were fixed', days: 7 },
+  bkstale: { t: n => `${pl(n, 'backup')} ${it(n, 'is', 'are')} overdue`, b: 'Work done since the last backup could be lost.', a: n => `Get ${pl(n, 'overdue backup')} running again`, w: 'The overdue backups we raised are running again', days: 7 },
+  bkwarn: { t: n => `${pl(n, 'backup job')} finished with a warning`, b: 'Some files may not have been copied.', a: n => `Check ${pl(n, 'backup warning')}, then test a restore`, w: 'The backup warnings we raised were cleared', days: 30 },
+  chg: { t: n => `${pl(n, 'security setting change')} ${it(n, 'hasn’t', 'haven’t')} been confirmed as planned`, b: 'Most changes are routine, but an unplanned one can open a way in.', a: n => `Confirm ${pl(n, 'security setting change')} with whoever made ${it(n, 'it', 'them')}`, w: 'The setting changes we raised were checked' },
+  netha: { t: n => `${pl(n, 'firewall')} ${has(n)} no standby`, b: 'If it fails, that office is offline until it’s replaced. That can be acceptable at a small site.', a: n => `Decide whether ${pl(n, 'firewall')} ${it(n, 'needs', 'need')} a standby`, w: 'Standby firewalls were decided on', ask: true, days: 75, i: 'An office goes offline if its firewall fails.' },
   leavers: { t: n => `${pl(n, 'closed account')} ${it(n, 'is', 'are')} still listed in other systems`, b: 'When someone leaves, they should be removed or blocked in every system.', a: n => `Remove ${pl(n, 'closed account')} from the other systems`, w: 'Closed accounts were cleared from other systems' },
   leaverdevices: { t: n => `${pl(n, 'closed account')} ${it(n, 'is', 'are')} still linked to a device`, b: 'They may still have it, or have been the last to sign in. It’s worth checking who holds it now.', a: n => `Find out who has the devices linked to ${pl(n, 'closed account')}`, w: 'Devices linked to closed accounts were dealt with', days: 30 },
   stale: { t: n => `${pl(n, 'account')} ${it(n, 'shows', 'show')} no recent sign-in`, b: 'Some may be unused. An unused account can be misused without being noticed.', a: n => `Check ${pl(n, 'account')} with no recent sign-in, and close any not needed`, w: 'The accounts with no recent sign-in were dealt with', days: 45 },
   bypass: { t: n => `${pl(n, 'sign-in bypass code')} ${it(n, 'is', 'are')} still valid`, b: 'A bypass code lets someone skip the second sign-in step.', a: n => `Review ${pl(n, 'sign-in bypass code')}`, w: 'Sign-in bypass codes were reviewed', on: true, days: 30 },
   spoof: { t: n => `${it(n, 'One of your domains', `${n} of your domains`)} could be used to send fake email in your name`, b: 'The email settings don’t yet make other mail systems block the fakes.', a: n => `Protect ${pl(n, 'domain')} from being faked (takes several weeks to do safely)`, w: 'The domains we raised are now set to block fake email', days: 60 },
   reglock: { t: n => `${pl(n, 'domain name')} ${it(n, 'has', 'have')} no transfer lock`, b: 'A lock makes it harder for someone to take the domain, which carries your email and website.', a: n => `Turn on transfer lock for ${pl(n, 'domain name')}`, w: 'Domain names were locked', days: 75 },
-  net: { t: n => `${pl(n, 'network device')} ${it(n, 'needs', 'need')} attention`, b: 'They connect or protect your offices, so a fault can affect everyone there.', a: n => `Fix the issues on ${pl(n, 'network device')}`, w: 'The network device issues we raised were fixed', days: 30 },
+  // Firewalls and network controllers, one per thing we inspect: not the count of network devices, which includes every switch.
+  net: { t: n => `${pl(n, 'network system')} ${it(n, 'needs', 'need')} attention`, b: 'They connect or protect your offices, so a fault can affect everyone there.', a: n => `Fix the issues on ${pl(n, 'network system')}`, w: 'The network issues we raised were fixed', days: 30 },
   netmfa: { t: n => `${pl(n, 'account')} that ${it(n, 'manages', 'manage')} your network equipment ${has(n)} no second sign-in step there`, b: 'These accounts can change your firewall and network settings.', a: n => `Turn on a second sign-in step for ${pl(n, 'network admin account')}`, w: 'The network admin sign-in gaps we raised have been closed' },
   expired: { t: n => `${pl(n, 'certificate, warranty or subscription', 'certificates, warranties or subscriptions')} ${has(n)} passed the end date we hold`, b: 'Some may have been renewed since we last checked. If not, services can stop working and faults may not be covered.', a: n => `Check ${pl(n, 'item')} past ${it(n, 'its', 'their')} end date, and bring you any that need renewing`, w: 'The expired items we raised were renewed or retired', pin: true, days: 14 },
   renewsoon: { t: n => `${pl(n, 'renewal')} due in the next 30 days`, b: 'Renewing in time avoids interruptions.', a: n => `Renew ${pl(n, 'item')} due soon`, w: 'Renewals were completed in time', ask: true, days: 21, i: 'The service could lapse on its end date.' },
@@ -61,7 +69,7 @@ const PARTS_OF = { 'mfa-part': 'mfa', 'privmfa-part': 'privmfa', 'edr-basic': 'e
 // One Action plan item can mix strong and weak evidence. Split it, so each sentence covers only the records that support it.
 // Returns [{ id, n, aff, x, sev? }]. With no page model to check against, the weaker wording is used.
 function split(f, worst, list, M) {
-  const aff = list.flatMap(a => a.affected || []), n = PER_ITEM.has(f) ? list.length : worst.count;
+  const aff = list.flatMap(a => a.affected || []), n = PER_ITEM.has(f) ? list.length : SUMMED.has(f) ? list.reduce((t, a) => t + (a.count || 0), 0) : worst.count;
   if (f === 'mfa' || f === 'privmfa') {
     const by = new Map(((M.identity && M.identity.rows) || []).map(r => [r.id, r])), row = a => by.get((a.link || {}).identityId);
     const none = aff.filter(a => (row(a) || {}).mfa === 'NO' ), part = aff.filter(a => !none.includes(a)), where = [...new Set(part.flatMap(a => (row(a) || {}).mfaMissingIn || []))];
@@ -87,9 +95,10 @@ function split(f, worst, list, M) {
 // What an urgent finding is made of: how many, and which. An outcome recorded against one set never covers another.
 const sigOf = (n, aff) => require('node:crypto').createHash('sha256').update(JSON.stringify([n, (aff || []).map(a => `${a.t || ''}|${a.d || ''}|${JSON.stringify(a.link || '')}`).sort()])).digest('hex').slice(0, 24);
 const INTERNAL = /^(alerts|alerts-critical|alerts-high|mspmfa|failing|stale-insp|unscheduled)$/;
-const familyOf = key => (key.startsWith('spoof-') ? 'spoof' : key.startsWith('net-') ? 'net' : key.startsWith('lic-') || key === 'licholders' ? 'lic' : key);
+const familyOf = key => /^alerts-(critical|high)-/.test(key) ? key.split('-').slice(0, 2).join('-') : /^(bkfail|bkstale|bkwarn|chg)-/.test(key) ? key.split('-')[0] : (key.startsWith('spoof-') ? 'spoof' : key.startsWith('net-') ? 'net' : key.startsWith('lic-') || key === 'licholders' ? 'lic' : key);
 const SEV = { critical: 'High', high: 'High', medium: 'Medium', low: 'Low' };
 const RANK = { critical: 0, high: 1, medium: 2, low: 3 };
+const SUMMED = new Set(['bkfail', 'bkstale', 'bkwarn', 'chg']);   // one Action plan item per tool or time: add up what's inside them
 const PER_ITEM = new Set(['spoof', 'net', 'lic']);   // families made of one Action plan item per thing: count the items, not what's inside them
 
 // The app's own names for the source pages.
@@ -209,11 +218,29 @@ const SKU = { DEVELOPERPACK_V2_E5: 'Microsoft 365 E5 Developer', DEVELOPERPACK_E
 const product = p => SKU[p] || String(p).replace(/\s*\((billed per [^)]*|per [^)]*|VCSP workloads|host licence)\)\s*$/i, '').slice(0, 80);
 // Every licence and subscription the Licences page counts, except free ones and Liongard's own.
 const paidFor = lic => { const held = new Map(); for (const p of ((lic && lic.perPerson) || {}).people || []) for (const s of p.seats || []) { const k = product(s.product); (held.get(k) || held.set(k, []).get(k)).push(String(p.name || p.email || '').slice(0, 60)); } return ((lic && lic.subs) || []).filter(s => Number.isFinite(s.use) && (s.use > 0 || s.buy > 0) && !/\bfree\b|^liongard|\(managed (endpoint|server)\)|windows store for business/i.test(s.product)).map(s => ({ p: product(s.product), from: String(s.source || '').slice(0, 40), who: [...new Set(held.get(product(s.product)) || [])].filter(Boolean).sort((a, b) => a.localeCompare(b)).slice(0, 40), buy: Number.isFinite(s.buy) ? s.buy : null, use: s.use, ours: !Number.isFinite(s.buy) && ['security', 'management', 'monitoring', 'backup', 'business', 'network'].includes((profileOf(s.source, '').caps || [])[0]), mixed: /purchased includes/i.test(s.note || ''), unit: s.unit || '', renews: ((/renews (\d{1,2} \w{3,9} \d{4})/i.exec(s.note || '') || [])[1]) || '' })).sort((a, b) => (b.from === 'Microsoft 365') - (a.from === 'Microsoft 365') || b.use - a.use || a.p.localeCompare(b.p)).slice(0, 60); };
+// Sell prices for one client: its own (settings.clientPrices), else the MSP's list. product → monthly price. Unknown stays
+// out. Keep in step with sellPrice in src/renderer/shared.js.
+function priceMap(s, envId) {
+  const own = Object.prototype.hasOwnProperty.call((s && s.clientPrices) || {}, String(envId)) ? s.clientPrices[String(envId)] : null, out = new Map();
+  for (const l of [s && s.prices, own]) for (const [k, v] of Object.entries(l || {})) { const n = parsePrice(v); if (n != null) out.set(k, n); }
+  return out;
+}
+// Licences paid for and not used: spare seats, what can be cut once people missing a seat have theirs, and seats assigned to
+// someone who doesn't use them (a count, never names). Only `cut` is offered as a saving.
+function seatsOf(lic, prices) {
+  const idle = new Map(); for (const u of (lic && lic.unused) || []) idle.set(u.product, (idle.get(u.product) || 0) + 1);
+  return ((lic && lic.subs) || []).filter(s => Number.isFinite(s.buy) && Number.isFinite(s.use) && s.sev !== 'none' && !/\bfree\b/i.test(s.product) && !/purchased includes/i.test(s.note || ''))
+    .map(s => { const x = s.cut == null ? seatPlan(s) : s; return { p: product(s.product), buy: s.buy, use: s.use, spare: Math.max(0, s.buy - s.use), need: x.need || 0, cut: x.cut || 0, idle: idle.get(s.product) || 0, price: prices.get(s.product) ?? null }; })
+    .filter(s => s.spare > 0 || (s.idle > 0 && s.buy === s.use)).sort((a, b) => (b.price || 0) * b.cut - (a.price || 0) * a.cut || b.spare - a.spare).slice(0, 12);
+}
 // What kind of setting changed, from the name of the list that changed. The first match wins.
 const CHANGE = [[/forward/i, 'email forwarding'], [/mfa|multifactor|conditional access|authentication/i, 'sign-in protection'], [/role|admin/i, 'administrator rights'], [/licen[cs]e|subscription|seat/i, 'licences'], [/defender|policy|policies/i, 'security policies'], [/firewall|vlan|interface|ip summary|network/i, 'network settings'], [/cert/i, 'website certificates'], [/group|team/i, 'groups and teams'], [/user|account|member/i, 'user accounts'], [/device|host|computer|endpoint|agent/i, 'devices'], [/backup|job/i, 'backups']];
 const changeOf = f => (CHANGE.find(([re]) => re.test(f.name || '')) || [0, 'other settings'])[1];
 const KIND = k => c => (c || []).find(x => x.key === k);
-function wider({ models, M, items, missing, blindTiles, st = null, kitN = 0, today = '' }) {
+// The firewalls the Network page inspects, one card each; monitoring consoles and controllers aren't devices.
+const WATCH = /monitoring|management/i;
+const firewallsOf = net => ((net && net.cards) || []).filter(c => !WATCH.test(c.role || '') && (!c.generic || /firewall/i.test(c.role || '')));
+function wider({ models, M, items, missing, blindTiles, st = null, kitN = 0, today = '', equip = {}, prices = new Map() }) {
   const { identity: id, coverage: cov, email: em, network: net, licences: lic, changes: ch, ai, lifecycle: life, cyber: cy } = models;
   const read = p => !missing.includes(PAGE[p]), m = k => M.find(x => x.k === k && x.of), n = (...ids) => items.filter(i => ids.includes(i.id.replace(/^closed:/, ''))).reduce((t, i) => t + (i.n || 0), 0);
   const cats = (cov && cov.catCoverage) || [], tools = k => ((KIND(k)(cats) || {}).tools || []), dark = k => blindTiles.includes(k);
@@ -226,8 +253,13 @@ function wider({ models, M, items, missing, blindTiles, st = null, kitN = 0, tod
   const ends = cov ? cov.rows.filter(r => !r.stale) : [], kind = k => ends.filter(r => r.kind === k), seen = k => { const l = kind(k), g = l.filter(r => r.managed).length; return [l.length, tools('rmm').length && g < l.length ? `, ${g} confirmed as managed` : '']; };
   const people = id ? id.rows.filter(r => r.kind === 'Person' && r.enabled === true && !r.msp).length : 0, [ws, wsm] = seen('Workstation'), [sv, svm] = seen('Server');
   // A network monitoring or management console isn't a device, so it isn't counted as one.
-  const WATCH = /monitoring|management/i, consoles = net ? (net.cards || []).filter(c => WATCH.test(c.role || '')).length : 0;
-  const nets = net ? Math.max(0, (+(((net.kpis || []).find(k => k.k === 'Network devices') || {}).v) || 0) - consoles) : 0;   // the page's own count
+  const consoles = net ? (net.cards || []).filter(c => WATCH.test(c.role || '')).length : 0;
+  const checked = net ? Math.max(0, (+(((net.kpis || []).find(k => k.k === 'Network devices') || {}).v) || 0) - consoles) : 0;   // what the Network page inspects: a firewall, or a controller for many devices
+  // Network devices are counted from the same records as the equipment slides, so the two never disagree (facts() adds a
+  // firewall we inspect that isn't in the inventory to those records).
+  const fwc = areas.net ? firewallsOf(net) : [], E = k => (equip[k] || []).length;
+  const hw = [[Math.max(E('Firewalls'), fwc.length), 'firewall'], [E('Switches'), 'switch', 'switches'], [E('Access points'), 'access point']].filter(([c]) => c), nets = hw.reduce((t, [c]) => t + c, 0);
+  const fwNames = fwc.length === (hw.find(q => q[1] === 'firewall') || [0])[0] ? more(tally(fwc.map(c => c.name)).map(([t, c]) => (c > 1 ? `${c} × ${t}` : t)), 4) : '';
   // Windows 11 and Server 2019, not every build of each. A device whose version isn't reported is counted as that, never guessed.
   const family = r => { const o = `${r.os || ''}`, m = /server\s*(\d{4})/i.exec(o) || /win(?:dows)?\s*(11|10|8\.1|8|7|xp)\b/i.exec(o); return m ? (/server/i.test(m[0]) ? `Windows Server ${m[1]}` : `Windows ${m[1]}`) : /mac|os x/i.test(o) ? 'macOS' : /linux|ubuntu|debian|centos|red ?hat/i.test(o) ? 'Linux' : ''; };
   const osOf = l => { const t = l.map(family).filter(Boolean), u = l.length - t.length; return [...tally(t).map(([o, c]) => `${o} (${c})`), ...(u ? [`version not reported (${u})`] : [])]; };
@@ -235,7 +267,7 @@ function wider({ models, M, items, missing, blindTiles, st = null, kitN = 0, tod
   const staff = id ? id.rows.filter(r => r.kind === 'Person' && r.enabled === true && !r.msp) : [], act = k => (id ? id.rows.filter(r => r.kind === k && r.enabled === true && !r.msp).length : 0), adm = staff.filter(r => r.privileged).length;
   const detail = { people: [adm && `${adm} with administrator rights`, act('Admin account') && `plus ${pl(act('Admin account'), 'separate admin account')}`, act('Guest') && `${pl(act('Guest'), 'guest')}`, act('Service') && `${pl(act('Service'), 'account')} used by systems`].filter(Boolean).join(', '), ws: dev('Workstation'), sv: dev('Server') };
   const month = d => Q.fmt(d, { day: 'numeric', month: 'short', year: 'numeric' });
-  const scope = [people && [people, `${people === 1 ? 'person' : 'people'} with an active account`], ws && [ws, `${ws === 1 ? 'computer' : 'computers'} seen${wsm}`], sv && [sv, `${sv === 1 ? 'server' : 'servers'} seen${svm}`], areas.net && nets && [nets, `network ${nets === 1 ? 'device' : 'devices'} monitored`], areas.email && [em.domains.length, `internet ${em.domains.length === 1 ? 'domain' : 'domains'}`]].filter(Boolean).map(([v, t]) => ({ v, t }));
+  const scope = [people && [people, `${people === 1 ? 'person' : 'people'} with an active account`], ws && [ws, `${ws === 1 ? 'computer' : 'computers'} seen${wsm}`], sv && [sv, `${sv === 1 ? 'server' : 'servers'} seen${svm}`], nets && [nets, `network ${nets === 1 ? 'device' : 'devices'}`], areas.email && [em.domains.length, `internet ${em.domains.length === 1 ? 'domain' : 'domains'}`]].filter(Boolean).map(([v, t]) => ({ v, t }));
   const mail = k => ((((em && em.mailTools) || []).find(x => x.k === k) || {}).tools || []), names = l => [...new Set(l.map(x => (typeof x === 'string' ? x : x && (x.t || x.name)) || '').filter(Boolean))].map(x => x.slice(0, 40)).slice(0, 4);
   const train = names([...mail('Security training'), ...(lic && lic.systems && lic.systems.KnowBe4 ? ['KnowBe4'] : [])]);
   const paid = read('licences') ? paidFor(lic) : [];
@@ -252,7 +284,7 @@ function wider({ models, M, items, missing, blindTiles, st = null, kitN = 0, tod
   const glance = [
     people && ['people', people, people === 1 ? 'Staff account' : 'Staff accounts', `${cap(detail.people)}${judged0 && judged0 !== people ? `. Sign-in checks cover ${judged0} accounts, including admin accounts` : ''}`.replace(/^\. /, '')], ws && ['ws', ws, ws === 1 ? 'Computer' : 'Computers', detail.ws], sv && ['sv', sv, sv === 1 ? 'Server' : 'Servers', detail.sv],
     mob && ['mob', mob, 'Phones and tablets', cap(counted(kind('Mobile').map(r => (/ios|iphone|ipad/i.test(`${r.os} ${r.hw}`) ? 'Apple' : /android/i.test(`${r.os} ${r.hw}`) ? 'Android' : 'type not reported')).sort((a, b) => (a === 'type not reported') - (b === 'type not reported')), 3))],
-    areas.net && nets && ['net', nets, 'Network devices', more(tally(net.cards.filter(c => !WATCH.test(c.role || '')).map(c => `${c.name}${c.role ? ` ${c.role.toLowerCase().replace('wi-fi', 'Wi-Fi')}` : ''}`)).map(([t, c]) => (c > 1 ? `${c} × ${t}` : t)), 4)],
+    nets && ['net', nets, nets === 1 ? 'Network device' : 'Network devices', hw.map(([c, one, many]) => `${pl(c, one, many)}${one === 'firewall' && fwNames ? ` (${fwNames})` : ''}`).join(', ')],
     seatN && ['lic', seatN, 'Licences in use', more(theirs.map(s => `${s.p} (${s.use})`), 4)],
     services.n && ['serv', services.n, 'Services connected', more(services.list.flatMap(j => j.l), 7)],
     areas.email && ['dom', em.domains.length, em.domains.length === 1 ? 'Internet domain' : 'Internet domains', more(em.domains.map(d => `${d.name}${d.regExpires ? ` (renews ${Q.fmt(d.regExpires, { month: 'short', year: 'numeric' })})` : ''}`), 3)],
@@ -272,7 +304,7 @@ function wider({ models, M, items, missing, blindTiles, st = null, kitN = 0, tod
     ['mfa', 'Does everyone use a second sign-in step?', ...frac(m('mfa'), 'accounts, in every system we check', n('mfa', 'mfa-part', 'privmfa', 'privmfa-part'), 'Some accounts have a gap')],
     ['adm', 'Do all administrators use one?', ...none(areas.people && admins > 0, n('privmfa', 'privmfa-part'), c => `${pl(c, 'administrator account')} with a gap`, 'No gap found in the systems we check')],
     ['edr', 'Is every computer and server protected?', un && edr[0] === 'yes' ? 'ask' : edr[0], `${edr[0] === 'ask' && un ? 'Not known' : edr[1]}${un ? `. ${un} more to confirm as managed` : ''}`],
-    ['bak', 'Are backups running and tested?', bak && bak.v < bak.of ? 'no' : 'ask', bak ? `${bak.v} of ${bak.of} servers in a backup product. Restore test to confirm` : baks.length ? `${baks.slice(0, 2).join(' and ')} in place. What it covers, and a restore test, to confirm` : 'We can’t see a backup product'],
+    ['bak', 'Are backups running and tested?', (bak && bak.v < bak.of) || n('bkfail', 'bkstale') ? 'no' : 'ask', n('bkfail', 'bkstale') ? `${pl(n('bkfail', 'bkstale'), 'backup')} failed or overdue` : bak ? `${bak.v} of ${bak.of} servers in a backup product. Restore test to confirm` : baks.length ? `${baks.slice(0, 2).join(' and ')} in place. What it covers, and a restore test, to confirm` : 'We can’t see a backup product'],
     ['upd', 'Are updates installed promptly?', ...none(areas.device && !dark('patch'), n('patch'), c => `${pl(c, 'system')} ${it(c, 'reports', 'report')} missing or failed updates`, 'No missing or failed updates reported', share(patch.known))],
     ['os', 'Is all software still supported?', ...frac(m('os'), 'devices run a supported version', old, `${pl(old, 'device')} on software past its support date`)],
     ['enc', 'Are devices encrypted?', ...none(areas.device && !dark('encrypt'), n('encrypt'), c => `${pl(c, 'device')} ${it(c, 'reports', 'report')} encryption off`, 'No device reports encryption off', share(encN))],
@@ -284,9 +316,12 @@ function wider({ models, M, items, missing, blindTiles, st = null, kitN = 0, tod
   // In good shape: complete, or nearly (nine in ten), by the figures' own rules. Never a share of only the devices we manage when
   // there are others we can't confirm, and never warranty cover when most equipment has no date.
   const dated = M.find(x => x.k === 'war'), allEq = kitN, whole = x => (x.k === 'edr' ? !un : x.k === 'war' ? !!dated && allEq > 0 && dated.of / allEq >= 1 - UNSURE : true), tail = x => (x.k === 'edr' && un ? ` (${un} more to confirm as managed)` : '');
-  const good = M.filter(x => x.of && x.k !== 'lic'), fine = good.filter(x => x.v / x.of >= 0.9 && whole(x)).map(x => ({ t: x.v === x.of ? `All ${x.of} ${x.label}`.replace(/^All 1 (\w+?)s\b/, 'The one $1') : `${x.v} of ${x.of} ${x.label}`, b: { mfa: 'A stolen password alone is less likely to be enough to get in.', edr: 'They get our closer monitoring.', bak: 'There’s a backup product in place on them.', os: 'They can still get security fixes.', dom: 'Other mail systems are told to block fakes.', war: 'A hardware fault should be covered.' }[x.k] || '', src: PAGE[x.page] }));
+  // Praise needs current evidence too: at least one system of that kind reporting on schedule, when we know how each one is.
+  const fresh = (...caps) => !st || st.systems.some(s => ['Fresh', 'Due'].includes(s.health) && (Date.parse(st.now) - Date.parse(s.lastGood)) / 864e5 <= EVIDENCE_DAYS && s.caps.some(c => caps.includes(c)));   // an unscheduled inspector never turns stale, so its age counts too
+  const LIVE = { mfa: ['identity'], edr: ['security'], bak: ['backup'], os: ['management', 'security'], dom: ['email'] };
+  const good = M.filter(x => x.of && x.k !== 'lic'), fine = good.filter(x => x.v / x.of >= 0.9 && whole(x) && (!LIVE[x.k] || fresh(...LIVE[x.k]))).map(x => ({ t: x.v === x.of ? `All ${x.of} ${x.label}`.replace(/^All 1 (\w+?)s\b/, 'The one $1') : `${x.v} of ${x.of} ${x.label}`, b: { mfa: 'A stolen password alone is less likely to be enough to get in.', edr: 'They get our closer monitoring.', bak: 'There’s a backup product in place on them.', os: 'They can still get security fixes.', dom: 'Other mail systems are told to block fakes.', war: 'A hardware fault should be covered.' }[x.k] || '', src: PAGE[x.page] }));
   const said = { adm: ['No administrator sign-in gap found in the systems we check', 'These accounts can change settings for everyone.'], upd: ['No missing or failed updates reported', 'Updates close known security weaknesses.'], enc: ['No device reports that disk encryption is off', 'Encryption protects files if a device is lost.'], lea: ['No closed account found still listed in other systems', 'We check this each time we review.'] };
-  for (const b of basics) if (b.s === 'clear' && said[b.k]) fine.push({ t: said[b.k][0], b: said[b.k][1], src: b.k === 'adm' || b.k === 'lea' ? PAGE.identity : PAGE.coverage });
+  for (const b of basics) if (b.s === 'clear' && said[b.k] && fresh(...(b.k === 'adm' || b.k === 'lea' ? ['identity'] : ['management', 'security']))) fine.push({ t: said[b.k][0], b: said[b.k][1], src: b.k === 'adm' || b.k === 'lea' ? PAGE.identity : PAGE.coverage });
 
   // Running well: those strengths, plus checks that came back empty. "Nothing found" counts only when a current reading says so:
   // a page with no reading at all looks just the same, so each needs a metric from a system that's reporting.
@@ -296,20 +331,35 @@ function wider({ models, M, items, missing, blindTiles, st = null, kitN = 0, tod
   if (guard.length) well.push(`No active threats reported by ${more(guard, 2)}`); if (zero('fwd') && reads(/forward/i, 'email').length) well.push('No email rules forwarding mail outside the business'); if (zero('dark') && reads(/./, 'awareness').includes('Dark Web Monitoring')) well.push('No leaked passwords found in breach checks');
   for (const x of good) if (x.v / x.of >= 0.7 && (x.v / x.of < 0.9 || !whole(x)) && x.k !== 'war') mid.push(`${x.v} of ${x.of} ${x.label}${tail(x)}`);
   const ok = patch.kinds.reduce((n, k) => n + k.ok, 0); if (patch.known && share(patch.known) && ok / patch.known >= 0.7) (ok / patch.known >= 0.9 ? well : mid).push(`${ok} of ${patch.known} devices we can check have no updates waiting`);
-  const iss = net && (net.kpis || []).find(k => k.k === 'With issues'); if (areas.net && nets && !consoles && iss && Number.isFinite(+iss.v) && (nets - iss.v) / nets >= 0.7) ((nets - iss.v) / nets >= 0.9 ? well : mid).push(+iss.v ? `${nets - iss.v} of ${nets} network devices have no reported issues` : `No issues reported on ${pl(nets, 'network device')}`);
-  if (certs && !n('expired') && em.certs.every(c => c.exists === false || c.days > 30)) well.push(certs === 1 ? 'The website certificate is valid for at least 30 days' : `All ${certs} website certificates are valid for at least 30 days`);
+  const iss = net && (net.kpis || []).find(k => k.k === 'With issues'); if (areas.net && checked && !consoles && !net.cards.some(c => c.unread) && iss && Number.isFinite(+iss.v) && (checked - iss.v) / checked >= 0.7) ((checked - iss.v) / checked >= 0.9 ? well : mid).push(+iss.v ? `${checked - iss.v} of ${checked} network systems we inspect have no reported issues` : `No issues reported on the ${checked === 1 ? 'network system' : `${checked} network systems`} we inspect`);
+  // Records that show it for every one of them, whatever else is wrong.
+  if (sv && kind('Server').every(r => r.managed) && tools('rmm').length && fresh('management')) well.push(sv === 1 ? 'The server is in our management tools' : `All ${sv} servers are in our management tools`);
+  const D = areas.email ? em.domains : []; if (D.length && D.every(d => d.regDays > 60 && d.locked && d.locked !== 'no')) well.push(D.length === 1 ? 'The domain name is locked against transfer and paid up for at least 60 days' : `All ${D.length} domain names are locked against transfer and paid up for at least 60 days`);
+  if (certs && em.certs.every(c => c.exists === false || c.days > 30)) well.push(certs === 1 ? 'The website certificate is in date' : `All ${certs} website certificates are in date`)   /* with 30 days or more to go */;
 
-  const seats = ((lic && lic.subs) || []).filter(s => Number.isFinite(s.buy) && Number.isFinite(s.use) && s.buy > s.use && s.sev !== 'none' && !/\bfree\b/i.test(s.product) && !/purchased includes/i.test(s.note || '')).map(s => ({ p: product(s.product), buy: s.buy, use: s.use, spare: s.buy - s.use })).sort((a, b) => b.spare - a.spare).slice(0, 12);
+  const seats = read('licences') ? seatsOf(lic, prices) : [];
+  // Services worth raising: a job no tool does, where we'd have seen one. Suggestions for the MSP, never added by themselves.
+  const ends2 = ws + sv, gaps = [
+    ends2 && read('coverage') && !tools('edr').length && !inJob('security').length && 'edr',
+    ends2 && read('coverage') && !tools('backup').length && !baks.length && 'backup',
+    areas.email && Array.isArray(em.mailTools) && !mail('Email filtering').length && 'filter',
+    people && (st || read('licences')) && !trainers.length && 'training',
+  ].filter(Boolean);
   const bots = ai && (ai.rows || []).length ? { n: ai.rows.length, t: names((ai.platforms || []).map(p => p.label)).join(' or ') } : null;
-  return { mid: [...new Set(mid)].slice(0, 8), glance, paid, well: [...new Set(well)].slice(0, 12), services, patch, areas, scope: scope.slice(0, 8), jobs, changes, basics, fine: fine.slice(0, 6), seats, ai: bots };
+  return { mid: [...new Set(mid)].slice(0, 8), glance, paid, well: [...new Set(well)].slice(0, 12), services, patch, areas, scope: scope.slice(0, 8), jobs, changes, basics, fine: fine.slice(0, 6), seats, gaps, ai: bots };
 }
+
+// Shortened between words, never through one.
+const short = (v, n) => { const t = String(v || ''); if (t.length <= n) return t; const i = t.lastIndexOf(' ', n - 1); return `${(i > n / 2 ? t.slice(0, i) : t.slice(0, n - 1)).replace(/[\s,;:(-]+$/, '')}…`; };
 
 // ---------- Facts ----------
 const names = list => { const t = [...new Set((list || []).map(a => String(a.t || '').trim()).filter(Boolean))]; return t.length ? `${t.slice(0, 8).join(', ')}${t.length > 8 ? ` and ${t.length - 8} more` : ''}` : ''; };
 // input: { client, today, models: { identity, coverage, email, licences, lifecycle, actions }, devices, prev }
 //   prev: the last finished review ({ period, date, metrics, acts: [{ id, keys, t, out, own, eq }] }) or null
-function facts({ client, today, models = {}, devices, prev, stack = null }) {
+function facts({ client, today, models = {}, devices, prev, stack = null, prices = new Map() }) {
   const A = models.actions, equip = equipOf(devices, today);
+  // A firewall we inspect but that isn't in the inventory is still theirs: it joins the equipment records with no date.
+  if (!((A && A.missing) || []).includes(PAGE.network)) for (let i = firewallsOf(models.network).length - equip.Firewalls.length; i > 0; i--) equip.Firewalls.push({ p: null, w: null, e: null });
   const notes = [], M = metrics({ notes, id: models.identity, cov: models.coverage, em: models.email, lic: models.licences, equip, today });
   const isOpen = a => ['open', 'progress', 'ticketed'].includes(a.status);
   const live = A ? A.actions : [], fam = new Map();
@@ -370,17 +420,19 @@ function facts({ client, today, models = {}, devices, prev, stack = null }) {
   });
 
   const rows = (models.lifecycle && models.lifecycle.rows) || [];
-  const renewals = rows.filter(r => r.date >= today && Date.parse(r.date) <= Date.parse(today) + 365 * 864e5 && r.type !== 'OS support').map(r => ({ what: String(r.what).slice(0, 110), asset: String(r.asset || '').slice(0, 90), date: r.date }));
+  const renewals = rows.filter(r => r.date >= today && Date.parse(r.date) <= Date.parse(today) + 365 * 864e5 && r.type !== 'OS support').map(r => ({ what: short(r.what, 110), asset: short(r.asset, 90), date: r.date }));
+  // Past the date we hold: quoted first, newest first. OS support is its own finding.
+  const overdue = rows.filter(r => r.date < today && r.type !== 'OS support').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40).map(r => ({ what: short(r.what, 110), asset: short(r.asset, 90), date: r.date }));
   const missing = [...((A && A.missing) || []), ...(A ? [] : ['Action plan'])];
-  const BLIND = { threats: 'active threats', fwd: 'outside email forwarding', dark: 'leaked passwords', patch: 'updates', encrypt: 'disk encryption' }, blind = ((A && A.blindTiles) || []).map(k => BLIND[k]).filter(Boolean);
+  const BLIND = { threats: 'active threats', fwd: 'outside email forwarding', dark: 'leaked passwords', patch: 'updates', encrypt: 'disk encryption', bkfail: 'backup results', bkstale: 'backup results', chg: 'risky changes' }, blind = [...new Set(((A && A.blindTiles) || []).map(k => BLIND[k]).filter(Boolean))];
   if (A && blind.length) notes.push(`Not checked: Liongard has no data on ${blind.join(', ')} for this client. The review says nothing about ${blind.length > 1 ? 'them' : 'it'}; silence isn’t an all-clear.`);
   let st = null; if (stack && Array.isArray(stack.rows)) { try { st = computeEnv({ metrics: [], ...stack }); } catch {} }
-  const F0 = wider({ st, today, kitN: Object.values(equip).flat().length, models, M, items, missing, blindTiles: (A && A.blindTiles) || [] });
+  const F0 = wider({ st, today, equip, prices, kitN: Object.values(equip).flat().length, models, M, items, missing, blindTiles: (A && A.blindTiles) || [] });
   const rowsC = (models.coverage && models.coverage.catCoverage) || [];
   const bk = F0.services.list.find(j => j.k === 'backup'), unseen = !rowsC.some(c => c.key === 'backup' && (c.tools || []).length) && !items.some(i => i.id === 'nobackup');
   if (unseen && bk && bk.l.length) notes.push(`Backup: ${bk.l.join(', ')} is in place, but Liongard can’t tell which devices it covers. Check before the meeting, or add the Backup services section.`);
   else if (unseen) notes.push('Backup: Liongard sees no backup tool for this client, so the review says nothing about backups. Add the Backup services section, or be ready for the question.');
-  const F = { client, pulledOn: (A && A.pulledOn) || null, metrics: M, notes, items, acts, equip, renewals, missing,
+  const F = { client, pulledOn: (A && A.pulledOn) || null, metrics: M, notes, items, acts, equip, renewals, overdue, missing,
     counts: { devices: models.coverage ? models.coverage.rows.filter(r => !r.stale && (r.kind === 'Server' || r.kind === 'Workstation')).length : 0, people: models.identity && models.identity.mfa ? (models.identity.mfa.judged || []).length : 0 },
     prev: prev ? { period: prev.period, date: prev.date, finishedAt: prev.finishedAt, metrics: prev.metrics || [], areas: prev.areas || null, heard: prev.heard || '', priv: prev.priv || '', own: prev.own || [] } : null, last, blind };
   F.wide = F0;
@@ -456,7 +508,7 @@ function cleanDraft(d) {
 }
 
 // ---------- MSP-wide setup (look, planning rules, services, templates) ----------
-const SERVICES = [['Managed threat response', 'A team watches every device around the clock', 'A person responds when something looks wrong, day or night', 'device'], ['Email filtering', 'Stops fake and harmful email before it arrives', 'Fewer risky messages for your staff to judge', 'person'], ['Security awareness training', 'Short lessons and practice emails', 'Your staff spot scams sooner', 'person'], ['Web filtering', 'Blocks known harmful websites', 'Stops many infections at the first click', 'person'], ['Security advisor', 'A named advisor joins each review', 'Security decisions follow a plan', 'month']]
+const SERVICES = [['Managed threat response', 'A team watches every device around the clock', 'A person responds when something looks wrong, day or night', 'device'], ['Email filtering', 'Stops fake and harmful email before it arrives', 'Fewer risky messages for your staff to judge', 'person'], ['Security awareness training', 'Short lessons and practice emails', 'Your staff spot scams sooner', 'person'], ['Web filtering', 'Blocks known harmful websites', 'Stops many infections at the first click', 'person'], ['Security advisor', 'A named advisor joins each review', 'Security decisions follow a plan', 'month'], [Q.GAPS.backup.n, Q.GAPS.backup.w, Q.GAPS.backup.v, 'device']]
   .map(([n, w, v, u], i) => ({ id: `svc${i + 1}`, n, w, v, u, c: null, m: null }));
 const defaultSetup = () => ({ look: { accent: '#e8a900', font: 'Modern', cover: 'Solid', photo: '', foot: '{{company}} for {{client}}' }, rules: structuredClone(Q.RULES), services: structuredClone(SERVICES), templates: [], def: '' });
 function cleanSetup(s) {
@@ -480,7 +532,7 @@ const keepOf = secs => Object.fromEntries((secs || []).filter(x => x.on && KEEP[
 // The calendar quarter a date falls in ("Q4 2026"): the starting suggestion for a new review's period.
 const quarter = today => `Q${Math.floor((+today.slice(5, 7) - 1) / 3) + 1} ${today.slice(0, 4)}`;
 function newDraft({ id, at, today, setup, prev }) {
-  const tpl = (setup.templates || []).find(t => t.id === setup.def), built = Q.BUILT.find(t => t.id === setup.def) || Q.BUILT[0];
+  const tpl = (setup.templates || []).find(t => t.id === setup.def), built = Q.BUILT.find(t => t.id === (setup.def || (prev ? Q.FULL : Q.FIRST))) || Q.BUILT[0];   // no default chosen: a first review is the short one, with the detail in an appendix
   const secs = !tpl ? Q.defaultSecs(built.secs) : tpl ? tpl.secs.map((x, i) => { const n = Q.newSec(x.t, `s${i + 1}`, x.on); return { ...n, title: x.title, ...(x.app ? { app: true } : {}), v: { ...n.v, ...x.v } }; }) : Q.defaultSecs();
   // Agreed last time, not finished, and not something Liongard's data would bring back by itself: carry it forward.
   const carry = ((prev && prev.acts) || []).filter(a => !(a.keys || []).length && !a.eq && (a.out || {}).s !== 'Declined').map((a, i) => ({ id: `o:carry-${i + 1}`, t: a.t, o: a.o, c: a.c ?? null, ask: ['Deferred', 'Quote first'].includes((a.out || {}).s), on: ['Deferred', 'Quote first'].includes((a.out || {}).s), d: '', by: '' }));
@@ -491,4 +543,4 @@ function newDraft({ id, at, today, setup, prev }) {
   return cleanDraft({ rev: 5, renew: (prev && prev.renew) || '', id, createdAt: at, period: quarter(today), date: '', who: '', sum: null, prices: true, tpl: tpl ? tpl.id : built.id, secs, own: { items: [], acts: carry } });
 }
 
-module.exports = { split, ownOf, keepOf, KEEP, wider, servicesOf, patchOf, PARTS_OF, facts, metrics, equipOf, typeOf, familyOf, summary, cleanDraft, cleanSetup, cleanSecs, defaultSetup, newDraft, quarter, WORDS, INTERNAL, LAST };
+module.exports = { priceMap, seatsOf, split, ownOf, keepOf, KEEP, wider, servicesOf, patchOf, PARTS_OF, facts, metrics, equipOf, typeOf, familyOf, summary, cleanDraft, cleanSetup, cleanSecs, defaultSetup, newDraft, quarter, WORDS, INTERNAL, LAST };

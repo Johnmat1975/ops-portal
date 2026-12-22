@@ -2,6 +2,9 @@
 // Reuses the Inspector health and Email panels' rules so the numbers always agree with those pages.
 const inspectors = require('./inspectors');
 const email = require('./email');
+const { evidence, dayOf } = require('../stack');
+const { names } = require('../hints');
+const { keptAt } = require('../last-good');
 
 // One failed call no longer takes the whole wallboard down: each part becomes { error } and shows as "no data".
 async function collect(api, env, have = {}) {
@@ -38,14 +41,27 @@ function compute(input) {
   const em = tryCompute(email.compute, input.mail) || { domains: [] }, emOk = !!(input.mail && !input.mail.error);
   const unknown = (k, why) => ({ k, v: '—', s: why, sev: 'info' });
   const live = ih.rows.filter(r => r.health !== 'Inactive');
+  // No open alerts is only good news while something is reporting to raise one; a domain check needs the DNS inspector current.
+  const base = { systems: input.stack ? input.stack.systems : live, now: input.pulledOn };
+  let seeing = ihOk || input.stack ? evidence(base, () => true, { any: true }) : null;
+  const at = keptAt(input, 'alerts'); if (at && !open.length) seeing = { ok: false, why: `the alerts couldn’t be read this time. Last known: 0 on ${dayOf(at, input.pulledOn)}` };
+  const dns = ihOk || input.stack ? evidence({ ...base, systems: base.systems.filter(s => s.inspector === 'Internet Domain/DNS') }, () => true) : null;
+  const threats = input.stack ? evidence(input.stack, s => /EDR|MDR|Antivirus|Backup & protection/.test(s.role || ''), { topic: /threat|infect|compromis|incident|ransom|malware|detection/i, noun: 'threats' }) : null;
+  const spoof = em.domains.filter(d => d.spoofable), nFail = live.filter(r => r.health === 'Failing').length, top = alertGroups[0];
+  const bits = [byPri.Critical && `${byPri.Critical} critical alert${byPri.Critical === 1 ? ' is' : 's are'} open`, byPri.High && `${byPri.High} high-priority alert${byPri.High === 1 ? ' is' : 's are'} open`, spoof.length && `${spoof.length} domain${spoof.length === 1 ? '' : 's'} can be spoofed`, nFail && `${nFail} inspector${nFail === 1 ? ' is' : 's are'} failing`].filter(Boolean);
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1), unread = [!alertsOk && 'alerts', !ihOk && 'inspector health', !emOk && 'domains'].filter(Boolean);
+  const summary = [bits.length ? `${cap(bits.slice(0, 2).join(' and '))}.` : unread.length ? `Nothing urgent in what could be read. Couldn’t read ${names(unread)}.` : open.length ? `${open.length} alert${open.length === 1 ? ' is' : 's are'} open, none critical or high.` : seeing && !seeing.ok ? 'No open alerts, but no inspector is returning current data.' : 'No open alerts, and nothing is failing.',
+    top ? `Start with: ${top.title}${top.count > 1 ? ` (${top.count})` : ''}.` : ''].filter(Boolean);
   return {
-    environment: input.environment, pulledOn: input.pulledOn, source: input.source,
+    environment: input.environment, pulledOn: input.pulledOn, source: input.source, summary,
     kpis: [
-      alertsOk ? { k: 'Open alerts', v: open.length, s: PRI.filter(p => byPri[p]).length ? `Liongard priority: ${PRI.filter(p => byPri[p]).map(p => `${byPri[p]} ${p.toLowerCase()}`).join(' · ')}` : 'None', sev: byPri.Critical ? 'bad' : open.length ? 'warn' : 'ok' } : unknown('Open alerts', 'Couldn’t read alerts from Liongard'),
+      alertsOk ? { k: 'Open alerts', v: !open.length && seeing && !seeing.ok ? '—' : open.length, s: PRI.filter(p => byPri[p]).length ? `Liongard priority: ${PRI.filter(p => byPri[p]).map(p => `${byPri[p]} ${p.toLowerCase()}`).join(' · ')}` : seeing && !seeing.ok ? `Not checked: ${seeing.why || 'no inspector is reporting'}` : 'None', sev: byPri.Critical ? 'bad' : open.length ? 'warn' : seeing && !seeing.ok ? 'info' : 'ok' } : unknown('Open alerts', 'Couldn’t read alerts from Liongard'),
       ihOk ? { k: 'Systems failing', v: live.filter(r => r.health === 'Failing').length, s: `of ${live.length} monitored`, sev: live.some(r => r.health === 'Failing') ? 'bad' : 'ok' } : unknown('Systems failing', 'Couldn’t read inspector health'),
       ihOk ? { k: 'Systems stale', v: live.filter(r => r.health === 'Stale' || r.health === 'Due').length, s: `${live.filter(r => r.unscheduled).length} not on a schedule`, sev: live.some(r => r.health === 'Stale') ? 'warn' : 'ok' } : unknown('Systems stale', 'Couldn’t read inspector health'),
-      emOk ? { k: 'Domains that can be spoofed', v: em.domains.filter(d => d.spoofable).length, s: `of ${em.domains.length} domains`, sev: em.domains.some(d => d.spoofable) ? 'bad' : 'ok' } : unknown('Domains that can be spoofed', 'Couldn’t read domain data'),
+      emOk ? { k: 'Domains that can be spoofed', v: !spoof.length && (!em.domains.length || (dns && !dns.ok)) ? '—' : spoof.length, s: dns && !dns.ok && !spoof.length ? `Not checked: ${dns.why}` : `of ${em.domains.length} domains`, sev: spoof.length ? 'bad' : !em.domains.length || (dns && !dns.ok) ? 'info' : 'ok' } : unknown('Domains that can be spoofed', 'Couldn’t read domain data'),
     ],
+    // Why an empty column can't say "All clear", for the page.
+    notChecked: { alerts: seeing && !seeing.ok ? seeing.why : '', problems: threats && !threats.ok ? (threats.none ? 'no security tool is connected' : threats.why) : dns && !dns.ok ? dns.why : '' },
     alertGroups,
     // Every open alert, so the Open alerts drill-down lists exactly what the tile counts.
     openAlerts: open.map(a => ({ id: a.id, name: a.name, priority: a.priority, inspector: a.inspector, created: a.created })).sort((a, b) => PRI.indexOf(a.priority) - PRI.indexOf(b.priority) || String(b.created).localeCompare(String(a.created))),

@@ -59,6 +59,9 @@ function utcDate(v) {
   return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()));
 }
 
+// The date in a value that holds one ("2026-12-01T03:00:00Z", 1764558000, "12/01/2026 03:00"), or null.
+const dateIn = v => v == null || typeof v === 'object' ? null : toDate(typeof v === 'string' && /^\d{10}(\d{3})?$/.test(v.trim()) ? +v : v);
+
 // One metric value -> zero or more signals.
 // Threats and incidents already dealt with ("Resolved Threats", "Closed Incidents", "Threats Mitigated") are history, not a
 // live problem. "Not mitigated" and "unresolved" still are.
@@ -121,4 +124,4 @@ function display(v, name) {
   return `${Object.keys(v).length} fields`;
 }
 
-module.exports = { classify, display, shortName, plain, norm, isEmpty, utcDate };
+module.exports = { dateIn, classify, display, shortName, plain, norm, isEmpty, utcDate };

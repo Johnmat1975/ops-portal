@@ -47,7 +47,7 @@ function compute(input) {
     }
     if (f.inspector === 'SonicWall') {
       rows.push(['Firmware', d.fw ? d.fw + (d.prev && !String(d.fw).includes(d.prev) ? ` (was ${d.prev})` : '') : 'Not reported', 'none']);
-      rows.push(['High availability', /disabled|none/i.test(`${d.ha && d.ha.status} ${d.ha && d.ha.mode}`) ? 'Not configured' : (d.ha && d.ha.status) || 'Unknown', /disabled|none/i.test(`${d.ha && d.ha.status} ${d.ha && d.ha.mode}`) ? 'bad' : d.ha && d.ha.status ? 'ok' : 'none']);   // unknown isn't good news
+      rows.push(['High availability', /disabled|none/i.test(`${d.ha && d.ha.status} ${d.ha && d.ha.mode}`) ? 'Not configured' : (d.ha && d.ha.status) || 'Unknown', /disabled|none/i.test(`${d.ha && d.ha.status} ${d.ha && d.ha.mode}`) ? 'warn' : d.ha && d.ha.status ? 'ok' : 'none']);   // unknown isn't good news; a site with one firewall is a choice, not a critical finding
       const gavLicensed = (d.suite || []).some(s => /gateway av/i.test(s.n));
       const [gavText, gavSev] = onOff(d.gav, gavLicensed ? 'Off, though licensed' : 'Off');
       rows.push(['Gateway anti-virus', gavText, gavSev]);
@@ -123,20 +123,26 @@ function compute(input) {
   }
   const issues = cards.filter(c => c.flag === 'crit');
   const drift = firmware.filter(f => f.status === 'Drift');
+  // A device whose inspector isn't returning current data can't be "no critical findings".
+  const health = new Map((st ? st.systems : []).map(x => [x.systemId, x.health]));
+  const quiet = cards.filter(c => c.unread || (c.f && /^(Failing|Stale)$/.test(health.get(c.f.systemId) || '')));
+  const why = c => { const r = c.rows.find(x => x[2] === 'bad'), v = String(r[1]); return `${r[0]} ${/^(off|on|no|yes|ended|expired|errors?|not |licensed|disabled)/i.test(v) ? v.charAt(0).toLowerCase() + v.slice(1).replace(/: /g, ' in ') : `is ${v}`}${c.site ? ` on ${c.site}` : ''}`; };
   const noMfa = admins.filter(a => a.mfa === 'NO' && a.access !== 'None');
   return {
     environment: input.environment, pulledOn: input.pulledOn, source: input.source,
     kpis: [
       { k: 'Network devices', v: cards.length, s: `${new Set(cards.map(c => c.name.split(' ')[0])).size} vendors`, sev: 'info' },
-      { k: 'With issues', v: issues.length, s: issues.length ? issues.map(c => c.name).join(', ') : 'None', sev: issues.length ? 'bad' : 'ok' },
+      { k: 'With issues', v: !issues.length && quiet.length === cards.length ? '—' : issues.length, s: [issues.length ? issues.map(c => c.name).join(', ') : cards.length ? 'None' : 'No network devices read', quiet.length ? `${quiet.length} couldn’t be checked` : ''].filter(Boolean).join('. '), sev: issues.length ? 'bad' : !cards.length || quiet.length === cards.length ? 'none' : quiet.length ? 'info' : 'ok' },
       { k: 'Models with firmware drift', v: drift.length, s: drift.length ? drift.map(f => f.model).join(', ') : 'All consistent', sev: drift.length ? 'warn' : 'ok' },
       // No admin data at all is unknown (—), not a green zero.
       admins.length ? { k: 'Network admins without MFA', v: noMfa.length, s: `${admins.length} admin accounts in total`, sev: noMfa.length ? 'bad' : 'ok' } : { k: 'Network admins without MFA', v: '—', s: 'No network admin data from these inspectors', sev: 'info' },
     ],
-    cards: cards.map(c => ({ name: c.name, site: c.site, role: c.role || (/meraki/i.test(c.name) ? 'Firewall & Wi-Fi' : 'Firewall'), rows: c.rows, flag: c.flag, generic: !!c.generic, unread: !!c.unread, systemId: c.f && c.f.systemId, systemDetailId: c.f && c.f.systemDetailId })),
+    cards: cards.map(c => ({ name: c.name, site: c.site, role: c.role || (/meraki/i.test(c.name) ? 'Firewall & Wi-Fi' : 'Firewall'), rows: c.rows, flag: c.flag, generic: !!c.generic, unread: !!c.unread, quiet: quiet.includes(c), systemId: c.f && c.f.systemId, systemDetailId: c.f && c.f.systemDetailId })),
     summary: [
-      `${cards.length} network device${cards.length === 1 ? '' : 's'} monitored (${[...new Set(cards.map(c => c.name.split(' ')[0]))].slice(0, 6).join(', ')}).`,
-      issues.length ? `${issues.length} need${issues.length === 1 ? 's' : ''} attention: ${issues.slice(0, 4).map(c => c.site || c.name).join(', ')}${issues.length > 4 ? ' and more' : ''}.` : 'No critical findings on any network device.',
+      // The verdict says what's wrong and where, then how many: never only "13 network devices monitored".
+      issues.length ? `${why(issues[0])}${issues.length > 1 ? `, and ${issues.length - 1} more of ${cards.length} network devices need attention` : ''}.` : !cards.length ? 'No network devices are read by Liongard for this client.' : quiet.length ? `No critical findings on the ${cards.length - quiet.length} network device${cards.length - quiet.length === 1 ? '' : 's'} that reported, but ${quiet.length} couldn’t be checked.` : `No critical findings on ${cards.length === 1 ? 'the network device' : `any of the ${cards.length} network devices`}.`,
+      ...issues.slice(0, 4).map(c => `Fix ${c.name}${c.site ? ` at ${c.site}` : ''}. ${c.rows.filter(r => r[2] === 'bad').slice(0, 3).map(r => `${r[0]}: ${r[1]}`).join('; ')}.`),
+      quiet.length ? `Couldn’t check: ${quiet.slice(0, 4).map(c => c.site || c.name).join(', ')}${quiet.length > 4 ? ` and ${quiet.length - 4} more` : ''}. ${quiet.length === 1 ? 'Its inspector isn’t' : 'Their inspectors aren’t'} returning current data.` : '',
       drift.length ? `Firmware differs across identical ${drift.map(f => f.model).join(', ')} devices.` : '',
       noMfa.length ? `${noMfa.length} network admin account${noMfa.length > 1 ? 's have' : ' has'} no MFA.` : '',
     ].filter(Boolean),

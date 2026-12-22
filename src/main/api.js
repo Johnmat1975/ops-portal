@@ -5,6 +5,11 @@
 //  - v2 /timelines/query rejects AnyOf and any Sorting, so environment-wide lookups use v1 /timeline instead.
 //  - v2 /dataprints/evaluate requires Pagination even for object results.
 
+const { AsyncLocalStorage } = require('node:async_hooks');
+// Which page is being read right now, so a list Liongard cut short marks every page that uses it, not only the first.
+const CUTS = new AsyncLocalStorage();   // → Set of cut lists for the current page
+async function withCuts(fn) { const cuts = new Set(); const value = await CUTS.run(cuts, fn); return { value, cuts: [...cuts] }; }
+
 const q = c => 'conditions[]=' + encodeURIComponent(JSON.stringify(c));
 // Run fn over items with at most `limit` requests in flight.
 async function pMap(items, limit, fn) {
@@ -34,8 +39,17 @@ async function throttle(api) {
     await new Promise(r => setTimeout(r, waitMs));
   }
 }
-// L16: per-client counters, counts only (no paths, no data): retries, busy (429) and server-error answers, waits.
+// per-client counters, counts only (no paths, no data): retries, busy (429) and server-error answers, waits.
 const statsOf = api => (api.stats = api.stats || { retries: 0, busy: 0, serverErrors: 0, retryWaitMs: 0, throttleWaits: 0, throttleWaitMs: 0, lastGoodRuns: 0, lastGoodSkipped: 0 });
+
+// Totals since the app started, for "Copy details for support". Counts only.
+const TOTALS = { calls: 0, retries: 0, busy: 0, serverErrors: 0, timeouts: 0, refused: 0, forbidden: 0, failed: 0 };
+// What each API path is, in words, so "this key isn't allowed to read X" names the area to fix in Liongard.
+const AREAS = [[/^\/v1\/environments/, 'the client list'], [/^\/v1\/launchpoints/, 'inspectors (launchpoints)'], [/^\/v1\/timeline/, 'inspection history'], [/^\/v2\/inventory\/device-profiles/, 'the device inventory'],
+  [/^\/v2\/inventory\/identities/, 'the identity inventory'], [/^\/v2\/dataprints/, 'inspector data (dataprints)'], [/^\/v2\/metrics/, 'metrics'], [/^\/v1\/tasks/, 'alerts'], [/^\/v1\/detections/, 'change detections'], [/^\/v1\/inspectors/, 'the inspector catalogue']];
+const areaOf = path => (AREAS.find(([re]) => re.test(String(path))) || [, 'this data'])[1];
+// The path with every number replaced, so a fault log never holds a client, system or device ID.
+const plainPath = path => String(path).split('?')[0].replace(/\/\d+/g, '/{id}');
 
 // Redirects: Liongard answers every API path with a 301 to the same URL plus a trailing slash, so redirects must be
 // followed, but fetch would resend the X-ROAR-API-KEY header to wherever one points (only Authorization is dropped on
@@ -93,7 +107,20 @@ class LiongardApi {
     return this._memo.get(k);
   }
   // Note a list that was cut off at a page limit, so the page can say "partial" instead of looking complete.
-  cut(what) { (this.truncated = this.truncated || []).includes(what) || this.truncated.push(what); }
+  cut(what) {
+    (this.truncated = this.truncated || []).includes(what) || this.truncated.push(what);
+    const page = CUTS.getStore(); if (page) page.add(what);
+  }
+  // A list read once and shared by several pages: each page that asks for it also gets its "cut short" mark.
+  _shared(map, k, fn) {
+    if (!map.has(k)) map.set(k, withCuts(fn).catch(e => { map.delete(k); throw e; }));
+    return map.get(k).then(({ value, cuts }) => { for (const c of cuts) this.cut(c); return value; });
+  }
+  // A call that failed for good: counted, and passed to the app's fault log (no IDs, no answer text).
+  _fault(kind, method, path, status, tries) {
+    if (kind in TOTALS) TOTALS[kind]++; else TOTALS.failed++;
+    if (typeof LiongardApi.onFault === 'function') { try { LiongardApi.onFault({ kind, method, path: plainPath(path), area: areaOf(path), status: status || null, tries }); } catch { /* the log never stops a pull */ } }
+  }
 
   async _req(method, path, body) {
     let res;
@@ -103,7 +130,7 @@ class LiongardApi {
       try {
         await throttle(this);
         if (this.stopped) throw new Error(STOPPED);   // the wait for a turn can be long
-        this.calls = (this.calls || 0) + 1;
+        this.calls = (this.calls || 0) + 1; TOTALS.calls++;
         res = await sameHostFetch(this.base + path, {
           method,
           headers: { 'X-ROAR-API-KEY': this.auth, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -111,19 +138,25 @@ class LiongardApi {
           signal: AbortSignal.timeout(60000),
         });
         if (res.status !== 429 && res.status < 500) break;
-        if (res.status === 429) statsOf(this).busy++; else statsOf(this).serverErrors++;   // L16
+        if (res.status === 429) { statsOf(this).busy++; TOTALS.busy++; } else { statsOf(this).serverErrors++; TOTALS.serverErrors++; }   // L16
         retryAfter = (+res.headers.get('retry-after') || 0) * 1000;
         if (attempt >= 3) break;
       } catch (err) {
         if (this.stopped) throw new Error(STOPPED);
+        if (attempt >= 3) this._fault(err.name === 'TimeoutError' ? 'timeouts' : 'failed', method, path, null, attempt + 1);
         if (attempt >= 3) throw new Error(`${method} ${path.split('?')[0]} failed: ${err.name === 'TimeoutError' ? 'Liongard took too long to answer' : 'could not reach Liongard'} (${err.message}).`);
       }
       const pause = Math.min(30000, Math.max(retryAfter, 1000 * 2 ** attempt + Math.random() * 500));
-      { const st = statsOf(this); st.retries++; st.retryWaitMs += pause; }   // L16
+      { const st = statsOf(this); st.retries++; st.retryWaitMs += pause; TOTALS.retries++; }   // L16
       await new Promise(r => setTimeout(r, pause));
     }
     if (res.status >= 300 && res.status < 400) throw new Error(`${method} ${path.split('?')[0]} failed: Liongard answered with a redirect (${res.status}) away from ${this.instance}.app.liongard.com, which isn't followed so the key stays there. Check the instance.`);
+    // 401: the key itself is refused. 403: the key works, but its Liongard user may not read this area. Compliance Reports
+    // tells the two apart from the original wording (report/snapshot.js explain), so only clients that ask get this one.
+    if (res.status === 401 || res.status === 403) this._fault(res.status === 401 ? 'refused' : 'forbidden', method, path, res.status, 1);
+    if (res.status === 403 && this.nameArea) { const e = new Error(`The API key works, but it isn’t allowed to read ${areaOf(path)} (403). In Liongard, give the user who made the key access to it, or use another key.`); e.status = 403; throw e; }
     if (res.status === 401 || res.status === 403) throw new Error(`Liongard refused the API key (${res.status}). Check the key, secret and instance.`);
+    if (!res.ok) this._fault('failed', method, path, res.status, res.status === 429 || res.status >= 500 ? 4 : 1);
     if (!res.ok) throw new Error(`${method} ${path.split('?')[0]} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
     return res.json();
   }
@@ -171,8 +204,7 @@ class LiongardApi {
   // Launchpoints joined to their last attempt and last good dataprint. Cached for the life of this client.
   systems(envId) {   // the in-flight request is shared, so parts loading in parallel don't each pull launchpoints again
     this._sysP = this._sysP || new Map();
-    if (!this._sysP.has(envId)) this._sysP.set(envId, this._systems(envId).catch(e => { this._sysP.delete(envId); throw e; }));
-    return this._sysP.get(envId);
+    return this._shared(this._sysP, envId, () => this._systems(envId));
   }
   async _systems(envId) {
     const [lps, runs] = await Promise.all([this.launchpoints(envId), this.latestRuns(envId)]);
@@ -205,8 +237,7 @@ class LiongardApi {
   inventory(kind, envId) {   // memoised per client, so panels that share inventory don't fetch it twice
     this._inv = this._inv || new Map();
     const k = `${kind}:${envId}`;
-    if (!this._inv.has(k)) this._inv.set(k, this._inventory(kind, envId).catch(e => { this._inv.delete(k); throw e; }));
-    return this._inv.get(k);
+    return this._shared(this._inv, k, () => this._inventory(kind, envId));
   }
 
   async _inventory(kind, envId) {
@@ -246,8 +277,7 @@ class LiongardApi {
   // Alerts (v1 "tasks") for an environment.
   alerts(envId) {
     this._alerts = this._alerts || new Map();
-    if (!this._alerts.has(+envId)) this._alerts.set(+envId, this.v1All(`/v1/tasks?${q({ path: 'Environment/ID', op: '=', value: +envId })}`));
-    return this._alerts.get(+envId);
+    return this._shared(this._alerts, +envId, () => this.v1All(`/v1/tasks?${q({ path: 'Environment/ID', op: '=', value: +envId })}`));
   }
 
   // Liongard's inspector catalogue (every inspector type, used or not).
@@ -315,4 +345,4 @@ class LiongardApi {
   }
 }
 
-module.exports = { LiongardApi, pMap, PACE, normaliseInstance, INSTANCE_MSG };
+module.exports = { LiongardApi, pMap, PACE, TOTALS, areaOf, withCuts, normaliseInstance, INSTANCE_MSG };

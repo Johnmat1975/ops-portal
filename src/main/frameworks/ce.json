@@ -250,7 +250,7 @@
     "checks": [
       "os"
     ],
-    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date.",
+    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked.",
     "gap": "Operating systems only. Applications, browsers, firewall and router firmware support status are not tested; licensing is not tested.",
     "source": "NCSC, Cyber Essentials: Requirements for IT Infrastructure v3.3 (April 2026), section E.3 \"Security Update Management\", Requirements, bullets 1-2. https://www.ncsc.gov.uk/files/cyber-essentials-requirements-for-it-infrastructure-v3-3.pdf Requirement numbering (R1, R2...) is the order of the NCSC bullets in this section, not IASME question numbers; Danzell question numbers are Unverified.",
     "proposed_checks": [
@@ -342,7 +342,7 @@
       "leavers",
       "stale"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed.",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed.",
     "gap": "Liongard cannot see HR leaver dates, so a leaver still enabled everywhere looks like an active user. The inactivity period is fixed at 90 days, not the client's \"defined period\".",
     "source": "NCSC, Cyber Essentials: Requirements for IT Infrastructure v3.3 (April 2026), section E.4, bullet 3. https://www.ncsc.gov.uk/files/cyber-essentials-requirements-for-it-infrastructure-v3-3.pdf Requirement numbering (R1, R2...) is the order of the NCSC bullets in this section, not IASME question numbers; Danzell question numbers are Unverified.",
     "iasme_section": "A7"

@@ -1,4 +1,4 @@
-// Email & domain security: SPF, DKIM, DMARC, DNSSEC, registrar lock, name servers, MX and mail filtering, domain expiry
+// Email & domains: SPF, DKIM, DMARC, DNSSEC, registrar lock, name servers, MX and mail filtering, domain expiry
 // and TLS certificates for every domain inspected, with the exact DNS records to publish. Uses the checks Liongard's
 // Internet Domain/DNS inspector already runs (SPF lookup counts, void lookups, duplicate records, DKIM keys, DMARC pct and
 // reporting), the TLS/SSL inspector for certificates, and the client's other mail tools from Liongard's metrics.
@@ -216,6 +216,7 @@ function compute(input) {
   const regDue = domains.filter(d => d.regDays != null && d.regDays <= 60);
   const unlocked = domains.filter(d => d.locked === 'no');
   const lookupRisk = domains.filter(d => d.lookups != null && d.lookups >= 9);
+  const lockBlank = domains.filter(d => d.regDays == null || d.locked == null);
   const summary = [
     `${domains.length} domain${domains.length === 1 ? '' : 's'}, ${sending.length} sending email${sending.length ? ` (${[...new Set(sending.map(d => d.mailVendor).filter(Boolean))].join(', ') || 'mail host not identified'})` : ''}.`,
     spoofSending.length + spoofIdle.length ? `${spoofSending.length + spoofIdle.length} domain${spoofSending.length + spoofIdle.length > 1 ? 's' : ''} can be spoofed${spoofSending.length ? `, ${spoofSending.length} of them sending email (${spoofSending.slice(0, 4).map(d => d.name).join(', ')}${spoofSending.length > 4 ? ' and more' : ''})` : ''}.` : '',
@@ -234,7 +235,8 @@ function compute(input) {
       { k: 'Can be spoofed', v: spoofSending.length + spoofIdle.length, s: `${spoofSending.length} sending, ${spoofIdle.length} not sending`, sev: spoofSending.length ? 'bad' : spoofIdle.length ? 'warn' : 'ok' },
       { k: 'DMARC enforced', v: `${sending.filter(d => d.dmarc[0] === 'pass' || (d.dmarc[0] === 'warn' && d.policy && d.policy !== 'none')).length} / ${sending.length}`, s: 'Sending domains at quarantine or reject', sev: spoofSending.length ? 'bad' : 'ok' },
       { k: 'Certificates due', v: certDue.length, s: `Expired or within 30 days, of ${allTls.length}`, sev: certDue.some(t => t.state === 'fail') ? 'bad' : certDue.length ? 'warn' : 'ok' },
-      { k: 'Registration & lock', v: regDue.length + unlocked.length, s: `${regDue.length} renewing within 60 days, ${unlocked.length} unlocked`, sev: regDue.length + unlocked.length ? 'warn' : 'ok' },
+      // A registrar that hides the date or the lock leaves it unknown: said, and never a green zero.
+      { k: 'Registration & lock', v: regDue.length + unlocked.length || (lockBlank.length || !domains.length ? '—' : 0), s: [regDue.length + unlocked.length || !lockBlank.length ? `${regDue.length} renewing within 60 days, ${unlocked.length} unlocked` : '', lockBlank.length ? `${lockBlank.length} of ${domains.length} not checked: no expiry date or lock status reported` : ''].filter(Boolean).join('. '), sev: regDue.length + unlocked.length ? 'warn' : lockBlank.length || !domains.length ? 'none' : 'ok' },
     ],
     domains, certs: allTls, mailTools, fwd, fixPack,
   };

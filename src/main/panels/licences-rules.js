@@ -3,6 +3,7 @@
 
 const DAY = 864e5;
 const ACTIVE_DAYS = 30, DORMANT_DAYS = 90, DEVICE_STALE_DAYS = 14;
+const SOURCE_STALE_DAYS = 14;   // a source this far behind the data pull can't say who has stopped using it
 
 const lc = s => String(s || '').trim().toLowerCase();
 const local = e => lc(e).split('@')[0];
@@ -35,7 +36,7 @@ function compute(input) {
   const days = d => d ? Math.round((refDay - Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())) / DAY) : null;
   const band = d => d == null ? 'never' : days(d) > DORMANT_DAYS - 1 ? 'dormant' : days(d) > ACTIVE_DAYS ? 'stale' : 'active';
   const has = k => D[k] !== undefined && D[k] !== null;
-  const m365SignIns = ((D.m365 && D.m365.users) || []).some(u => toDate(u.last));
+  const m365SignIns = ((D.m365 && D.m365.users) || []).some(u => toDate(u.last) || toDate(u.lastNI));
 
   // ---------- Microsoft 365 ----------
   const m365 = D.m365 || { lic: [], users: [] };
@@ -47,7 +48,7 @@ function compute(input) {
   const mUsers = (m365.users || []).map(u => {
     const prods = String(u.prod || '').split('|').map(s => s.trim()).filter(Boolean);
     return { name: u.n, upn: u.upn, email: lc(u.upn), enabled: u.en !== false && u.en !== 'false', prods,
-             licensed: prods.length > 0, lastSignIn: toDate(u.last) };
+             licensed: prods.length > 0, lastSignIn: toDate(u.last), lastAny: latest(toDate(u.last), toDate(u.lastNI)) };   // lastAny: apps signing in by themselves count as use
   });
   const byEmail = new Map(mUsers.map(u => [u.email, u]));
   const byName = new Map(mUsers.map(u => [lc(u.name), u]));
@@ -82,18 +83,22 @@ function compute(input) {
   }
 
   // ---------- people x products ----------
+  // Nobody is "missing a seat" when the account is off, is a shared mailbox (input.shared: emails, from Identity) or has gone
+  // quiet: the same page may be asking to take their licences away. This is the test the dormant list uses.
+  const sharedBox = u => !!(input.shared && input.shared.has(u.email));
+  const quiet = u => !u.enabled || sharedBox(u) || (m365SignIns && band(u.lastAny) !== 'active');
   const licensed = mUsers.filter(u => u.licensed);
   const people = licensed.map(u => {
     const e5 = u.prods.some(isE5NoTeams) || u.prods.some(p => /E5|E3|Business (Premium|Standard|Basic)/i.test(p));
     const teams = u.prods.some(isTeams);
-    const needsTeams = u.prods.some(isE5NoTeams) && !teams;
+    const off = quiet(u), needsTeams = !off && u.prods.some(isE5NoTeams) && !teams;
     const kb = kbByEmail.get(u.email), dRec = duoFor.get(u.email), an = anthByEmail.get(u.email), ad = adByUser.get(local(u.email));
     const cells = {
       ad: ad ? 'ok' : 'none',
       e5: e5 ? 'ok' : 'none',
       teams: needsTeams ? 'bad' : teams ? 'ok' : 'none',
-      kb4: !has('kb4') ? 'none' : !kb ? (isSharedAdmin(u) ? 'none' : 'bad') : lc(kb.s) === 'archived' ? 'bad' : 'ok',
-      duo: !has('duo') ? 'none' : !dRec ? (isSharedAdmin(u) ? 'none' : 'bad') : duoIssues.has(u.email) ? 'warn' : 'ok',
+      kb4: !has('kb4') ? 'none' : !kb ? (isSharedAdmin(u) || off ? 'none' : 'bad') : lc(kb.s) === 'archived' ? (off ? 'none' : 'bad') : 'ok',
+      duo: !has('duo') ? 'none' : !dRec ? (isSharedAdmin(u) || off ? 'none' : 'bad') : duoIssues.has(u.email) ? 'warn' : 'ok',
       anth: an ? 'ok' : 'none',
     };
     const notes = {
@@ -122,7 +127,8 @@ function compute(input) {
       name: u.name, shared: isSharedAdmin(u), disabled: !u.enabled,
       licences: u.prods.map(p => p.replace(/Microsoft_Teams_Enterprise_New/, 'Teams').replace(/Microsoft 365 /, '').replace(/ \(no Teams\)/, '').replace(/Microsoft Power Automate Free/, 'Power Automate').replace(/Microsoft Defender Vulnerability Management Add-on/, 'Defender VM')),
       // If Liongard reports no sign-in date for anyone in the tenant, the data isn't available: "unknown", not "never".
-      m365: m365SignIns ? { d: iso(u.lastSignIn), n: days(u.lastSignIn), band: band(u.lastSignIn) } : { d: null, n: null, band: 'unknown' },
+      // Their own last sign-in; if that's old, their apps' (someone whose mail app signs in every day isn't dormant).
+      m365: m365SignIns ? (d => ({ d: iso(d), n: days(d), band: band(d) }))(band(u.lastSignIn) === 'active' ? u.lastSignIn : u.lastAny) : { d: null, n: null, band: 'unknown' },
       ad: ad ? { d: iso(toDate(ad.last)), n: days(toDate(ad.last)), band: band(toDate(ad.last)) } : null,
       duo: dRec ? { d: iso(toDate(dRec.last)), n: days(toDate(dRec.last)), band: band(toDate(dRec.last)) } : null,
       kb4: kb ? (lc(kb.s) === 'archived' ? { archived: true } : { d: iso(kbAct), n: days(kbAct), band: band(kbAct), pastDue: kbPastDue.has(u.email), viaTraining: !!(kbDone.get(u.email) && (!toDate(kb.last) || kbDone.get(u.email) > toDate(kb.last))) }) : null,
@@ -247,33 +253,76 @@ function compute(input) {
 
   // ---------- actions ----------
   const actions = [];
-  const teamsSku = skus.find(l => isTeams(l.name));
+  const teamsSku = paid.find(l => isTeams(l.name)) || skus.find(l => isTeams(l.name));
   if (noTeamsCount) { const spare = teamsSku ? teamsSku.enabled - teamsSku.consumed : 0;
-    actions.push({ sev: 'bad', a: `Give Teams to the ${noTeamsCount} E5 user${noTeamsCount > 1 ? 's' : ''} who don\u2019t have it.`, b: spare >= noTeamsCount ? `The ${spare} spare Teams seats cover all of them, with ${spare - noTeamsCount} left over.` : `Only ${spare} spare Teams seats, so buy ${noTeamsCount - spare} more.` }); }
+    actions.push({ sev: 'bad', a: `Give Teams to the ${noTeamsCount} E5 user${noTeamsCount > 1 ? 's' : ''} who don\u2019t have it.`, b: spare >= noTeamsCount ? `The ${spare} spare Teams seats cover all of them, with ${spare - noTeamsCount} left over.` : `Only ${spare} spare Teams seats, so buy ${noTeamsCount - spare} more.` });
+    // Seats about to be handed out aren't spare: the suggested reduction leaves room for them (seatPlan).
+    const row = teamsSku && subs.find(s => s.source === 'Microsoft 365' && s.product === friendly(teamsSku)); if (row) row.need = noTeamsCount; }
+  { const row = subs.find(s => s.source === 'KnowBe4'), n = people.filter(p => !p.orphan && p.cells.kb4 === 'bad').length; if (row && n) row.need = n; }
   for (const l of paid) { const spare = l.enabled - l.consumed; if (spare > 0 && !isTeams(l.name) && !isE5NoTeams(l.name) && spare >= l.enabled / 2)
-    actions.push({ sev: 'warn', a: `Cut ${shortSku(l)} from ${l.enabled} seats to ${l.consumed}, or roll it out to more users.`, b: `${spare} paid seats are unused.` }); }
+    actions.push({ sev: 'warn', kind: 'spare', a: `Cut ${shortSku(l)} from ${l.enabled} seats to ${l.consumed}, or roll it out to more users.`, b: `${spare} paid seats are unused.` }); }
   if (sharedHolders.length) { const e5 = skus.find(l => isE5NoTeams(l.name)); const spareE5 = e5 ? e5.enabled - e5.consumed + 1 : 0;
     actions.push({ sev: 'warn', a: `Take the licences off the shared ${sharedHolders[0].upn.split('@')[0]}@ account.`, b: e5 ? `That frees an E5 seat, giving ${spareE5} spare E5 seats to cut at renewal.` : 'Shared admin accounts don\u2019t need user licences.' }); }
   if (orphans.length > 3) actions.push({ sev: 'bad', a: `Review ${orphans.length} ${orphans[0].tool} users with no Microsoft 365 or AD account.`, b: `${orphans.slice(0, 5).map(o => o.name).join(', ')}${orphans.length > 5 ? ` and ${orphans.length - 5} more` : ''}. Remove them or match them to real accounts.` });
   else for (const o of orphans) actions.push({ sev: 'bad', a: `Remove ${o.name} from ${o.tool}, or confirm who they are.`, b: 'They don\u2019t exist in Microsoft 365 or Active Directory.' });
   for (const p of people.filter(p => !p.orphan && p.cells.kb4 === 'bad')) actions.push({ sev: 'warn', a: `Put ${p.name} ${p.notes.kb4 ? 'back ' : ''}in KnowBe4.`, b: `${p.notes.kb4 ? `They\u2019re an active, licensed user who was archived (${p.notes.kb4.replace('Archived ', '')}).` : 'They\u2019re a licensed user with no training seat.'}` });
-  if (kbNever.length) actions.push({ sev: 'bad', a: `Reclaim or re-engage ${kbNever.length} KnowBe4 seat${kbNever.length > 1 ? 's' : ''} that ${kbNever.length > 1 ? 'have' : 'has'} never been used: ${names(kbNever)}.`, b: `None of them has signed in or completed any training${kbNever.some(r => r.kb4.pastDue) ? ', and some training is past due' : ''}.` });
+  if (kbNever.length) actions.push({ sev: 'bad', kind: 'unused', a: `Reclaim or re-engage ${kbNever.length} KnowBe4 seat${kbNever.length > 1 ? 's' : ''} that ${kbNever.length > 1 ? 'have' : 'has'} never been used: ${names(kbNever)}.`, b: `None of them has signed in or completed any training${kbNever.some(r => r.kb4.pastDue) ? ', and some training is past due' : ''}.` });
   for (const r of lic.filter(r => (r.duo && r.duo.band !== 'active') || (r.ad && r.ad.band !== 'active'))) {
     const bits = [r.duo && r.duo.band !== 'active' ? `Duo login (${fmt(new Date(r.duo.d), false)})` : '', r.ad && r.ad.band !== 'active' ? `AD logon (${fmt(new Date(r.ad.d), false)})` : ''].filter(Boolean);
-    actions.push({ sev: 'warn', a: `Check on ${r.name}.`, b: `Their ${bits.join(' and ')} ${bits.length > 1 ? 'are' : 'is'} over ${ACTIVE_DAYS} days old${r.m365.band === 'active' ? `, but they signed in to Microsoft 365 on ${fmt(new Date(r.m365.d), false)}` : ''}.` });
+    actions.push({ sev: 'warn', client: false, a: `Check on ${r.name}.`, b: `Their ${bits.join(' and ')} ${bits.length > 1 ? 'are' : 'is'} over ${ACTIVE_DAYS} days old${r.m365.band === 'active' ? `, but they signed in to Microsoft 365 on ${fmt(new Date(r.m365.d), false)}` : ''}.` });
   }
   if (anthNoKey.length) actions.push({ sev: 'warn', a: `Review the Anthropic memberships for ${names(anthNoKey)}.`, b: 'They\u2019re members but have never created an API key.' });
   const onlyOne = devices.filter(d => !d.mobile && d.cells.ninja.k === 'bad' && d.cells.cs.k === 'bad');
-  if (onlyOne.length) actions.push({ sev: 'warn', a: `Decide what to do with ${onlyOne.map(d => d.name).join(', ')}.`, b: 'One tool bills for them, but they have no RMM or EDR.' });
+  if (onlyOne.length) actions.push({ sev: 'warn', client: false, a: `Decide what to do with ${onlyOne.map(d => d.name).join(', ')}.`, b: 'One tool bills for them, but they have no RMM or EDR.' });
   const recIssues = [...duoIssues.entries()].filter(([, i]) => i.some(x => x !== 'Not enrolled'));
-  if (recIssues.length) actions.push({ sev: 'warn', a: `Fix Duo records: ${recIssues.map(([e, i]) => `${byEmail.get(e).name} (${i.filter(x => x !== 'Not enrolled').map(lcFirst).join(', ')})`).join('; ')}.`, b: 'Mismatched records break reconciliation and offboarding.' });
+  if (recIssues.length) actions.push({ sev: 'warn', client: false, a: `Fix Duo records: ${recIssues.map(([e, i]) => `${byEmail.get(e).name} (${i.filter(x => x !== 'Not enrolled').map(lcFirst).join(', ')})`).join('; ')}.`, b: 'Mismatched records break reconciliation and offboarding.' });
   for (const l of lapsed) actions.push({ sev: 'bad', a: `Check the ${l.name} subscription renewal.`, b: `Liongard reports 0 active seats, but ${l.n} people are still assigned to it, so it has most likely lapsed or been suspended.` });
   actions.sort((a, b) => (a.sev === 'bad' ? 0 : 1) - (b.sev === 'bad' ? 0 : 1));
 
+  // ---------- licences nobody is using ----------
+  // One row per person per licence, judged only on that licence's own use and measured to that tool's own last inspection.
+  // This is what the client is asked to approve, so someone busy in Microsoft 365 but not in KnowBe4 gets one row, for KnowBe4.
+  // basis: 'dated' (last use is 90+ days before the check: the only rows that may be called "not used in 90+ days"),
+  // 'never' (no use on record, which can be a new starter) or 'disabled' (the account is off).
+  const unused = [], unjudged = [], pulled = toDate(input.pulledOn) || ref;
+  const sysAt = s => toDate(((input.systems || {})[s] || {}).inspectedOn) || ref, gap = (a, b) => Math.floor((a - b) / DAY);
+  const canJudge = (source, anyUse) => { const at = sysAt(source); if (gap(pulled, at) > SOURCE_STALE_DAYS) { unjudged.push({ source, why: `hasn’t reported since ${fmt(at, true)}` }); return false; } if (!anyUse) { unjudged.push({ source, why: 'doesn’t give Liongard any last-used dates' }); return false; } return true; };
+  const idle = (source, last) => (!last ? { basis: 'never', last: null, days: null } : gap(sysAt(source), last) >= DORMANT_DAYS ? { basis: 'dated', last: iso(last), days: gap(sysAt(source), last) } : null);
+  if (has('m365') && licensed.length && (canJudge('Microsoft 365', mUsers.some(u => u.lastAny)) || licensed.some(u => !u.enabled))) {
+    const judged = !unjudged.some(x => x.source === 'Microsoft 365'), old = gap(pulled, sysAt('Microsoft 365')) > SOURCE_STALE_DAYS;
+    for (const u of licensed) {
+      if (u.enabled && isSharedAdmin(u)) continue;   // the action "Take the licences off the shared admin account" covers it
+      const x = !u.enabled && !old ? { basis: 'disabled', last: iso(u.lastAny), days: u.lastAny ? gap(sysAt('Microsoft 365'), u.lastAny) : null } : judged ? idle('Microsoft 365', u.lastAny) : null;
+      if (!x) continue;
+      for (const p of u.prods) { const l = skus.find(s => s.name === p || s.sku === p); if (freeSku(l || { name: p, sku: p })) continue;
+        unused.push({ person: u.name, email: u.upn, product: l ? friendly(l) : /^Microsoft_Teams_Enterprise/i.test(p) ? 'Microsoft Teams Enterprise' : p, source: 'Microsoft 365', mail: true, ...x,
+          evidence: x.basis === 'disabled' ? 'The account is disabled, or a shared mailbox' : x.basis === 'never' ? 'No sign-in to Microsoft 365 on record. It may be new, or a shared mailbox' : `No sign-in to Microsoft 365 for ${x.days} days`,
+          change: x.basis === 'never' || sharedBox(u) ? 'If it isn’t a new starter or a shared mailbox, remove this licence only' : 'Remove this licence only' }); }
+    }
+  }
+  const kbLive = kbUsers.filter(u => lc(u.s) !== 'archived'), kbLast = u => latest(toDate(u.last), kbDone.get(lc(u.e)));
+  if (has('kb4') && kbLive.length && canJudge('KnowBe4', kbLive.some(kbLast))) for (const u of kbLive) {
+    const x = idle('KnowBe4', kbLast(u)), p = byEmail.get(lc(u.e)); if (x) unused.push({ person: (p && p.name) || u.e, email: u.e, product: (subs.find(s => s.source === 'KnowBe4') || {}).product || 'KnowBe4', source: 'KnowBe4', ...x,
+      evidence: x.basis === 'never' ? 'No sign-in or finished training on record' : `No sign-in or finished training for ${x.days} days`, change: 'Remove this seat only, or keep it and start their training' });
+  }
+  if (has('duo') && duoUsers.length && canJudge('Duo Security', duoUsers.some(u => toDate(u.last)))) for (const u of mUsers) {
+    const d = duoFor.get(u.email), x = d && idle('Duo Security', toDate(d.last)); if (x) unused.push({ person: u.name, email: u.upn, product: 'Duo', source: 'Duo Security', ...x,
+      evidence: x.basis === 'never' ? 'No Duo sign-in on record' : `No Duo sign-in for ${x.days} days`, change: 'Check how they sign in first. Remove this seat only if they don’t need it' });   // Duo is their second sign-in step
+  }
+
   const m365Bars = paid.map(l => ({ n: shortSku(l), c: l.consumed, t: l.enabled }));
   return { environment: input.environment, inspectedOn: input.inspectedOn, pulledOn: input.pulledOn, source: input.source || 'api',
-           systems: input.systems || {}, missing: [...(input.missing || []), ...emptySources], kpis, subs, actions, m365Bars, people, dormKpis, dormant, devices,
+           systems: input.systems || {}, missing: [...(input.missing || []), ...emptySources], kpis, subs: subs.map(seatPlan), actions, unused, unjudged, m365Bars, people, dormKpis, dormant, devices,
            thresholds: { ACTIVE_DAYS, DORMANT_DAYS, DEVICE_STALE_DAYS } };
+}
+
+// What to do about a subscription's spare seats. need: spare seats about to be given to people who are missing one, so they
+// aren't offered as a saving; cut: what's left to reduce. Free products, and totals that mix licence types, are never cut.
+function seatPlan(s) {
+  const spare = Number.isFinite(s.buy) && Number.isFinite(s.use) ? Math.max(0, s.buy - s.use) : 0;
+  const leave = !spare || (s.sev === 'none' && /^Free\b/.test(s.note || '')) || /\bfree\b|\btrial\b/i.test(s.product || '') || /purchased includes/i.test(s.note || '');
+  const need = leave ? 0 : Math.min(spare, s.need || 0);
+  return { ...s, need, cut: leave ? 0 : spare - need };
 }
 
 function fmt(d, year) { if (!d || isNaN(d)) return ''; return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }); }
@@ -284,4 +333,4 @@ function shortOs(os) { if (!os) return ''; return os.replace(/^Microsoft /, '').
 function shortSku(l) { if (!l.name || /^other$/i.test(l.name)) return l.sku; return /Teams/i.test(l.name) && !/no.?Teams/i.test(l.name) ? 'Teams' : /^Microsoft 365 E5/i.test(l.name) ? 'E5' : /Defender Vulnerability/i.test(l.name) ? 'Defender VM add-on' : l.name; }
 function devRank(d) { return /server/i.test(d.os || '') ? 0 : d.cells.ninja.k === 'bad' && d.cells.cs.k === 'bad' ? 2 : 1; }
 
-module.exports = { compute, freeSku };
+module.exports = { compute, freeSku, seatPlan };

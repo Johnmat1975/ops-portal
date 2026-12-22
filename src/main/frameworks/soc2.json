@@ -215,7 +215,7 @@
       "leavers",
       "stale"
     ],
-    "tested": "Disabled accounts still present in other tools, and enabled accounts unused for 90 days or more.",
+    "tested": "Disabled accounts still active in another system, and enabled accounts unused for 90 days or more.",
     "gap": "Not tested: the approval records for new access, and how quickly leavers are removed (no leaver dates are read).",
     "source": "AICPA Trust Services Criteria (2017, with revised points of focus, 2022), CC6.2. Names here are paraphrased; the licensed AICPA text is not reproduced. https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022 (checked 4 Dec 2026)",
     "theme": "CC6"
@@ -264,7 +264,7 @@
       "boundary",
       "mfa"
     ],
-    "tested": "Network devices Liongard inspects (firewalls, and also switches, access points and network monitors): critical findings such as expired security subscriptions or firmware; and MFA for every person. Firewall rules aren’t read. Email anti-spoofing (SPF, DKIM, DMARC) protects recipients of the client’s mail rather than the system boundary, so it isn’t scored here.",
+    "tested": "Network devices Liongard inspects (firewalls, and also switches, access points and network monitors): ended support, firmware updates or security subscriptions, with high availability, health and warranty findings counted in part; and MFA for every person. Firewall rules aren’t read. Email anti-spoofing (SPF, DKIM, DMARC) protects recipients of the client’s mail rather than the system boundary, so it isn’t scored here.",
     "gap": "Not tested: firewall rules, remote access design, web application protection, and external attack surface. MFA is read as registration, not enforcement.",
     "source": "AICPA Trust Services Criteria (2017, with revised points of focus, 2022), CC6.6. Names here are paraphrased; the licensed AICPA text is not reproduced. https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022 (checked 4 Dec 2026)",
     "theme": "CC6",

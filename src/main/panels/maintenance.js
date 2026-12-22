@@ -80,7 +80,9 @@ function compute(input) {
       s.checks.push(check(k, p.title, p.count, p.sev === 'ok' ? 'warn' : p.sev, p.detail, p.items.map(i => ({ t: i.t, d: i.sub || '' })), p.page));
     }
     const recent = cy.recent || [];
-    s.checks.push(check('changes', 'Security-relevant changes in the last 7 days', recent.length, recent.some(r => r.conf === 'Strong') ? 'bad' : 'warn',
+    // Changes that weren't read are a gap, never a quiet week.
+    if (cy.chgRead === false) s.gaps.push({ t: 'Security-relevant changes in the last 7 days', d: 'Not checked: the change list couldn’t be read from Liongard.' });
+    else s.checks.push(check('changes', 'Security-relevant changes in the last 7 days', recent.length, recent.some(r => r.conf === 'Strong') ? 'bad' : 'warn',
       recent.length ? `${recent.filter(r => r.conf === 'Strong').length} strong match${recent.filter(r => r.conf === 'Strong').length === 1 ? '' : 'es'}: ${names(recent.map(r => `${r.system}: ${String(r.name).replace(/^[^|:]+[|:]\s*/, '')}`), 3)}` : 'A quiet week',
       recent.map(r => ({ t: `${r.system}: ${String(r.name).replace(/^[^|:]+[|:]\s*/, '')}`, d: `${String(r.at).slice(0, 10)} · ${r.conf}${r.note ? ` · ${r.note}` : ''}` })), 'cyber', 'Confirm each change was planned; investigate any that weren’t.'));
     const blind = cy.posture.find(p => p.key === 'blind');
@@ -155,19 +157,23 @@ function compute(input) {
     s.open = open.length;
   }
   const act = sections.filter(s => s.state === 'act'), rev = sections.filter(s => s.state === 'review');
-  const month = String(P || new Date().toISOString()).slice(0, 7);
+  // The visit is this month's, whatever month the data is from: ticks belong to the day you do the work.
+  const dataMonth = String(P || new Date().toISOString()).slice(0, 7), month = String(input.asOf || P || new Date().toISOString()).slice(0, 7);
+  // What a client sees (PDF and Present) leaves out Liongard monitoring: that's the MSP's own housekeeping.
+  const forClient = s => s.key !== 'monitoring', tally = (list, sev) => list.reduce((n, s) => n + s.checks.filter(c => c.count && c.sev === sev).length, 0);
+  const actC = act.filter(forClient), revC = rev.filter(forClient);
   return {
-    environment: input.environment, pulledOn: P, source: input.source, month, sections, notCovered,
+    environment: input.environment, pulledOn: P, source: input.source, month, dataMonth, sections, notCovered,
     missing: sections.filter(s => !s.read).map(s => s.t),
     kpis: [
       { k: 'Checks run', v: sections.reduce((n, s) => n + s.checks.filter(c => c.count !== null).length, 0), s: `Across ${sections.filter(s => s.read).length} areas`, sev: 'info' },
-      { k: 'Need action', v: sections.reduce((n, s) => n + s.checks.filter(c => c.count && c.sev === 'bad').length, 0), s: act.length ? act.map(s => s.t).join(', ') : 'Nothing urgent', sev: act.length ? 'bad' : 'ok' },
-      { k: 'To review', v: sections.reduce((n, s) => n + s.checks.filter(c => c.count && c.sev === 'warn').length, 0), s: rev.length ? rev.map(s => s.t).join(', ') : 'Nothing to review', sev: rev.length ? 'warn' : 'ok' },
+      { k: 'Need action', v: sections.reduce((n, s) => n + s.checks.filter(c => c.count && c.sev === 'bad').length, 0), s: act.length ? act.map(s => s.t).join(', ') : 'Nothing urgent', sev: act.length ? 'bad' : 'ok', pv: tally(actC, 'bad'), ps: actC.map(s => s.t).join(', ') || 'Nothing urgent' },
+      { k: 'To review', v: sections.reduce((n, s) => n + s.checks.filter(c => c.count && c.sev === 'warn').length, 0), s: rev.length ? rev.map(s => s.t).join(', ') : 'Nothing to review', sev: rev.length ? 'warn' : 'ok', pv: tally(revC, 'warn'), ps: revC.map(s => s.t).join(', ') || 'Nothing to review' },
       { k: 'Monitoring gaps', v: sections.reduce((n, s) => n + s.gaps.length, 0) + notCovered.length, s: 'Checks Liongard couldn’t make: not problems', sev: 'none' },
     ],
     summary: [
-      act.length ? `Needs action this month: ${act.map(s => `${lower(s.t)} (${s.checks.filter(c => c.count && c.sev === 'bad').map(c => lower(c.t)).join(', ')})`).join('; ')}.` : 'Nothing needs urgent action this month.',
-      rev.length ? `To review: ${rev.map(s => lower(s.t)).join(', ')}.` : '',
+      actC.length ? `Needs action this month: ${actC.map(s => `${lower(s.t)} (${s.checks.filter(c => c.count && c.sev === 'bad').map(c => lower(c.t)).join(', ')})`).join('; ')}.` : 'Nothing needs urgent action this month.',
+      revC.length ? `To review: ${revC.map(s => lower(s.t)).join(', ')}.` : '',
       notCovered.length ? `Not covered by Liongard, so not checked here: ${notCovered.map(t => lower(t)).join(', ')}.` : '',
       sections.some(s => !s.read) ? `Couldn’t read: ${sections.filter(s => !s.read).map(s => lower(s.t)).join(', ')}. Refresh to try again.` : '',
     ].filter(Boolean),

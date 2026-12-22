@@ -8,14 +8,16 @@ const email = require('./email');
 const network = require('./network');
 const inspectors = require('./inspectors');
 const { profileOf } = require('../stack-catalog');
+const { evidence } = require('../stack');
+const { names } = require('../hints');
 
 const AREAS = [
   { key: 'threats', t: 'Threats & alerts', cats: ['Threats', 'Alerts'], page: 'cyber', parts: ['Cyber security'], tiles: ['threats', 'alerts'], ok: 'No active threats or open critical alerts' },
-  { key: 'identity', t: 'Identity & access', cats: ['Identity'], page: 'identity', parts: ['Identity & access'], tiles: ['privmfa', 'mfa'], ok: 'MFA, leavers and stale accounts look fine' },
-  { key: 'devices', t: 'Devices & patching', cats: ['Endpoints'], page: 'coverage', parts: ['Stack coverage'], tiles: ['edr', 'patch'], ok: 'Devices are managed, protected and supported' },
-  { key: 'email', t: 'Email & domains', cats: ['Email'], page: 'email', parts: ['Email & domain security'], ok: 'Domains are protected from spoofing' },
+  { key: 'identity', t: 'Identity & access', cats: ['Identity'], page: 'identity', parts: ['Identity & access'], tiles: ['privmfa', 'mfa', 'dark'], ok: 'Everyone checked has MFA, and no leaver or stale account was found' },
+  { key: 'devices', t: 'Devices & patching', cats: ['Endpoints'], page: 'coverage', parts: ['Stack coverage'], tiles: ['edr', 'patch', 'encrypt'], ok: 'Every device checked is managed, protected and supported' },
+  { key: 'email', t: 'Email & domains', cats: ['Email'], page: 'email', parts: ['Email & domains'], tiles: ['fwd'], ok: 'Domains are protected from spoofing' },
   { key: 'network', t: 'Network & firewalls', cats: ['Network'], page: 'network', parts: ['Network & firmware'], ok: 'No critical findings on the firewalls' },
-  { key: 'backup', t: 'Backup', cats: ['Backup'], page: 'coverage', parts: ['Stack coverage', 'Inspector health'], ok: 'Devices that need backup have it' },
+  { key: 'backup', t: 'Backup', cats: ['Backup'], page: 'coverage', parts: ['Stack coverage', 'Inspector health'], ok: 'No failed or overdue backup jobs reported' },
   { key: 'renewals', t: 'Renewals & licences', cats: ['Renewals', 'Licences'], page: 'lifecycle', parts: ['Lifecycle & renewals'], ok: 'Nothing expired or due in 30 days' },
   { key: 'monitoring', t: 'Liongard monitoring', cats: ['Monitoring'], page: 'inspectors', parts: ['Inspector health'], ok: 'Every inspector is returning data' },
 ];
@@ -51,6 +53,24 @@ function compute(input) {
     backup: backupNone,
   };
 
+  // The evidence rule: "Looks fine" only when the area's own tools were read and are current. gap[key] says why not.
+  const st = input.stack, quietTools = (pick, opt) => { if (!st) return ''; const e = evidence(st, pick, opt); return e.none || e.ok || !e.why ? '' : `Not checked: ${e.why}`; };
+  const quietNet = net ? net.cards.filter(c => c.quiet) : [];
+  const life = plan.missing.includes('Lifecycle & renewals') ? null : input.life;
+  const bkE = plan.backup && plan.backup.evidence, bkO = plan.backup && plan.backup.overdueEvidence;
+  const bkWhy = bkE && !bkE.ok && !bkE.none ? bkE.why : bkO && !bkO.ok && !bkO.none ? `whether any backup is overdue. ${bkO.why.charAt(0).toUpperCase()}${bkO.why.slice(1)}` : '';
+  const gap = {
+    email: em && !em.domains.length ? 'Not checked: no domains were read for this client' : quietTools(s => /Domain & DNS/.test(s.role || '')),
+    network: quietNet.length ? `Not checked: ${quietNet.length} of ${net.cards.length} network device${net.cards.length === 1 ? '' : 's'} didn’t return current data (${names(quietNet.map(c => c.site || c.name), 2)})` : '',
+    backup: bkWhy ? `Not checked: ${bkWhy}` : '',
+    renewals: life && !(st && st.metricCount) ? 'Not checked: renewal dates come from Liongard’s metrics, and none were read' : '',
+    monitoring: ih && !ih.rows.length ? 'Not checked: no inspectors were found for this client' : '',
+  };
+  // What "Backup looks fine" may claim: only the tools and servers that were really checked.
+  const cov = cy || !plan.missing.includes('Stack coverage') ? safe(require('./coverage').compute, input.cov) : null;
+  const need = cov ? cov.rows.filter(r => !r.stale && (r.required || []).includes('backup')) : [], got = need.filter(r => r.tools.backup === 'ok').length;
+  const bkOk = bkE && bkE.ok && bkO.ok ? `No failed or overdue backup jobs reported by ${names(plan.backup.evidence.current, 3)}${need.length ? `, and ${got} of ${need.length} device${need.length === 1 ? '' : 's'} the policy covers ${got === 1 ? 'is' : 'are'} in a backup tool` : ''}` : '';
+
   // Network titles name the firewall ("Fix FW-01 (Head office): …"): a device name, so the board gets the findings
   // only, and opens the client's Action plan unfiltered for them. `search` pre-fills that page's search box.
   const slim = x => x.cat === 'Network' ? `Fix firewall findings: ${String(x.title).split('): ').slice(1).join('): ') || 'see the Action plan'}` : x.title;
@@ -61,15 +81,17 @@ function compute(input) {
     // An area whose checks come from Cyber security tiles can't be judged when that part failed, and an area whose
     // coverage couldn't be worked out at all (notCovered null) is unread, not fine.
     const unread = a.parts.every(p => plan.missing.includes(p)) || (!notCovered[a.key] && unreadTiles.length > 0)
-      || (!cy && (a.tiles || []).length > 0) || notCovered[a.key] === null;
+      || (!cy && (a.tiles || []).length > 0) || notCovered[a.key] === null || (!notCovered[a.key] && !!gap[a.key]);
     const n = r => mine.filter(x => x.risk === r).length;
     const worst = mine[0];
     const state = mine.length ? (n('critical') || n('high') ? 'act' : 'review')
       : unread ? 'unknown' : notCovered[a.key] ? 'none' : 'ok';
     return {
       key: a.key, t: a.t, page: a.page, state, count: mine.length, critical: n('critical'), high: n('high'),
-      headline: worst ? worst.title : state === 'unknown' ? (unreadTiles[0] ? unreadTiles[0].detail : 'Couldn’t read this area from Liongard') : state === 'none' ? 'Not covered: no tool of this kind is connected for this client' : a.ok,
+      headline: worst ? worst.title : state === 'unknown' ? (unreadTiles[0] ? `${unreadTiles[0].title}: ${unreadTiles[0].detail.replace(/^N/, 'n')}` : gap[a.key] || 'Couldn’t read this area from Liongard') : state === 'none' ? 'Not covered: no tool of this kind is connected for this client' : a.key === 'backup' && bkOk ? bkOk : a.ok,
       why: worst ? worst.why : '',
+      // Problems found, but part of the area couldn't be checked: the card can say so without changing its state.
+      gap: worst && unread ? (unreadTiles[0] ? unreadTiles[0].detail : gap[a.key] || '') : '',
       // Who or what it affects, in words: the Identity card named people; now every card names
       // the accounts, devices, domains, alerts or items behind its problems. Not on the All clients board (board stays slim).
       who: worst ? who(worst) : '',
@@ -89,22 +111,23 @@ function compute(input) {
   // For the All clients board: the open actions in a slim shape (no affected people or devices) and what's coming due.
   // The Overview page itself ignores both; computing them here avoids a second Action plan per client.
   const areaOf = x => (AREAS.find(a => a.cats.includes(x.cat)) || {}).key || 'other';
-  const queue = open.map(x => ({ key: x.key, title: slim(x), search: x.cat === 'Network' ? '' : x.title, risk: x.risk, score: x.score, count: x.count, cat: x.cat, area: areaOf(x), page: x.page, status: x.status, quickWin: !!x.quickWin }));
+  const queue = open.map(x => ({ key: x.key, title: slim(x), search: x.cat === 'Network' ? '' : x.title, risk: x.risk, score: x.score, count: x.count, cat: x.cat, area: areaOf(x), page: x.page, status: x.status, quickWin: !!x.quickWin,
+    owner: x.owner, ticket: x.ticket || '', assignee: ((input.statuses || {})[x.key] || {}).owner || '' }));   // owner: the team; assignee: the person set in the Risk Queue
   return {
     environment: input.environment, pulledOn: plan.pulledOn, source: input.source, areas, first, missing: plan.missing, queue, due: plan.due || [], dates: plan.dates || [],
     kpis: [
       { k: 'Act now', v: by('act').length, s: by('act').length ? by('act').map(a => a.t).join(', ') : 'No area has critical or high-risk problems', sev: by('act').length ? 'bad' : 'ok' },
       { k: 'To review', v: by('review').length, s: by('review').length ? by('review').map(a => a.t).join(', ') : 'Nothing medium or low open', sev: by('review').length ? 'warn' : 'ok' },
-      { k: 'Not covered', v: by('none').length, s: by('none').length ? by('none').map(a => a.t).join(', ') : 'Every area has a tool reporting', sev: by('none').length ? 'none' : 'ok' },   // S1: not covered is neutral slate (dashed), not amber
+      { k: 'Not covered', v: by('none').length, s: by('none').length ? by('none').map(a => a.t).join(', ') : by('unknown').length ? `Every area has a tool, but ${by('unknown').length} couldn’t be checked: ${by('unknown').map(a => a.t).join(', ')}` : 'Every area has a tool reporting', sev: by('none').length || by('unknown').length ? 'none' : 'ok' },   // S1: not covered is neutral slate (dashed), not amber
       { k: 'Looks fine', v: by('ok').length, s: by('ok').length ? by('ok').map(a => a.t).join(', ') : 'No area is clear yet', sev: 'info' },
     ],
     // An executive overview, not a list the cards below repeat: where the client stands,
     // then the top three things to do this month, each with why it matters and who or what it affects.
     summary: [
-      by('act').length ? `${by('act').length} area${by('act').length > 1 ? 's need' : ' needs'} action now (${by('act').map(a => lowT(a.t)).join(', ')})${by('review').length ? `; ${by('review').length} to review (${by('review').map(a => lowT(a.t)).join(', ')})` : ''}.` : open.length ? `Nothing critical or high-risk is open${by('review').length ? `; ${by('review').length} area${by('review').length > 1 ? 's' : ''} to review (${by('review').map(a => lowT(a.t)).join(', ')})` : ''}.` : 'Nothing to fix from the data Liongard has for this client.',
+      by('act').length ? `${plan.reasons.length ? `${cyber.cap1(cyber.joinAnd(plan.reasons.slice(0, 2)))}. ` : ''}${by('act').length} area${by('act').length > 1 ? 's need' : ' needs'} action now (${by('act').map(a => lowT(a.t)).join(', ')})${by('review').length ? `; ${by('review').length} to review (${by('review').map(a => lowT(a.t)).join(', ')})` : ''}.` : open.length ? `Nothing critical or high-risk is open${by('review').length ? `; ${by('review').length} area${by('review').length > 1 ? 's' : ''} to review (${by('review').map(a => lowT(a.t)).join(', ')})` : ''}.` : 'Nothing to fix from the data Liongard has for this client.',
       ...first.slice(0, 3).map((x, i) => { const w = who(open.find(o => o.title === x.title) || {}); return `${i + 1}. ${x.title}${w && !x.title.includes(w) ? ` (${w})` : ''}. ${x.why}`; }),
       by('none').length ? `Not covered by Liongard, so a quiet result isn’t an all-clear: ${by('none').map(a => lowT(a.t)).join(', ')}.` : '',
-      by('unknown').length ? `Couldn’t read: ${by('unknown').map(a => lowT(a.t)).join(', ')}. Refresh to try again.` : '',
+      by('unknown').length ? `Couldn’t check: ${by('unknown').map(a => `${lowT(a.t)} (${a.headline.replace(/^(.*?: )?not checked: |^Not checked: /i, '')})`).join('; ')}.` : '',
     ].filter(Boolean),
   };
 }

@@ -9,11 +9,14 @@ const DEFAULT_STALE_DAYS = 90;   // accounts with no sign-in for this long are s
 const UD = require('./user-devices');
 
 async function collect(api, env) {
-  const [ids, sys, devices] = await Promise.all([api.inventory('identities', env.ID), api.systems(env.ID), api.inventory('devices', env.ID).catch(() => [])]);
+  // Reads that failed, by the fields they fill (last-good.js keeps the last good copy of each). Absent when all worked.
+  const failed = [], lost = (part, keys) => err => { failed.push({ part, keys, why: String(err.message || err) }); return null; };
+  const [ids, sys, devs] = await Promise.all([api.inventory('identities', env.ID), api.systems(env.ID), api.inventory('devices', env.ID).catch(lost('Device list', ['devices', 'inventory']))]);
+  const devices = devs || [];
   const duoSys = sys.find(s => s.enabled && s.inspector === 'Duo Security' && s.systemDetailId);
-  const duo = duoSys ? await api.evaluate(duoSys.systemDetailId, DUO_Q).catch(() => null) : null;
+  const duo = duoSys ? await api.evaluate(duoSys.systemDetailId, DUO_Q).catch(lost('Duo enrolment and bypass codes', ['duo'])) : null;
   // Who uses which device, from each RMM, EDR and MDM tool's own device list (see user-devices.js).
-  const links = await UD.collectLinks(api, sys).catch(() => []);
+  const links = await UD.collectLinks(api, sys, failed);
   return {
     environment: env,
     identities: ids.map(i => ({ id: i.ID, name: i.DisplayName || [i.FirstName, i.LastName].filter(Boolean).join(' ') || i.Username || i.Email, email: i.Email, username: i.Username,
@@ -25,6 +28,7 @@ async function collect(api, env) {
     inventory: devices.filter(d => d.InventoryState !== 'Archive').map(d => ({ id: d.ID, host: d.Hostname, os: d.OperatingSystem, type: d.Type, lastSeen: d.LastSeen })),
     links,
     duo, duoSys: duoSys ? { systemId: duoSys.systemId, systemDetailId: duoSys.systemDetailId } : null,
+    ...(failed.length ? { failed } : {}),
   };
 }
 
@@ -38,6 +42,11 @@ const tri = v => { if (typeof v === 'boolean') return v; if (v === 1 || v === 0)
 // L5 (local patch): systems that never report an MFA attribute (on-prem directory, Liongard agents' local accounts).
 const MFA_BLIND = /^(active directory|windows workstation|windows server|macos|linux)$/i;
 const SHARED = /^(info|office|reception|sales|accounts|billing|hr|support|helpdesk|help|noreply|no-reply|enquiries|contact|scanner|scans|marketing|jobs|careers|orders|invoices)@/i;
+// The two directories a leaver should be disabled in. "Disabled in one, enabled in the other" is a finding only when the
+// other one is current and reports every disabled account; otherwise the person is listed as not confirmed.
+const DIRS = [['Active Directory', /^active directory/i], ['Microsoft 365', /^microsoft 365/i]];
+const NOT_ACCESS = /knowbe4|dark web/i;   // a training seat or a breach listing isn't access
+const FRESH = ['Fresh', 'Due'];
 const BUILTIN = /^(administrator|guest|defaultaccount|wdagutilityaccount|krbtgt)$/i;
 
 // What kind of account this is. Admin-only and service accounts skew MFA and licence numbers if counted as people.
@@ -133,6 +142,36 @@ function mergeLocal(rows) {
   return out;
 }
 
+// Is MFA enforced, or only registered? Read from the tenant's own settings where a metric gives them.
+//   enforced  security defaults are on (every user registers, admins are always asked, others when Microsoft judges it
+//             necessary: learn.microsoft.com/entra/fundamentals/security-defaults), or an enabled Conditional Access
+//             policy asks every user for MFA on every app
+//   some      an enabled Conditional Access policy asks for MFA, but not shown to cover everyone
+//   off       security defaults are off and no Conditional Access policy is listed
+//   unknown   policies exist but the data doesn't show what they ask for
+const flat = x => { try { return typeof x === 'string' ? x : JSON.stringify(x); } catch { return ''; } };
+function caPolicy(x) {
+  const t = flat(x), o = x && typeof x === 'object' && !Array.isArray(x) ? x : null;
+  const state = o ? String(o.state ?? o.State ?? '') : (/\bstate\s*"?\s*[:=]\s*"?\s*([a-z]+)/i.exec(t) || [])[1] || '';
+  const grant = /"?(grant ?controls?|built ?in ?controls?|grants?)"?\s*[:=][^}]*\bmfa\b|authentication ?strength"?\s*[:=]\s*[{"[]/i.test(t);
+  // Everyone means: all users, all apps, nobody left out and no condition that narrows when it applies.
+  const users = /"?include ?users"?\s*[:=]\s*\[?\s*"?all\b/i.test(t), apps = /"?include ?applications"?\s*[:=]\s*\[?\s*"?all\b/i.test(t);
+  const out = /"?exclude ?(users|groups|roles|applications|guests\w*)"?\s*[:=]\s*\[?\s*"?[a-z0-9]/i.test(t), narrow = /"?(sign ?in ?risk ?levels?|user ?risk ?levels?|include ?locations|exclude ?locations|include ?platforms)"?\s*[:=]\s*\[?\s*"?(?!all\b)[a-z0-9]/i.test(t);
+  return { on: /^enabled$/i.test(state.trim()), mfa: grant, all: users && apps && !out && !narrow };
+}
+function enforcementOf(tenant) {
+  if (!tenant.length) return null;
+  const sd = tenant.filter(t => t.t === 'Security defaults'), ca = tenant.filter(t => t.t === 'Conditional access policies');
+  const from = [...new Set(tenant.map(t => t.inspector))].join(', '), out = (state, text) => ({ state, text, from });
+  if (sd.some(t => t.v === 'On')) return out('enforced', 'MFA is enforced in Microsoft 365 by security defaults (admins every time, other people when Microsoft asks for it)');
+  const pol = ca.flatMap(t => t.policies || []), on = pol.filter(p => p.on && p.mfa), n = ca.reduce((a, t) => a + (+t.v || 0), 0);
+  if (on.some(p => p.all)) return out('enforced', 'MFA is enforced in Microsoft 365 by a Conditional Access policy for every user and app');
+  if (on.length) return out('some', `${on.length} Conditional Access polic${on.length === 1 ? 'y asks' : 'ies ask'} for MFA in Microsoft 365, but not shown to cover every user and app`);
+  if (n) return out('unknown', `${n} Conditional Access polic${n === 1 ? 'y is' : 'ies are'} listed, but the data doesn’t show that MFA is required, so this counts registration only`);
+  if (sd.length && ca.length) return out('off', 'Security defaults are off and no Conditional Access policy is listed, so MFA is registered but not enforced in Microsoft 365');
+  return out('unknown', sd.length ? 'Security defaults are off in Microsoft 365 and Conditional Access wasn’t read, so this counts registration only' : 'This counts MFA registration, not enforcement');
+}
+
 function compute(input) {
   const STALE_DAYS = (input.thresholds && input.thresholds.account) || DEFAULT_STALE_DAYS;   // Settings › Defaults
   const now = input.pulledOn ? new Date(input.pulledOn) : new Date();
@@ -150,12 +189,16 @@ function compute(input) {
   }
   const find = x => { for (const v of idsOf(x)) { const i = index.get(key(v)) || index.get(key(v).split('@')[0]); if (i) return i; } return null; };
 
+  // Someone called disabled must be matched by more than a name two people share.
+  const nameCount = new Map(); for (const i of live) nameCount.set(key(i.name), (nameCount.get(key(i.name)) || 0) + 1);
+  const findSure = x => { for (const v of idsOf(x)) { if (nameCount.get(key(v)) > 1) continue; const i = index.get(key(v)) || index.get(key(v).split('@')[0]); if (i) return i; } return null; };
+
   // ---------- What each system's metrics say about people ----------
   const st = input.stack;
   const per = new Map();   // identity id -> facts
   const facts = i => per.get(i.id) || per.set(i.id, { admin: [], nomfa: [], disabledIn: [], staleIn: [], stalePwd: false, neverExpires: false, darkweb: [], training: [], presentIn: [] }).get(i.id);
   const adminMap = new Map();   // system -> rows
-  const tenant = [];
+  const tenant = [], disabledRead = new Map(), sharedMail = new Set();   // inspector -> { all: every disabled account is listed }
   if (st) {
     const sysById = new Map(st.systems.filter(s => s.systemId).map(s => [s.systemId, s]));
     for (const [sid, metrics] of st.metricsBySys) {
@@ -164,12 +207,20 @@ function compute(input) {
         const n = m.n || '';
         // Tenant-level identity settings.
         if (/security defaults enabled/i.test(n) && typeof m.v !== 'object') tenant.push({ t: 'Security defaults', v: /true|yes|enabled/i.test(String(m.v)) ? 'On' : 'Off', system: s.name, inspector: s.inspector, systemId: s.systemId, systemDetailId: s.systemDetailId });
-        if (/conditional access polic(y|ies) list/i.test(n) && Array.isArray(m.v)) tenant.push({ t: 'Conditional access policies', v: String(m.len || m.v.length), system: s.name, inspector: s.inspector, systemId: s.systemId, systemDetailId: s.systemDetailId });
+        if (/conditional access polic(y|ies) list/i.test(n) && Array.isArray(m.v)) tenant.push({ t: 'Conditional access policies', v: String(m.len || m.v.length), policies: m.v.map(caPolicy), system: s.name, inspector: s.inspector, systemId: s.systemId, systemDetailId: s.systemDetailId });
+        // An empty list isn't collected (stack.js), so a count of 0 is the only way to know there are no policies.
+        if (/conditional access polic/i.test(n) && /count|number|total/i.test(n) && !/disabled|report.?only|\boff\b/i.test(n) && !Array.isArray(m.v) && String(m.v).trim() !== '' && +m.v === 0) tenant.push({ t: 'Conditional access policies', v: '0', policies: [], system: s.name, inspector: s.inspector, systemId: s.systemId, systemDetailId: s.systemDetailId });
+        // Which systems say who is disabled, and whether the list is whole (long lists are cut; a count of 0 is an answer).
+        if (/disabled (users?|accounts?)/i.test(n) && !/guest account/i.test(n) && FRESH.includes(s.health)) {
+          const all = Array.isArray(m.v) ? !(m.len > m.v.length) : +m.v === 0 && String(m.v).trim() !== '';
+          disabledRead.set(s.inspector, { all: all || !!(disabledRead.get(s.inspector) || {}).all });
+        }
+        if (/shared mailbox/i.test(n) && Array.isArray(m.v)) for (const item of regroup(m.v)) { const w = find(item); if (w) sharedMail.add(w.id); }
         if (!Array.isArray(m.v)) continue;
         const L = LISTS.find(l => l.re.test(n) && (!l.not || !l.not.test(n)) && (!l.insp || l.insp.test(s.inspector)));
         if (!L) continue;
         for (const item of regroup(m.v)) {
-          const who = find(item);
+          const who = L.kind === 'disabled' ? findSure(item) : find(item);
           if (L.kind === 'admin') {
             const rows = adminMap.get(s.name) || adminMap.set(s.name, { system: s.name, inspector: s.inspector, systemId: s.systemId, systemDetailId: s.systemDetailId, admins: new Map() }).get(s.name);
             const k = who ? who.id : lc(label(item));
@@ -202,12 +253,38 @@ function compute(input) {
   const longBypass = bypass.filter(b => b.daysLeft == null || b.daysLeft > 30);
   const duoOf = i => duoUsers.find(u => lc(u.e) === lc(i.email) || lc(u.u) === lc(i.username) || lc(u.u) === lc(i.name));
 
+  // ---------- Leavers: Active Directory against Microsoft 365, and both against every other tool ----------
+  const nameOfDir = x => (DIRS.find(d => d[1].test(x)) || [])[0] || null;
+  const dirs = new Map(DIRS.map(([name, re]) => {
+    const sys = (st ? st.systems : []).filter(s => re.test(s.inspector) && s.health !== 'Inactive'), cur = sys.filter(s => FRESH.includes(s.health));
+    const at = cur.map(s => s.lastGood).filter(Boolean).sort().pop() || null;
+    const read = [...disabledRead].filter(([k]) => re.test(k)).some(([, v]) => v.all);
+    return [name, { known: sys.length > 0 || live.some(i => (i.sources || []).some(x => re.test(x))), current: cur.length > 0, at, read, last: sys.map(s => s.lastGood).filter(Boolean).sort().pop() || null }];
+  }));
+  // One disabled person: where they're still enabled (confirmed), and why the other directory couldn't be judged.
+  // Cloud-only and on-premises-only accounts are in one directory, so there is nothing to compare. A person is only
+  // compared when Liongard itself links the one identity to both directories, never on a matching name.
+  function otherDir(i, f) {
+    const inDirs = [...new Set((i.sources || []).map(nameOfDir).filter(Boolean))], off = [...new Set(f.disabledIn.map(nameOfDir).filter(Boolean))];
+    if (inDirs.length < 2) return { still: [], why: '' };
+    const rest = inDirs.filter(d => !off.includes(d));
+    if (!rest.length) return { still: [], why: '' };
+    if (!off.length) return { still: [], why: `Disabled, but Liongard doesn’t say in which of ${inDirs.join(' and ')}` };
+    const y = rest[0], Y = dirs.get(y), X = dirs.get(off[0]);
+    if (!Y.current) return { still: [], why: `${y} hasn’t reported${Y.last ? ` since ${fmt(Y.last)}` : ' recently'}, so whether they’re disabled there isn’t known` };
+    if (!Y.read) return { still: [], why: `${y} doesn’t report every disabled account, so whether they’re disabled there isn’t known` };
+    // Directory sync takes time: a much older read of the other directory proves nothing about a new leaver.
+    if (X && X.at && Y.at && new Date(X.at) - new Date(Y.at) > 864e5) return { still: [], why: `${y} was last read on ${fmt(Y.at)}, before ${off[0]}, so the change may not have reached it` };
+    if (y === 'Microsoft 365' && sharedMail.has(i.id)) return { still: [], why: 'Listed as a shared mailbox in Microsoft 365: check that sign-in is blocked' };
+    return { still: [y], why: '' };
+  }
+
   // ---------- One row per account ----------
   const friendly = l => /^Microsoft_Teams_Enterprise/i.test(l) ? 'Microsoft Teams Enterprise' : String(l).replace(/_/g, ' ').replace(/\s+New$/i, '');
   const rows = mergeLocal(live.map(i => {
     const f = per.get(i.id) || { admin: [], nomfa: [], disabledIn: [], staleIn: [], stalePwd: false, neverExpires: false, darkweb: [], training: [], presentIn: [] };
     const d = duoOf(i);
-    const duoState = d ? (tri(d.enr) === true ? 'enrolled' : tri(d.enr) === false ? 'not-enrolled' : 'unknown') : '';   // L7: was enrolled unless exactly false
+    const duoState = d ? (tri(d.enr) === true ? 'enrolled' : tri(d.enr) === false ? 'not-enrolled' : 'unknown') : '';   // was enrolled unless exactly false
     const kind = kindOf(i);
     const lastLogin = i.lastLogin && new Date(i.lastLogin).getUTCFullYear() > 2000 ? i.lastLogin : null;   // 1970 means never
     const lastDays = days(lastLogin);
@@ -215,7 +292,7 @@ function compute(input) {
     const privileged = yes(i.privileged) || f.admin.length > 0;
     // MFA by system: what each system says, so "partial" can say where it's missing.
     const mfaBy = [...new Set([...f.nomfa, ...(duoState === 'not-enrolled' ? ['Duo Security'] : [])])];
-    // L5: Liongard's reconciled "PARTIAL" can come from a system that has no MFA attribute at all (on-prem AD). With
+    // Liongard's reconciled "PARTIAL" can come from a system that has no MFA attribute at all (on-prem AD). With
     // exactly one MFA-capable source, no system naming a gap and a blind source present, that capable source holds the
     // MFA: the blind system doesn't count against the person.
     const blind = (i.sources || []).filter(x => MFA_BLIND.test(x)), capable = (i.sources || []).filter(x => !MFA_BLIND.test(x));
@@ -224,12 +301,14 @@ function compute(input) {
     const recent = lastDays != null && lastDays <= 30;
     const stale = enabled && ((lastDays != null && lastDays > STALE_DAYS) || (f.staleIn.length > 0 && !recent) || /dormant|inactive|stale/i.test(i.activity || ''));
     const staleConflict = enabled && f.staleIn.length > 0 && recent;
-    const otherAccess = !enabled && !BUILTIN.test(i.username || i.name || '') && ['Person', 'Admin account'].includes(kind) ? [...new Set([...i.sources, ...f.presentIn, ...f.admin.map(a => a.inspector)])].filter(x => !/active directory|microsoft 365|knowbe4|dark web/i.test(x) && !f.disabledIn.includes(x)) : [];
+    const leaver = !enabled && !BUILTIN.test(i.username || i.name || '') && ['Person', 'Admin account'].includes(kind);
+    const dir = leaver ? otherDir(i, f) : { still: [], why: '' };
+    const otherAccess = leaver ? [...dir.still, ...new Set([...i.sources, ...f.presentIn, ...f.admin.map(a => a.inspector)])].filter(x => dir.still.includes(x) || (!nameOfDir(x) && !NOT_ACCESS.test(x) && !f.disabledIn.includes(x))) : [];
     const devs = (input.devices || []).filter(dv => { const u = lc(dv.user).replace(/^.*\\/, ''); return u && (u === lc(i.username).split('@')[0] || u === lc(i.email).split('@')[0] || u === lc(i.email) || lc(dv.user) === lc(i.name)); }).map(dv => ({ id: dv.id, host: String(dv.host || '').split('.')[0].toUpperCase() }));
     return {
       id: i.id, name: i.name, email: i.email, username: i.username, kind, msp: isMsp(i), department: i.department,
       sources: i.sources, sourceRefs: i.sourceRefs, licences: i.licences.map(friendly), mfa: mfaEff || '', mfaReported: i.mfa || '', mfaBlind: mfaEff !== i.mfa ? blind : [], mfaMissingIn: mfaBy, duo: duoState,
-      privileged, admin: f.admin, enabled, disabledIn: f.disabledIn, otherAccess, activity: i.activity || '', lastLogin, days: lastDays,
+      privileged, admin: f.admin, enabled, disabledIn: f.disabledIn, otherAccess: [...new Set(otherAccess)], leaverNote: dir.why, activity: i.activity || '', lastLogin, days: lastDays,
       stale, staleConflict, staleIn: f.staleIn, stalePwd: f.stalePwd, neverExpires: f.neverExpires, darkweb: f.darkweb, training: [...new Set(f.training)], devices: devs, state: i.state,
     };
   })).sort((a, b) => (b.privileged - a.privileged) || ((a.mfa === 'NO' ? 0 : 1) - (b.mfa === 'NO' ? 0 : 1)) || a.name.localeCompare(b.name));
@@ -278,12 +357,19 @@ function compute(input) {
     .map(f => ({ admin: ADMIN_MFA.test(f.label), n: +f.value, label: f.label, inspector: f.inspector, system: f.system, systemId: f.systemId, systemDetailId: f.systemDetailId })) : [];
   const toolNote = list => list.length ? `Tools’ own counts (all account types): ${list.map(f => `${f.inspector} ${f.n}`).join(', ')}` : '';
   const leavers = rows.filter(r => !r.enabled && r.otherAccess.length);
+  // What was compared, said wherever leavers are counted, so "none" never reads as "every system".
+  const compared = [...new Set(live.flatMap(i => i.sources || []).concat([...per.values()].flatMap(f => [...f.disabledIn, ...f.presentIn, ...f.admin.map(a => a.inspector)])))].filter(x => x && !NOT_ACCESS.test(x)).sort();
+  const unsure = rows.filter(r => !r.enabled && r.leaverNote && !r.otherAccess.length);
+  const has = n => dirs.get(n).known;
+  const leaverInfo = { systems: compared, unsure: unsure.map(r => r.id),
+    notes: DIRS.map(([n]) => n).filter((n, i, all) => !has(n) && has(all[1 - i])).map(n => `${n} wasn’t read, so accounts there weren’t compared`) };
+  const enforcement = enforcementOf(tenant);
   const stale = rows.filter(r => r.stale && r.kind !== 'Service');
   const licensed = rows.filter(r => r.licences.length);
   const licDisabled = licensed.filter(r => !r.enabled), licStale = licensed.filter(r => r.stale), licShared = licensed.filter(r => r.enabled && (r.kind === 'Shared' || r.kind === 'Admin account'));
   const mspNoMfa = rows.filter(r => r.msp && r.enabled && (r.mfa === 'NO' || r.mfaMissingIn.length));
-  const notEnrolled = duoUsers.filter(u => tri(u.enr) === false);   // L7: "False", "FALSE" too
-  const enrolUnknown = duoUsers.filter(u => tri(u.enr) === null);   // L7: missing or unreadable: unknown, never enrolled
+  const notEnrolled = duoUsers.filter(u => tri(u.enr) === false);   // "False", "FALSE" too
+  const enrolUnknown = duoUsers.filter(u => tri(u.enr) === null);   // missing or unreadable: unknown, never enrolled
 
   // Admin map: who can administer what, across every system that lists admins.
   const admins = [...adminMap.values()].map(a => ({ ...a, admins: [...a.admins.values()].map(x => {
@@ -295,7 +381,8 @@ function compute(input) {
   const groups = [];
   const G = (key, title, sev, items, why) => { if (items.length) groups.push({ key, title, sev, items, why }); };
   G('adminmfa', 'Admins without MFA', 'bad', adminsNoMfa.map(r => ({ t: r.name, d: r.mfaMissingIn.length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : MFA_WORDS[r.mfa] || 'MFA not reported', identityId: r.id, admin: r.admin.map(a => a.system).join(', ') })), 'Admin accounts are the ones attackers want.');
-  G('leavers', 'Disabled but still has access elsewhere', 'bad', leavers.map(r => ({ t: r.name, d: `Disabled${r.disabledIn.length ? ` in ${r.disabledIn.join(', ')}` : ''}, still in ${r.otherAccess.join(', ')}`, identityId: r.id })), 'Remove leavers from every tool, not just the directory.');
+  G('leavers', 'Disabled but still has access elsewhere', 'bad', leavers.map(r => ({ t: r.name, d: `Disabled${r.disabledIn.length ? ` in ${r.disabledIn.join(', ')}` : ''}, still in ${r.otherAccess.join(', ')}`, identityId: r.id })), 'Remove leavers from every tool, not just one directory. Someone disabled in the last day may still be waiting for directory sync: check again after the next inspection.');
+  G('leaverunsure', 'Leavers that couldn’t be confirmed', 'warn', unsure.map(r => ({ t: r.name, d: r.leaverNote, identityId: r.id })), 'These people are disabled in one place, but another system’s state isn’t known.');
   G('msp', 'MSP accounts without MFA', 'bad', mspNoMfa.map(r => ({ t: r.name, d: r.mfaMissingIn.length ? `No MFA in ${r.mfaMissingIn.join(', ')}` : MFA_WORDS[r.mfa] || 'MFA not reported', identityId: r.id })), 'Your own accounts reach every client; they need MFA first.');
   G('bypass', 'Duo bypass codes and enrolment', 'warn', [...longBypass.map(b => ({ t: b.u || b.e, d: `Bypass code ${b.daysLeft != null ? `valid for ${b.daysLeft} more days` : 'with no expiry'}, created ${fmt(b.created)}${b.by ? ` by ${b.by}` : ''}` })), ...notEnrolled.map(u => ({ t: u.u || u.e, d: 'Not enrolled in Duo' })), ...enrolUnknown.map(u => ({ t: u.u || u.e, d: 'Duo enrolment not reported' }))], 'A long-lived bypass is an easy way around MFA.');
   G('stale', `No sign-in for ${STALE_DAYS}+ days, or reported stale`, 'warn', stale.map(r => ({ t: r.name, d: `${r.lastLogin ? `Last sign-in ${fmt(r.lastLogin)}` : 'No sign-in recorded'}${r.staleIn.length ? ` · reported stale by ${r.staleIn.join(', ')}` : ''}`, identityId: r.id })), 'Disable accounts nobody uses.');
@@ -310,11 +397,18 @@ function compute(input) {
   // monitoring gap) apart from "no MFA" (a confirmed problem); setup prompts never reach a client report.
   const noMfa = [...adminsNoMfa, ...usersNoMfa.filter(r => !adminsNoMfa.includes(r))];
   const noData = enabledHumans.length - judged.length;
+  const adminsNoData = rows.filter(r => r.enabled && r.privileged && !adminsNoMfa.includes(r) && r.mfa !== 'YES');   // never "has MFA"
+  // A zero is green only when an identity source was read and is current.
+  const idSys = st ? st.systems.filter(s => (s.caps || []).includes('identity') && s.health !== 'Inactive') : [];
+  const quiet = idSys.length && !idSys.some(s => FRESH.includes(s.health)) ? idSys.slice().sort((a, b) => String(b.lastGood || '').localeCompare(String(a.lastGood || '')))[0] : null;
+  const zero = (tile, def) => (quiet && !(+tile.v > 0) && tile.v !== '—' ? { ...tile, v: '—', sev: 'none', s: `Not checked: ${quiet.inspector} hasn’t reported${quiet.lastGood ? ` since ${fmt(quiet.lastGood)}` : ' yet'}${def ? `. ${def}` : ''}` } : tile);
   const tally = list => { const c = new Map(); for (const r of list) for (const t of r.otherAccess) c.set(t, (c.get(t) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, n]) => `${n} in ${t}`).join(', '); };
   const summary = [
-    adminsNoMfa.length ? `${adminsNoMfa.length} account${adminsNoMfa.length > 1 ? 's with admin rights lack' : ' with admin rights lacks'} MFA somewhere: ${names(adminsNoMfa.map(r => r.name))}.` : nAdmins ? 'Every admin has MFA.' : 'No accounts with admin rights were found, so admin MFA can’t be checked.',
+    adminsNoMfa.length ? `${adminsNoMfa.length} account${adminsNoMfa.length > 1 ? 's with admin rights lack' : ' with admin rights lacks'} MFA somewhere: ${names(adminsNoMfa.map(r => r.name))}.` : nAdmins && adminsNoData.length ? `No admin is known to lack MFA, but ${adminsNoData.length} of ${nAdmins} ${adminsNoData.length === 1 ? 'has' : 'have'} no MFA data.` : nAdmins ? 'Every admin has MFA registered.' : 'No accounts with admin rights were found, so admin MFA can’t be checked.',
     judged.length ? (usersNoMfa.length ? `${usersNoMfa.length} user${usersNoMfa.length > 1 ? 's don’t' : ' doesn’t'} have MFA in every system (missing in ${[...new Set(usersNoMfa.flatMap(r => r.mfaMissingIn))].slice(0, 3).join(', ') || 'every system'}): ${names(usersNoMfa.map(r => r.name))}.` : 'Every user Liongard can check has MFA.') : 'No MFA data reported, so MFA can’t be checked.',
     leavers.length ? `${leavers.length} disabled account${leavers.length > 1 ? 's are' : ' is'} still active in other tools (${tally(leavers)}): ${names(leavers.map(r => r.name))}.` : '',
+    unsure.length ? `${unsure.length} leaver${unsure.length > 1 ? 's' : ''} couldn’t be confirmed in every system: ${names(unsure.map(r => r.name))}.` : '',
+    enforcement ? `${enforcement.text}.` : '',
     stale.length ? `${stale.length} enabled account${stale.length > 1 ? 's haven’t' : ' hasn’t'} signed in for ${STALE_DAYS}+ days or ${stale.length > 1 ? 'are' : 'is'} reported stale: ${names(stale.map(r => r.name))}.` : '',
     noData ? `Not a confirmed problem: ${noData} ${noData === 1 ? 'person has' : 'people have'} no MFA data in Liongard, so ${noData === 1 ? 'their' : 'their'} MFA can’t be checked.` : '',
     !(msp.domains || []).length && !(msp.names || []).length ? MSP_HINT + 'Tell the app your MSP’s domains to see which accounts belong to you.' : `${rows.filter(r => r.msp).length} MSP account${rows.filter(r => r.msp).length === 1 ? '' : 's'}${mspNoMfa.length ? `, ${mspNoMfa.length} without MFA` : ''}.`,
@@ -327,16 +421,17 @@ function compute(input) {
       // One denominator for "people" on every tile: the active people and admin accounts on the People tile.
       { k: 'MFA everywhere', v: judged.length ? `${Math.round(everywhere.length / enabledHumans.length * 100)}%` : '—', s: `${everywhere.length} of ${enabledHumans.length} people have MFA in every system${enabledHumans.length - judged.length ? ` · ${enabledHumans.length - judged.length} with no MFA data` : ''}`, sev: judged.length && everywhere.length === enabledHumans.length ? 'ok' : 'warn' },
       // Nothing to judge is no evidence (—), never a green zero: 0 of 0 isn't "everyone has MFA".
-      { k: 'Admins without MFA', v: nAdmins ? adminsNoMfa.length : '—', s: [nAdmins ? `of ${nAdmins} accounts with admin rights` : 'No accounts with admin rights found', toolNote(toolMfa.filter(f => f.admin))].filter(Boolean).join('. '), sev: adminsNoMfa.length ? 'bad' : nAdmins ? 'ok' : 'info' },
-      { k: 'Users without MFA', v: judged.length || usersNoMfa.length ? usersNoMfa.length : '—', s: [usersNoMfa.length ? 'No MFA, or not in every system' : judged.length ? 'Every user has MFA' : 'No MFA data for any user', toolNote(toolMfa.filter(f => !f.admin))].filter(Boolean).join('. '), sev: usersNoMfa.length ? 'warn' : judged.length ? 'ok' : 'info' },
-      { k: 'Leavers with access', v: leavers.length, s: 'Disabled but still in other tools', sev: leavers.length ? 'bad' : 'ok' },
-      { k: 'Stale accounts', v: stale.length, s: `No sign-in for ${STALE_DAYS}+ days, or reported stale (licence use is counted on Licences)`, sev: stale.length ? 'warn' : 'ok' },
-      { k: 'Duo bypass codes', v: bypass.length, s: input.duo ? `${longBypass.length} valid for more than 30 days` : 'No Duo inspector', sev: longBypass.length ? 'warn' : 'ok' },
+      zero({ k: 'Admins without MFA', v: nAdmins ? adminsNoMfa.length : '—', s: [nAdmins ? `of ${nAdmins} accounts with admin rights${adminsNoData.length ? `, ${adminsNoData.length} with no MFA data` : ''}` : 'No accounts with admin rights found', toolNote(toolMfa.filter(f => f.admin))].filter(Boolean).join('. '), sev: adminsNoMfa.length ? 'bad' : !nAdmins ? 'info' : adminsNoData.length ? 'warn' : 'ok' }),
+      zero({ k: 'Users without MFA', v: judged.length || usersNoMfa.length ? usersNoMfa.length : '—', s: [usersNoMfa.length ? 'No MFA, or not in every system' : judged.length ? 'Every user has MFA' : 'No MFA data for any user', toolNote(toolMfa.filter(f => !f.admin))].filter(Boolean).join('. '), sev: usersNoMfa.length ? 'warn' : judged.length ? 'ok' : 'info' }),
+      zero({ k: 'Leavers with access', v: leavers.length || compared.length > 1 ? leavers.length : '—', s: compared.length > 1 ? `Disabled but still active in another system${unsure.length ? `. ${unsure.length} couldn’t be confirmed` : ''}` : 'Fewer than two systems list accounts, so there is nothing to compare', sev: leavers.length ? 'bad' : compared.length < 2 ? 'none' : unsure.length ? 'warn' : 'ok' }),
+      zero({ k: 'Stale accounts', v: rows.length ? stale.length : '—', s: `No sign-in for ${STALE_DAYS}+ days, or reported stale (licence use is counted on Licences)`, sev: stale.length ? 'warn' : rows.length ? 'ok' : 'none' }, `No sign-in for ${STALE_DAYS}+ days, or reported stale`),
+      { k: 'Duo bypass codes', v: input.duo ? bypass.length : '—', s: input.duo ? `${longBypass.length} valid for more than 30 days` : input.duoSys ? 'Couldn’t read Duo from Liongard' : 'No Duo inspector', sev: longBypass.length ? 'warn' : input.duo ? 'ok' : 'none' },
     ],
-    groups, rows, admins, tenant, kindsCount, bypass, userDevices,
+    leavers: leaverInfo, mfaEnforcement: enforcement,
+    groups, rows, admins, tenant: tenant.map(({ policies, ...t }) => t), kindsCount, bypass, userDevices,
     // One MFA answer shared with Cyber security and Compliance.
     mfa: { admins: adminsNoMfa.map(r => r.id), users: usersNoMfa.map(r => r.id), tools: toolMfa,
-      // L5: the people judged (MFA data in at least one system), those with MFA everywhere, and those with no MFA data.
+      // the people judged (MFA data in at least one system), those with MFA everywhere, and those with no MFA data.
       judged: judged.map(r => r.id), everywhere: everywhere.map(r => r.id), noData: enabledHumans.filter(r => !judged.includes(r)).map(r => r.id) },
     // Kept for pages built on this one.
     attention: groups.flatMap(g => g.items.map(i => ({ sev: g.sev, t: `${i.t}: ${g.title.toLowerCase()}.`, d: i.d }))),
@@ -346,4 +441,4 @@ function compute(input) {
 function fmt(iso) { const d = new Date(typeof iso === 'number' || /^\d+$/.test(String(iso)) ? (+iso < 1e12 ? +iso * 1000 : +iso) : iso);   // Duo uses epoch seconds
   return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
 
-module.exports = { id: 'identity', usesStack: true, collect, compute, kindOf, idsOf };
+module.exports = { id: 'identity', usesStack: true, collect, compute, kindOf, idsOf, caPolicy, enforcementOf };

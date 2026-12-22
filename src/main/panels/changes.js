@@ -83,8 +83,10 @@ function compute(input) {
   }).sort((a, b) => (b.total - b.routine) - (a.total - a.routine) || b.total - a.total);
 
   // What each change did (shared with Cyber security); countdowns and counters are routine too.
-  const { delta, weakenings } = require('./cyber');   // required here, not at the top: cyber.js requires this file
-  for (const d of dets) { d.delta = delta(d.patch || []); d.summary = summarize(d.name, d.delta, weakenings); if (d.delta.counterOnly && !/gpo|group policy/i.test(d.name) && !weakenings(d.delta.changed).length) d.routine = true; }
+  const { delta, weakenings, classify, isGuarded } = require('./cyber');   // required here, not at the top: cyber.js requires this file
+  for (const d of dets) { d.delta = delta(d.patch || []); d.summary = summarize(d.name, d.delta, weakenings); if (d.delta.counterOnly && !/gpo|group policy/i.test(d.name) && !weakenings(d.delta.changed).length) d.routine = true;
+    // A protection or admin right that changed is never routine, however often it happens.
+    if (d.routine) { const full = diffText(d.patch || [], true); if (isGuarded({ name: d.name, ...classify({ ...d, fullBefore: full.before, fullAfter: full.after }) })) d.routine = false; } }
   // Recount each system now that counter-only changes are marked routine too, so "Busiest system" matches its list.
   for (const x of sources) {
     const g = dets.filter(d => d.source === x.source);
@@ -98,27 +100,35 @@ function compute(input) {
   const real = dets.filter(d => !d.routine).sort((a, b) => b.at.localeCompare(a.at));
   // Only whole change types that recur count as routine sources (Cyber security filters on these); a single counter-only
   // change is hidden here without hiding real changes of the same type.
-  const routineSources = [...new Set(dets.filter(d => routineKeys.has(`${d.source}\u0000${d.name}`)).map(d => `${d.source}: ${d.name}`))];
+  const routineSources = [...new Set(dets.filter(d => d.routine && routineKeys.has(`${d.source}\u0000${d.name}`)).map(d => `${d.source}: ${d.name}`))];
+  const { evidence } = require('../stack');
+  const ev = input.stack ? evidence(input.stack, s => (s.caps || []).some(c => ['identity', 'security', 'email', 'network'].includes(c)), { any: true }) : null;
+  const worse = real.filter(d => d.summary.tone === 'risk'), plainN = n => String(n).replace(/^[^|:]+[|:]\s*/, '').replace(/\s*\|\s*/g, ': '), on = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const last7 = real.filter(d => (new Date(input.pulledOn || Date.now()) - new Date(d.at)) / 864e5 <= 7).length;
   return {
     environment: input.environment, pulledOn: input.pulledOn, source: input.source, since: input.since, windowDays: WINDOW_DAYS,
     kpis: [
       { k: `Changes in ${WINDOW_DAYS} days`, v: dets.length, s: `Across ${sources.length} systems`, sev: 'info' },
       { k: 'Excluding routine churn', v: real.length, s: routineSources.length ? `${dets.length - real.length} routine changes hidden` : 'No routine churn found', sev: 'info' },
-      { k: 'Last 7 days', v: last7, s: last7 ? 'Non-routine changes this week' : 'Quiet week', sev: 'info' },
+      { k: 'Last 7 days', v: last7, s: last7 ? 'Non-routine changes this week' : ev && ev.why && !ev.none ? `None recorded, but ${ev.silent.length} tool${ev.silent.length === 1 ? '' : 's'} not reporting` : 'Quiet week', sev: 'info' },
       { k: 'Busiest system', v: sources[0] ? sources[0].total - sources[0].routine : 0, s: sources[0] ? sources[0].source : '—', sev: 'info' },
     ],
     sources, routineSources,
     // Every change behind the first tile (routine ones marked), so its drill-down lists exactly what it counts.
     all: dets.map(d => ({ at: d.at, day: d.day, source: d.source, name: d.name, routine: !!d.routine, summary: d.summary, systemId: d.systemId, systemDetailId: d.systemDetailId })).sort((a, b) => String(b.at).localeCompare(String(a.at))),
     feed: real.slice(0, 500).map(d => ({ at: d.at, source: d.source, inspector: d.inspector, name: d.name, summary: d.summary, before: d.before, after: d.after, systemId: d.systemId, systemDetailId: d.systemDetailId,
+      ...(input.withLines ? { lines: [...d.delta.added.map(x => `Added: ${x}`), ...d.delta.removed.map(x => `Removed: ${x}`), ...d.delta.changed.map(c => `${c.key}: ${c.from} → ${c.to}`)] } : {}),   // Lookup finds people and devices in the whole change
       added: counted(d.delta.added).slice(0, 10), removed: counted(d.delta.removed).slice(0, 10), changed: d.delta.changed.slice(0, 8), more: Math.max(0, d.delta.added.length - 10) + Math.max(0, d.delta.removed.length - 10) })),
+    worse: worse.length,
     summary: [
+      // The verdict says whether anything looks worse, and what; the counts are on the tiles.
+      worse.length ? `${worse.length} change${worse.length === 1 ? '' : 's'} look${worse.length === 1 ? 's' : ''} worse for security, the latest ${plainN(worse[0].name)} on ${worse[0].source} (${on(worse[0].at)}).` : real.length ? 'No change in this period looks worse for security.' : 'No real changes were recorded in this period.',
       `${real.length} real change${real.length === 1 ? '' : 's'} in ${WINDOW_DAYS} days across ${new Set(real.map(d => d.source)).size} systems${dets.length - real.length ? `, plus ${dets.length - real.length} routine ones hidden (counters, countdowns and daily churn)` : ''}.`,
-      last7 ? `${last7} in the last 7 days; busiest system ${sources[0] ? sources[0].source : '—'}.` : 'A quiet week: no real changes in the last 7 days.',
+      last7 ? `${last7} in the last 7 days; busiest system ${sources[0] ? sources[0].source : '—'}.` : 'No real changes were recorded in the last 7 days.',
+      ev && ev.why && !ev.none ? `Couldn’t see changes in every tool: ${ev.why}. A tool that isn’t reporting shows no changes.` : '',
       'Security-relevant changes, mapped to MITRE ATT&CK, are on the Cyber security page.',
-    ],
+    ].filter(Boolean),
   };
 }
 
-module.exports = { id: 'changes', collect, compute, diffText, summarize, WINDOW_DAYS };
+module.exports = { id: 'changes', usesStack: true, collect, compute, diffText, summarize, WINDOW_DAYS };

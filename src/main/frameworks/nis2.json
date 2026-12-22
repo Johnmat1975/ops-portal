@@ -51,7 +51,7 @@
       "os",
       "patch"
     ],
-    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware.",
+    "tested": "Every endpoint seen (managed and unmanaged) whose operating system is past its vendor end-of-support date. An endpoint with no known support date is counted as not checked. Agent-reporting Windows endpoints with any update waiting in Windows Update (AvailableUpdates). No severity, no age, no third-party applications, no firmware.",
     "gap": "Patching has no age or severity; no CVE scanning and no vulnerability disclosure process. Firewalls and malware protection are not evidenced under this measure (30 Oct review F6).",
     "source": "Directive (EU) 2022/2555, Article 21(2). https://eur-lex.europa.eu/eli/dir/2022/2555/oj Detail for digital-infrastructure and ICT-service entities: Commission Implementing Regulation (EU) 2024/2690, Annex section 6 (6.6 patching, 6.7 network security, 6.9 malicious software) (section numbering from secondary sources, Unverified against the Official Journal)."
   },
@@ -85,7 +85,7 @@
     "checks": [
       "encrypt"
     ],
-    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert counts as encrypted.",
+    "tested": "Open BitLocker or \"not encrypted\" alerts on Windows devices, plus any current encryption-off finding from other tools. A device with no alert is not proof of encryption, so this counts in part at most.",
     "gap": "Endpoint disk encryption only, alert-based; policy is a document; TLS not read.",
     "source": "Directive (EU) 2022/2555, Article 21(2). https://eur-lex.europa.eu/eli/dir/2022/2555/oj Detail for digital-infrastructure and ICT-service entities: Commission Implementing Regulation (EU) 2024/2690, Annex section 9 (section numbering from secondary sources, Unverified against the Official Journal)."
   },
@@ -100,7 +100,7 @@
       "adminAcct",
       "assets"
     ],
-    "tested": "Accounts disabled in at least one system but still present or holding admin rights in another inspected tool (excluding AD, Microsoft 365, KnowBe4, dark web). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed. Enabled personal accounts that hold a top-level admin role (global admin, super admin, owner, domain admin) instead of a separate admin account. Endpoints seen by discovery tools that have no RMM, EDR or Liongard agent.",
+    "tested": "Accounts disabled in at least one system but still active or holding admin rights in another inspected system, including Active Directory against Microsoft 365 (KnowBe4 and dark web monitoring are left out). Enabled accounts with no sign-in for 90+ days or reported stale by a source; accounts with no sign-in data are named, not passed. Enabled personal accounts that hold a top-level admin role (global admin, super admin, owner, domain admin) instead of a separate admin account. Endpoints seen by discovery tools that have no RMM, EDR or Liongard agent.",
     "gap": "HR vetting and policies are documents; the inventory itself is not tested.",
     "source": "Directive (EU) 2022/2555, Article 21(2). https://eur-lex.europa.eu/eli/dir/2022/2555/oj Detail for digital-infrastructure and ICT-service entities: Commission Implementing Regulation (EU) 2024/2690, Annex section 10-12 (section numbering from secondary sources, Unverified against the Official Journal)."
   },

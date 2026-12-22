@@ -17,15 +17,16 @@ const LINKS = {
   'Sophos Central': { strength: 'last', query: 'Endpoints[].{host: hostname, user: associatedPerson.viaLogin || associatedPerson.name, seen: lastSeenAt}' },
 };
 
-// One query per tool the client runs; a tool that fails is skipped (the rest still link).
-async function collectLinks(api, systems) {
+// One query per tool the client runs. A tool that fails is skipped (the rest still link) and named in `failed`, so its
+// last good links can be kept instead of the devices silently losing their users (last-good.js).
+async function collectLinks(api, systems, failed = []) {
   const out = [];
   await Promise.all(Object.entries(LINKS).map(async ([inspector, def]) => {
     for (const s of systems.filter(x => x.enabled && x.inspector === inspector && x.systemDetailId)) {
       try {
         const rows = await api.evaluate(s.systemDetailId, def.query);
         for (const r of Array.isArray(rows) ? rows : []) if (r && r.host && r.user) out.push({ host: String(r.host), user: String(r.user), name: r.name || null, seen: r.seen ?? null, source: inspector, system: s.name, systemId: s.systemId, systemDetailId: s.systemDetailId, strength: def.strength });
-      } catch { /* this tool's data couldn't be read; others still link */ }
+      } catch (err) { failed.push({ part: `Device users from ${s.name || inspector}`, key: 'links', by: 'systemId', id: s.systemId, why: String(err.message || err) }); }
     }
   }));
   return out;
